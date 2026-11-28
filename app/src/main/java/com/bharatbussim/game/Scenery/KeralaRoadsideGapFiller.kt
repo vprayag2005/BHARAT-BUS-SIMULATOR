@@ -735,7 +735,8 @@ internal object KeralaRoadsideGapFiller {
                 val isTownMode = seg.primaryLandUse == LandUseSegmentType.TOWN_CORE ||
                     (seg.primaryLandUse == LandUseSegmentType.TOWN_EDGE && seg.neighborLandUse.contains("TOWN_CORE"))
                 val isVillageMode = seg.primaryLandUse == LandUseSegmentType.VILLAGE
-                val isSpecialMode = seg.primaryLandUse == LandUseSegmentType.SPECIAL
+                val isSpecialMode = seg.primaryLandUse == LandUseSegmentType.SPECIAL ||
+                    seg.primaryLandUse == LandUseSegmentType.SPECIAL_TERMINAL
 
                 // -----------------------------------------------------------------
                 // A. FRONTAGE & <= 0.5m EDGE GAP CLOSURE (0..15m depth strip)
@@ -1126,7 +1127,8 @@ internal object KeralaRoadsideGapFiller {
                     val perpYaw = atan2(-ray.dx, ray.dz)
                     val yawChoices = floatArrayOf(perpYaw, perpYaw + 0.65f, perpYaw - 0.65f)
                     val isTownRay = ray.primaryLandUse == LandUseSegmentType.TOWN_CORE
-                    val isSpecialRay = ray.primaryLandUse == LandUseSegmentType.SPECIAL
+                    val isSpecialRay = ray.primaryLandUse == LandUseSegmentType.SPECIAL ||
+                        ray.primaryLandUse == LandUseSegmentType.SPECIAL_TERMINAL
 
                     var placed = false
                     var t = 2.5f

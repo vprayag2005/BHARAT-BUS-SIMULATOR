@@ -1,5 +1,6 @@
 package com.bharatbussim.game.scenery.buildings
 
+import com.bharatbussim.game.model.BusTerminalRegistry
 import com.bharatbussim.game.model.CircleObstacleInput
 import com.bharatbussim.game.model.ImpactMaterial
 import com.bharatbussim.game.model.ObbObstacleInput
@@ -149,6 +150,8 @@ internal object KeralaZone5KitBuilder {
             ) return false
             // Guruvayur Rudratheertham animated pond basin
             if (x in (-2629f - r)..(-2577f + r) && z in (1289f - r)..(1329f + r)) return false
+            // All 7 reserved bus terminal plots (Triprayar, Chavakkad, Guruvayur, etc.)
+            if (BusTerminalRegistry.isInsideAnyTerminalPlot(x, z, r)) return false
             return true
         }
 
@@ -223,15 +226,7 @@ internal object KeralaZone5KitBuilder {
             addSolidObb(gvrTempleX, gvrTempleZ, 14.5f, 18.0f, -PI.toFloat() * 0.5f, "Guruvayur East Nada Temple")
             registerOcc(gvrTempleX, gvrTempleZ, 19.0f, true)
         }
-        // Guruvayur Pilgrimage Sawtooth Bus Terminal Shelter (X = -2734, Z = 1296)
-        val gvrBusX = -2734f
-        val gvrBusZ = 1296f
-        if (isRoadClear(gvrBusX, gvrBusZ, 12.0f) && isClearOfZone5Preserved(gvrBusX, gvrBusZ, 10.0f)) {
-            val by = KeralaGroundHeightSampler.sampleBuildingBaseY(gvrBusX, gvrBusZ, 12.0f, 6.2f, PI.toFloat() * 0.5f)
-            outInstances.add(SceneryInstance(MODEL_GVR_BUS_STAND_SHED, gvrBusX, by, gvrBusZ, PI.toFloat() * 0.5f, 1.0f))
-            addSolidObb(gvrBusX, gvrBusZ, 12.0f, 6.2f, PI.toFloat() * 0.5f, "Guruvayur Bus Stand Shelter")
-            registerOcc(gvrBusX, gvrBusZ, 13.0f, true)
-        }
+        // Guruvayur 10-bay pilgrim terminal is now built inside its reserved SPECIAL_TERMINAL plot by BusTerminalsWorldProvider.
 
         // Dense Guruvayur temple-town frontage along ROAD_KANJANI_TO_GURUVAYUR_CHAVAKKAD around (-2420..-3100, 1040..1260)
         placeAlongCoastalRoad(gvrRd, -2520f, 1020f, -1f, 3.2f, MODEL_GVR_PILGRIM_LODGE, 8.2f, 5.2f, 1.0f, "Guruvayur Pilgrim Residency East", SignAtlasLayers.Z5_SIGN_GVR_PILGRIM_LODGE, 4.4f, isNh66 = false)

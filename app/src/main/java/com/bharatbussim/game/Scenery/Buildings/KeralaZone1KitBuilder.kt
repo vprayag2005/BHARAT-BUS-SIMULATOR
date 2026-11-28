@@ -145,8 +145,7 @@ internal object KeralaZone1KitBuilder {
         placeSwarajRoundBollards(roads, bellmouths, instances)
         placeThekkinkaduMaidanAndVadakkumnathan(roads, instances, buildingObbs, circleObstacles, registerOcc)
         placePuthanpallyBasilica(instances, buildingObbs, registerOcc)
-        placeSakthanBusStand(instances, buildingObbs, circleObstacles, registerOcc)
-        placeVadakkeBusStand(instances, buildingObbs, registerOcc)
+        // Sakthan Thampuran & Vadakke Bus Stands are now built to premium standard in BusTerminalsWorldProvider
         placeThrissurCentralRailwayStation(instances, buildingObbs, registerOcc)
         placeManikandanalJunction(instances, buildingObbs, registerOcc)
     }

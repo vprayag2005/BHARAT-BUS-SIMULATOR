@@ -1,5 +1,6 @@
 package com.bharatbussim.game.scenery
 
+import com.bharatbussim.game.model.BusTerminalRegistry
 import com.bharatbussim.game.model.ObbObstacleInput
 import com.bharatbussim.game.model.ThrissurOsmRoad
 import com.bharatbussim.game.ui.Zone3Nh544SouthRenderer
@@ -177,14 +178,16 @@ internal object KeralaGroundHeightSampler {
      * whose concrete deck sits at [ROAD_SURFACE_BASE_Y] (+0.06 m).
      */
     fun isOnPavedTerminalApron(x: Float, z: Float): Boolean {
-        // Sakthan Thampuran Bus Stand concrete apron
+        // All 7 Thrissur district bus terminals (defined in assets/terminals.json)
+        if (BusTerminalRegistry.isInsideAnyTerminalPlot(x, z, marginM = 2.0f)) return true
+        // Sakthan Thampuran Bus Stand legacy perimeter road apron
         if (x in -42f..76f && z in -226f..-120f) return true
         // Vadakke Bus Stand concrete apron
         if (x in -70f..0f && z in 196f..258f) return true
         // Thrissur Central Railway Station concourse & platforms
         if (x in -138f..-72f && z in -228f..-90f) return true
         // Shoranur Railway Station & Bus Terminal concrete apron
-        if (x in -42f..212f && z in 2995f..3420f) return true
+        if (x in -42f..236f && z in 2995f..3420f) return true
         return false
     }
 

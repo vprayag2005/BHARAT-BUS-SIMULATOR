@@ -51,7 +51,7 @@ internal class KeralaSceneryGlSystem(
         private const val VERT_STRIDE_BYTES = VERT_FLOATS * 4
         private const val INST_FLOATS = 10
         private const val INST_STRIDE_BYTES = INST_FLOATS * 4
-        internal const val MAX_MODEL_SLOTS = 640
+        internal const val MAX_MODEL_SLOTS = 1024
         private const val LOD_TIER_COUNT = 4
         private const val MAX_BUCKETS = MAX_MODEL_SLOTS * LOD_TIER_COUNT
         private const val MAX_VISIBLE_INSTANCES = 6144
@@ -565,6 +565,7 @@ void main() {
             }
             if (atlasGroup == SceneryAtlasGroup.BUILDINGS_AND_PROPS) {
                 return modelId.startsWith("bldg_") ||
+                    modelId.startsWith("term_") ||
                     modelId.startsWith("z1_") ||
                     modelId.startsWith("z2_") ||
                     modelId.startsWith("z3_") ||
@@ -579,6 +580,7 @@ void main() {
             if (atlasGroup == SceneryAtlasGroup.SIGNS_AND_POSTERS) return false
             if (atlasGroup == SceneryAtlasGroup.TREES_AND_FLORA) return modelId.startsWith("tree_")
             return modelId.startsWith("bldg_") ||
+                (modelId.startsWith("term_") && !modelId.contains("_apron")) ||
                 modelId.startsWith("z1_bldg_") ||
                 modelId.startsWith("z1_temple_") ||
                 modelId.startsWith("z1_basilica_") ||

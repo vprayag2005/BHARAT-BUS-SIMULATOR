@@ -158,7 +158,7 @@ internal object SignAtlasLayers {
     const val Z5_SIGN_TPR_SRIRAMA_GHAT_FISH = 108
     const val Z5_SIGN_KTP_NW3_MOOTHAKUNNAM = 109
 
-    const val TOTAL_LAYERS = 110
+    const val TOTAL_LAYERS = TerminalSignLayers.TOTAL_LAYERS_WITH_TERMINALS
 }
 
 internal data class SignMeta(
@@ -491,6 +491,7 @@ internal object KeralaScenerySignBaker {
         m[SignAtlasLayers.Z5_SIGN_CHT_HARBOUR_BACKWATERS] = SignMeta(SignAtlasLayers.Z5_SIGN_CHT_HARBOUR_BACKWATERS, "PWD_DIR", "CHETTUVA", "ചേറ്റുവ ഫിഷിംഗ് ഹാർബർ & കായൽ പാലം | CHETTUVA HARBOUR NH 66", true)
         m[SignAtlasLayers.Z5_SIGN_TPR_SRIRAMA_GHAT_FISH] = SignMeta(SignAtlasLayers.Z5_SIGN_TPR_SRIRAMA_GHAT_FISH, "LANDMARK", "TRIPRAYAR", "തൃപ്രയാർ ശ്രീരാമ ക്ഷേത്രം & കനോലി ജെട്ടി | TRIPRAYAR GHAT", true)
         m[SignAtlasLayers.Z5_SIGN_KTP_NW3_MOOTHAKUNNAM] = SignMeta(SignAtlasLayers.Z5_SIGN_KTP_NW3_MOOTHAKUNNAM, "PWD_DIR", "KOTTAPURAM", "കോട്ടപ്പുറം NW-3 പാലം & മൂത്തകുന്നം | KOTTAPURAM LAGOON NH 66", true)
+        TerminalSignBaker.populateCatalog(m)
         m
     }
 
@@ -1394,6 +1395,15 @@ internal object KeralaScenerySignBaker {
         }
         uploadLayer(SignAtlasLayers.Z5_SIGN_KTP_NW3_MOOTHAKUNNAM)
 
+        TerminalSignBaker.uploadAllTerminalLayers(
+            canvas = canvas,
+            malFont = malFont,
+            boldEngFont = boldEngFont,
+            cleanEngFont = cleanEngFont,
+            drawScaled = ::drawScaled,
+            uploadLayer = ::uploadLayer
+        )
+
         bmp.recycle()
 
         GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D_ARRAY, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR_MIPMAP_LINEAR)
@@ -2040,6 +2050,7 @@ internal object KeralaScenerySignBaker {
             )
         }
 
+        out.putAll(TerminalSignBaker.buildAllTerminalSignModels())
         return out
     }
 }

@@ -133,7 +133,9 @@ class KeralaZone4And5VerificationTest {
 
         // --- ZONE 5 CHECKS (Guruvayur, Chavakkad, Chettuva, Nattika, Triprayar, Kottapuram) ---
         assertEquals("Guruvayur East Nada Temple Gopuram", 1, countModel(KeralaZone5KitBuilder.MODEL_GVR_EAST_NADA_TEMPLE))
-        assertTrue("Guruvayur Pilgrimage Bus Stand Shed >= 1", countModel(KeralaZone5KitBuilder.MODEL_GVR_BUS_STAND_SHED) >= 1)
+        assertEquals("Guruvayur Bus Stand Gopuram Gate", 1, countModel("term_guruvayur_gopuram_gate"))
+        assertEquals("Guruvayur Bus Stand Pilgrim Shelter", 1, countModel("term_guruvayur_pilgrim_shelter"))
+        assertEquals("Guruvayur Bus Stand Pooja Colonnade", 1, countModel("term_guruvayur_pooja_colonnade"))
         assertTrue("Guruvayur Pilgrim Lodges >= 4", countModel(KeralaZone5KitBuilder.MODEL_GVR_PILGRIM_LODGE) >= 4)
         assertTrue("Guruvayur Prasadam & Flower Stalls >= 4", countModel(KeralaZone5KitBuilder.MODEL_GVR_PRASADAM_FLOWER_STALL) >= 4)
         assertTrue("Guruvayur Silk & Gold Showrooms >= 2", countModel(KeralaZone5KitBuilder.MODEL_GVR_SILK_GOLD_SHOWROOM) >= 2)

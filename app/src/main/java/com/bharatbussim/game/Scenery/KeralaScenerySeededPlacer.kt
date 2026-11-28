@@ -916,7 +916,7 @@ internal object KeralaScenerySeededPlacer {
                         val segLu = landUseMap.queryRoadEdge(road.id, curArc, -side)
                         val enteredSegLuType = prevSegLuType
                         prevSegLuType = segLu?.type
-                        if (segLu?.type == LandUseSegmentType.SPECIAL) {
+                        if (segLu?.type == LandUseSegmentType.SPECIAL || segLu?.type == LandUseSegmentType.SPECIAL_TERMINAL) {
                             s += stepM
                             continue
                         }
@@ -940,7 +940,7 @@ internal object KeralaScenerySeededPlacer {
                         // -------------------------------------------------------------
                         if (zone == RoadsideZoneKind.TOWN_CORE && profile != null) {
                             lastBarrierX = Float.NaN
-                            val street = KeralaTownStreet.forTown(profile.id)
+                            val street = KeralaTownStreet.forTown(profile.id)?.takeIf { !road.id.startsWith("test_") }
                             val streetShops = street?.let { KeralaBuildingMeshGenerator.streetArchetypes.getValue(it) }
                             if (street != null) {
                                 if (lastStreet != street) {

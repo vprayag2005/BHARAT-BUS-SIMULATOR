@@ -83,6 +83,9 @@ fun BusDashboardHudOverlay(
         RenderPerformanceTelemetry.recordComposeHudMs((System.nanoTime() - hudComposeStartNs) * 1e-6f)
     }
     val showRouteModal by remember { derivedStateOf { stateProvider().showRouteModal } }
+    val showBusStandsModal by remember { derivedStateOf { stateProvider().showBusStandsModal } }
+    val isFreeCameraActive by remember { derivedStateOf { stateProvider().isFreeCameraActive } }
+    val activeNavTerminalId by remember { derivedStateOf { stateProvider().activeNavTerminalId } }
     val isPaused by remember { derivedStateOf { stateProvider().isPaused } }
     val hudHidden by remember { derivedStateOf { stateProvider().hudHidden } }
     val cameraMode by remember { derivedStateOf { stateProvider().cameraMode } }
@@ -99,7 +102,15 @@ fun BusDashboardHudOverlay(
     val engineStartPromptVisible by remember { derivedStateOf { stateProvider().engineStartPromptVisible } }
     val showDebugOverlay by remember { derivedStateOf { stateProvider().showDebugOverlay } }
 
-    if (showRouteModal) {
+    if (showBusStandsModal) {
+        BackHandler {
+            viewModel.setBusStandsModalVisible(false)
+        }
+    } else if (isFreeCameraActive) {
+        BackHandler {
+            viewModel.exitFreeCamera()
+        }
+    } else if (showRouteModal) {
         BackHandler {
             viewModel.setRouteModalVisible(false)
         }
@@ -140,7 +151,16 @@ fun BusDashboardHudOverlay(
         val gasW = (62.dp * scale)
         val gasH = (122.dp * scale)
 
-        if (hudHidden) {
+        if (isFreeCameraActive) {
+            val s = stateProvider()
+            val inspectTerminal = s.terminals.firstOrNull { it.id == s.freeCamTerminalId }
+            TerminalFreeCameraOverlay(
+                terminal = inspectTerminal,
+                onOrbitDelta = { dy, dp, dd -> viewModel.adjustFreeCamera(dy, dp, dd) },
+                onGoHere = { viewModel.teleportToTerminalEntry(it) },
+                onExitFreeCam = { viewModel.exitFreeCamera() }
+            )
+        } else if (hudHidden) {
             // Minimal restore button in top-right when HUD is hidden
             Box(
                 modifier = Modifier
@@ -240,7 +260,7 @@ fun BusDashboardHudOverlay(
                     modifier = Modifier
                         .padding(start = availW * 0.280f, top = availH * 0.704f)
                         .size(width = availW * 0.124f, height = availH * 0.152f)
-                        .clickable { viewModel.setRouteModalVisible(true) }
+                        .clickable { viewModel.setBusStandsModalVisible(true) }
                         .testTag("radar_minimap_box")
                 )
             }
@@ -332,17 +352,79 @@ fun BusDashboardHudOverlay(
                         }
                     }
 
-                    // Floating GPS Minimap is only shown in Exterior (Chase / Orbit) views;
-                    // in Cockpit view, the live map is inside the 3D Cockpit Instrument Cluster / Dashboard!
-                    if (!isCockpit) {
-                        KeralaGpsMinimap(
-                            stateProvider = stateProvider,
-                            width = mapW,
-                            height = mapH,
-                            onZoomIn = { viewModel.adjustMinimapZoom(0.35f) },
-                            onZoomOut = { viewModel.adjustMinimapZoom(-0.35f) },
-                            onTapMap = { viewModel.setRouteModalVisible(true) }
-                        )
+                    // Floating GPS Minimap + quick "BUS STANDS" map pill
+                    Column(
+                        horizontalAlignment = Alignment.End,
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        if (!isCockpit) {
+                            KeralaGpsMinimap(
+                                stateProvider = stateProvider,
+                                width = mapW,
+                                height = mapH,
+                                onZoomIn = { viewModel.adjustMinimapZoom(0.35f) },
+                                onZoomOut = { viewModel.adjustMinimapZoom(-0.35f) },
+                                onTapMap = { viewModel.setBusStandsModalVisible(true) }
+                            )
+                        }
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (activeNavTerminalId != null) {
+                                val navState = stateProvider()
+                                val target = navState.terminals.firstOrNull { it.id == activeNavTerminalId }
+                                if (target != null) {
+                                    val km = com.bharatbussim.game.model.TerminalRoutePathfinder
+                                        .directDistanceMeters(navState.busPos, target) / 1000f
+                                    Row(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(Color(0xDD0B2538))
+                                            .border(1.dp, HudCyan, RoundedCornerShape(8.dp))
+                                            .clickable { viewModel.setBusStandsModalVisible(true) }
+                                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                                            .testTag("active_terminal_nav_pill"),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Text(
+                                            text = "${target.englishName.removeSuffix(" Bus Stand")} • ${String.format(Locale.US, "%.1f km", km)}",
+                                            color = HudCyan,
+                                            fontFamily = JetBrainsMonoFamily,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(Color(0xE0182438))
+                                    .border(1.dp, HudAmber, RoundedCornerShape(8.dp))
+                                    .clickable { viewModel.setBusStandsModalVisible(true) }
+                                    .padding(horizontal = 9.dp, vertical = 5.dp)
+                                    .testTag("open_bus_stands_button"),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.DirectionsBus,
+                                    contentDescription = "Bus Stands Map",
+                                    tint = HudAmber,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Text(
+                                    text = "BUS STANDS (7)",
+                                    color = Color.White,
+                                    fontFamily = OutfitDisplayFamily,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    letterSpacing = 0.4.sp
+                                )
+                            }
+                        }
                     }
                 }
 
@@ -486,6 +568,20 @@ fun BusDashboardHudOverlay(
                 onSelectRoute = { viewModel.teleportToRoad(it) },
                 onSelectLandmark = { viewModel.teleportToLandmark(it) },
                 onClose = { viewModel.setRouteModalVisible(false) }
+            )
+        }
+
+        // ==========================================
+        // MODAL: INTERACTIVE THRISSUR DISTRICT MAP & 7 BUS STANDS
+        // ==========================================
+        if (showBusStandsModal) {
+            BusTerminalsMapModal(
+                state = stateProvider(),
+                onNavigate = { viewModel.navigateToTerminal(it) },
+                onGoHere = { viewModel.teleportToTerminalEntry(it) },
+                onFreeCamera = { viewModel.enterTerminalFreeCamera(it) },
+                onClearNavigation = { viewModel.clearTerminalNavigation() },
+                onClose = { viewModel.setBusStandsModalVisible(false) }
             )
         }
     }

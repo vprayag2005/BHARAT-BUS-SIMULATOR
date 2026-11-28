@@ -1,5 +1,6 @@
 package com.bharatbussim.game.scenery.buildings
 
+import com.bharatbussim.game.model.BusTerminalRegistry
 import com.bharatbussim.game.model.CircleObstacleInput
 import com.bharatbussim.game.model.ImpactMaterial
 import com.bharatbussim.game.model.ObbObstacleInput
@@ -124,8 +125,9 @@ internal object KeralaZone4KitBuilder {
             // Preserved Shoranur Railway Station building & double main tracks
             if (x in (14f - r)..(78f + r) && z in (3160f - r)..(3316f + r)) return false
             if (x in (-2f - r)..(19f + r) && z in (3120f - r)..(3445f + r)) return false
-            // Preserved Shoranur Bus Terminal yard
-            if (x in (114f - r)..(210f + r) && z in (3000f - r)..(3150f + r)) return false
+            // Preserved Shoranur Bus Terminal yard & all 7 reserved terminal plots
+            if (BusTerminalRegistry.isInsideAnyTerminalPlot(x, z, r)) return false
+            if (x in (114f - r)..(234f + r) && z in (3000f - r)..(3150f + r)) return false
             // Preserved Muthuvara LC-14 rail line & gatekeeper cabin
             if (x in -960f..-160f && abs(z - Zone4KoleRailHeritageRenderer.MUTHUVARA_LC_Z) < 11.5f + r) return false
             // Preserved Enamavu Sluice Regulator Bridge & canal mouth
@@ -303,11 +305,12 @@ internal object KeralaZone4KitBuilder {
         placeAlongRoadAtZ(sh22, 2992f, -1f, 3.4f, MODEL_SRR_JUNCTION_LODGE, 7.8f, 4.8f, 1.0f, "Shoranur Bridgehead Lodge", SignAtlasLayers.Z4_SIGN_SRR_JUNCTION_LODGE, 4.3f)
         placeAlongRoadAtZ(sh22, 3034f, -1f, 3.4f, MODEL_WKY_MARKET_ARCADE, 7.6f, 4.4f, 1.0f, "Shoranur Station Road Shops", SignAtlasLayers.SHOP_SHORANUR_RAIL_PARCEL, 4.1f)
         placeAlongRoadAtZ(sh22, 3076f, -1f, 3.4f, MODEL_WKY_BAKERY_COOLBAR, 5.2f, 4.2f, 1.0f, "Shoranur Junction Bakery", SignAtlasLayers.SHOP_BAKERY, 3.9f)
-        placeAlongRoadAtZ(sh22, 3118f, -1f, 3.4f, MODEL_SRR_JUNCTION_LODGE, 7.8f, 4.8f, 1.0f, "Nila Junction Lodge", SignAtlasLayers.Z4_SIGN_SRR_JUNCTION_LODGE, 4.3f)
-        placeAlongRoadAtZ(sh22, 3168f, 1f, 3.6f, MODEL_SRR_JUNCTION_LODGE, 7.8f, 4.8f, 1.0f, "Shoranur East Junction Lodge", SignAtlasLayers.Z4_SIGN_SRR_JUNCTION_LODGE, 4.3f)
+        placeAlongRoadAtZ(sh22, 3146f, -1f, 3.4f, MODEL_SRR_JUNCTION_LODGE, 7.8f, 4.8f, 1.0f, "Nila Junction Lodge", SignAtlasLayers.Z4_SIGN_SRR_JUNCTION_LODGE, 4.3f)
+        placeAlongRoadAtZ(sh22, 3172f, 1f, 3.6f, MODEL_SRR_JUNCTION_LODGE, 7.8f, 4.8f, 1.0f, "Shoranur East Junction Lodge", SignAtlasLayers.Z4_SIGN_SRR_JUNCTION_LODGE, 4.3f)
         placeAlongRoadAtZ(sh22, 3212f, 1f, 3.6f, MODEL_WKY_MARKET_ARCADE, 7.6f, 4.4f, 1.0f, "Shoranur Commercial Arcade", SignAtlasLayers.SHOP_SHORANUR_RAIL_PARCEL, 4.1f)
         placeAlongRoadAtZ(sh22, 3254f, 1f, 3.6f, MODEL_WKY_THATTUKADA, 4.2f, 2.8f, 1.0f, "Shoranur Railway Tea Stall", SignAtlasLayers.SHOP_TEA_CHAYAKADA, 3.1f)
         placeAlongRoadAtZ(sh22, 3294f, 1f, 3.6f, MODEL_WKY_AUTO_STAND, 5.4f, 2.8f, 1.0f, "Shoranur Station Auto Stand")
+        placeAlongRoadAtZ(sh22, 3312f, -1f, 3.4f, MODEL_SRR_JUNCTION_LODGE, 7.8f, 4.8f, 0.96f, "Shoranur Railway View Lodge", SignAtlasLayers.Z4_SIGN_SRR_JUNCTION_LODGE, 4.2f)
         placeAlongRoadAtZ(sh22, 3334f, 1f, 3.6f, MODEL_SRR_JUNCTION_LODGE, 7.8f, 4.8f, 0.96f, "Shoranur North Transit Hotel", SignAtlasLayers.SHOP_TOURIST_LODGE, 4.2f)
 
         // Bilingual Shoranur Junction Station & Railway Quarters direction boards

@@ -260,6 +260,7 @@ object ThrissurTrafficSystem {
     }
 
     private fun isTerminalOrExcludedRoad(id: String): Boolean {
+        if (BusTerminalRegistry.isTerminalAccessRoad(id)) return true
         return id == "ROAD_SAKTHAN_STAND_ENTRY" ||
             id == "ROAD_SWARAJ_TO_VADAKKE" ||
             id == "ROAD_VADAKKE_STAND_EXIT" ||

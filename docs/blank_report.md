@@ -3,14 +3,14 @@
 ## BEFORE vs AFTER Executive Summary
 | Metric | BEFORE Fix | AFTER Fix | Delta |
 | --- | ---: | ---: | ---: |
-| Roads Audited | 30 | 30 | 0 |
-| Road Sides Audited | 60 | 60 | 0 |
-| Audited Roadside Edge Length | 72993.3 m | 72993.3 m | 0.0 m |
+| Roads Audited | 30 | 38 | 0 |
+| Road Sides Audited | 60 | 76 | 0 |
+| Audited Roadside Edge Length | 72993.3 m | 73714.6 m | 0.0 m |
 | Total Blank Segments | 2170 | 0 | -2170 (-100.0%) |
 | Total Blank Length | 15058.3 m (20.63%) | 0.0 m (0.00%) | -15058.3 m |
 | Worst Edge Gap (> 0.5 m) | 91.95 m | 0.00 m | -91.95 m |
 | 80 m Rays Leaking to Bare Ground / Sky | 3290 | 0 | -3290 |
-| Total World Scenery Instances | 59907 | 67930 | +8023 |
+| Total World Scenery Instances | 59907 | 68481 | +8574 |
 
 ## Worst 5 Blank Segments — BEFORE vs AFTER
 | Rank | Road ID | Side | Range (m) | BEFORE Length / Gap | Zone / Town | AFTER Status |
@@ -24,26 +24,26 @@
 ## Ultra Performance in 3 Densest Newly-Filled Areas (Render Scale >= 85%)
 | Area | Camera | Active Chunks | Draw Calls | Triangles | Visible Inst | CPU Cull | Est GPU | Est FPS |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| NH66 Triprayar-Kottapuram (2150m) | Driver | 21 / 24 | 53 / 175 | 50.2K / 155K | 70 | 0.41 ms | 7.2 ms | 60.0 |
-| NH66 Triprayar-Kottapuram (2150m) | Chase | 21 / 24 | 49 / 175 | 47.3K / 155K | 57 | 0.39 ms | 6.9 ms | 60.0 |
-| NH544 Paliyekkara-Chalakudy (1000m) | Driver | 24 / 24 | 148 / 175 | 121.5K / 155K | 604 | 1.42 ms | 13.6 ms | 60.0 |
-| NH544 Paliyekkara-Chalakudy (1000m) | Chase | 24 / 24 | 134 / 175 | 105.7K / 155K | 574 | 1.42 ms | 12.5 ms | 60.0 |
-| SH69 Muthuvara-Guruvayur (1910m) | Driver | 24 / 24 | 117 / 175 | 92.4K / 155K | 243 | 0.99 ms | 11.3 ms | 60.0 |
-| SH69 Muthuvara-Guruvayur (1910m) | Chase | 24 / 24 | 116 / 175 | 90.0K / 155K | 244 | 0.35 ms | 11.2 ms | 60.0 |
+| NH66 Triprayar-Kottapuram (2150m) | Driver | 21 / 24 | 53 / 175 | 49.1K / 155K | 69 | 0.34 ms | 7.2 ms | 60.0 |
+| NH66 Triprayar-Kottapuram (2150m) | Chase | 21 / 24 | 49 / 175 | 47.0K / 155K | 58 | 0.28 ms | 6.9 ms | 60.0 |
+| NH544 Paliyekkara-Chalakudy (1000m) | Driver | 24 / 24 | 148 / 175 | 121.5K / 155K | 604 | 1.65 ms | 13.6 ms | 60.0 |
+| NH544 Paliyekkara-Chalakudy (1000m) | Chase | 24 / 24 | 134 / 175 | 105.7K / 155K | 574 | 1.50 ms | 12.5 ms | 60.0 |
+| SH69 Muthuvara-Guruvayur (1910m) | Driver | 24 / 24 | 114 / 175 | 86.5K / 155K | 212 | 0.97 ms | 10.9 ms | 60.0 |
+| SH69 Muthuvara-Guruvayur (1910m) | Chase | 24 / 24 | 114 / 175 | 85.8K / 155K | 213 | 0.25 ms | 10.9 ms | 60.0 |
 
 # AFTER FIX — Full Detailed Audit
 
 ## Executive Summary
 | Metric | Value |
 | --- | ---: |
-| Roads Audited | 30 |
-| Road Sides Audited | 60 |
-| Total Audited Edge Length | 72993.3 m |
+| Roads Audited | 38 |
+| Road Sides Audited | 76 |
+| Total Audited Edge Length | 73714.6 m |
 | Total Blank Segments | 0 |
 | Total Blank Length | 0.0 m |
 | Blank Percentage | 0.00% |
 | Worst Edge Gap (> 0.5 m) | 0.00 m |
-| Total 80 m Rays Cast | 61760 |
+| Total 80 m Rays Cast | 61370 |
 | Rays Leaking to Bare Ground / Sky | 0 |
 
 ## Summary by Land-Use Type
@@ -54,6 +54,7 @@
 | VILLAGE | 0 | 0.0 |
 | RURAL_TREE_BELT | 0 | 0.0 |
 | SPECIAL | 0 | 0.0 |
+| SPECIAL_TERMINAL | 0 | 0.0 |
 
 ## Summary by Zone / Town
 | Zone / Town | Blank Segments | Total Blank Length (m) |

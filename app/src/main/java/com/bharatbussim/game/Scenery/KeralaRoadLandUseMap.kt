@@ -1,5 +1,6 @@
 package com.bharatbussim.game.scenery
 
+import com.bharatbussim.game.model.BusTerminalRegistry
 import com.bharatbussim.game.model.ThrissurOsmRoad
 import com.bharatbussim.game.ui.ThrissurFuelStationSystem
 import com.bharatbussim.game.ui.Zone3Nh544SouthRenderer
@@ -25,7 +26,9 @@ internal enum class LandUseSegmentType {
     /** Long uninterrupted 1..3 km Kerala rural tree corridor. Trees & forest understory ONLY — NO buildings within 60 m of road. */
     RURAL_TREE_BELT,
     /** Special infrastructure: toll plazas, railway stations/yards, tunnel portals, major bridge approaches, fuel stations. */
-    SPECIAL
+    SPECIAL,
+    /** Reserved bus terminal plots (7 Thrissur district terminals). Generic town/tree/prop generators strictly skip these plots. */
+    SPECIAL_TERMINAL
 }
 
 internal data class LandUseSegment(
@@ -90,6 +93,17 @@ internal class KeralaRoadLandUseMap private constructor(
     }
 
     fun queryWorldPoint(x: Float, z: Float): LandUseQueryResult {
+        // Check reserved bus terminal plots first -> SPECIAL_TERMINAL
+        if (BusTerminalRegistry.isInsideAnyTerminalPlot(x, z, marginM = 0f)) {
+            val townMatch = KeralaTownProfiles.matchTown(x, z)
+            return LandUseQueryResult(
+                type = LandUseSegmentType.SPECIAL_TERMINAL,
+                townId = townMatch?.profile?.id,
+                profile = townMatch?.profile,
+                distToRoadM = 0f,
+                isInTransitionBand = false
+            )
+        }
         // Check special infrastructure first (toll plazas, tunnel portals, stations, fuel stations)
         if (isSpecialInfrastructurePoint(x, z, fuelSites)) {
             val townMatch = KeralaTownProfiles.matchTown(x, z)
@@ -152,7 +166,9 @@ internal class KeralaRoadLandUseMap private constructor(
         if (match.zone != RoadsideZoneKind.TOWN_CORE || KeralaTownStreet.forTown(match.profile.id) == null) return false
         val landUse = queryWorldPoint(x, z)
         return landUse.distToRoadM <= 65f &&
-            (landUse.type == LandUseSegmentType.TOWN_CORE || landUse.type == LandUseSegmentType.SPECIAL)
+            (landUse.type == LandUseSegmentType.TOWN_CORE ||
+                landUse.type == LandUseSegmentType.SPECIAL ||
+                landUse.type == LandUseSegmentType.SPECIAL_TERMINAL)
     }
 
     /** Fast check used by TreeCorridorProvider & GroundClutterProvider. */
@@ -215,6 +231,11 @@ internal class KeralaRoadLandUseMap private constructor(
             y: Float,
             fuelSites: List<Pair<Float, Float>>
         ): Pair<LandUseSegmentType, KeralaTownId?> {
+            // Reserved bus terminal plots -> SPECIAL_TERMINAL
+            if (BusTerminalRegistry.isInsideAnyTerminalPlot(x, z, marginM = 0f)) {
+                val tm = KeralaTownProfiles.matchTown(x, z)
+                return LandUseSegmentType.SPECIAL_TERMINAL to tm?.profile?.id
+            }
             // Elevated bridge deck or special infrastructure -> SPECIAL
             if (y > 0.45f || isSpecialInfrastructurePoint(x, z, fuelSites)) {
                 val tm = KeralaTownProfiles.matchTown(x, z)
@@ -373,7 +394,12 @@ internal class KeralaRoadLandUseMap private constructor(
                 val prev = merged.last()
                 if (seg.type == prev.type && seg.townId == prev.townId) {
                     merged[merged.lastIndex] = prev.copy(endDistM = seg.endDistM)
-                } else if (seg.type != LandUseSegmentType.SPECIAL && seg.lengthM < 55f && prev.type != LandUseSegmentType.SPECIAL) {
+                } else if (seg.type != LandUseSegmentType.SPECIAL &&
+                    seg.type != LandUseSegmentType.SPECIAL_TERMINAL &&
+                    seg.lengthM < 55f &&
+                    prev.type != LandUseSegmentType.SPECIAL &&
+                    prev.type != LandUseSegmentType.SPECIAL_TERMINAL
+                ) {
                     merged[merged.lastIndex] = prev.copy(endDistM = seg.endDistM)
                 } else {
                     merged.add(seg)

@@ -1,5 +1,6 @@
 package com.bharatbussim.game.scenery
 
+import com.bharatbussim.game.model.BusTerminalRegistry
 import com.bharatbussim.game.model.ThrissurOsmRoad
 import com.bharatbussim.game.scenery.trees.TreeAtlasLayers
 import com.bharatbussim.game.ui.ShoranurRailwaySystem
@@ -90,9 +91,13 @@ internal object KeralaGroundClutterProvider : SceneryContentProvider {
             if (ShoranurRailwaySystem.computeRoadSurfaceY(x, z) > 0.35f) return false
             if (KeralaGroundHeightSampler.isOverBridgeEmbankmentOrWater(x, z, 2.5f)) return false
 
-            // Respect per-road-edge land-use map: no wild grass/stone clutter inside TOWN_CORE or SPECIAL infra
+            // Respect per-road-edge land-use map: no wild grass/stone clutter inside TOWN_CORE, SPECIAL, or SPECIAL_TERMINAL
+            if (BusTerminalRegistry.isInsideAnyTerminalPlot(x, z, marginM = 1.5f)) return false
             val lu = landUseMap.queryWorldPoint(x, z)
-            if (lu.type == LandUseSegmentType.TOWN_CORE || lu.type == LandUseSegmentType.SPECIAL) return false
+            if (lu.type == LandUseSegmentType.TOWN_CORE ||
+                lu.type == LandUseSegmentType.SPECIAL ||
+                lu.type == LandUseSegmentType.SPECIAL_TERMINAL
+            ) return false
 
             // Skip Paliyekkara 12-Lane Toll Plaza footprint
             if (x in 944f..1068f && z in -1872f..-1744f) return false
@@ -169,7 +174,10 @@ internal object KeralaGroundClutterProvider : SceneryContentProvider {
                     // Spawn organic clusters on left & right verges (strictly respecting LandUseMap)
                     for (side in -1..1 step 2) {
                         val segLu = landUseMap.queryRoadEdge(road.id, nextDist, side)?.type
-                        if (segLu == LandUseSegmentType.TOWN_CORE || segLu == LandUseSegmentType.SPECIAL) continue
+                        if (segLu == LandUseSegmentType.TOWN_CORE ||
+                            segLu == LandUseSegmentType.SPECIAL ||
+                            segLu == LandUseSegmentType.SPECIAL_TERMINAL
+                        ) continue
 
                         val isEdge = segLu == LandUseSegmentType.TOWN_EDGE
                         val isKole = cx in -2050f..-920f && cz in -560f..860f

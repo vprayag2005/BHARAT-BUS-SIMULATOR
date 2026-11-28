@@ -1,5 +1,6 @@
 package com.bharatbussim.game.scenery
 
+import com.bharatbussim.game.model.BusTerminalRegistry
 import com.bharatbussim.game.model.CircleObstacleInput
 import com.bharatbussim.game.model.ImpactMaterial
 import com.bharatbussim.game.model.RoadFrame
@@ -102,7 +103,15 @@ internal object KeralaTreeCorridorProvider : SceneryContentProvider {
         "ROAD_SHORANUR_TERMINAL_ENTRY",
         "ROAD_SHORANUR_TERMINAL_EXIT",
         "ROAD_SHORANUR_STATION_ENTRY",
-        "ROAD_SHORANUR_STATION_EXIT"
+        "ROAD_SHORANUR_STATION_EXIT",
+        "ROAD_TRIPRAYAR_TERMINAL_ENTRY",
+        "ROAD_TRIPRAYAR_TERMINAL_EXIT",
+        "ROAD_CHAVAKKAD_TERMINAL_ENTRY",
+        "ROAD_CHAVAKKAD_TERMINAL_EXIT",
+        "ROAD_CHALAKUDY_TERMINAL_ENTRY",
+        "ROAD_CHALAKUDY_TERMINAL_EXIT",
+        "ROAD_GURUVAYUR_TERMINAL_ENTRY",
+        "ROAD_GURUVAYUR_TERMINAL_EXIT"
     )
 
     // Weighted regional species palettes (speciesId, weight)
@@ -277,7 +286,7 @@ internal object KeralaTreeCorridorProvider : SceneryContentProvider {
             allowInTownFeatureAnchor: Boolean = false
         ): Boolean {
             val lu = landUseMap.queryWorldPoint(x, z)
-            if (lu.type == LandUseSegmentType.SPECIAL) return false
+            if (lu.type == LandUseSegmentType.SPECIAL || lu.type == LandUseSegmentType.SPECIAL_TERMINAL) return false
             if (!allowInTownFeatureAnchor && lu.type == LandUseSegmentType.TOWN_CORE) return false
             if (lu.type == LandUseSegmentType.VILLAGE && lu.distToRoadM < 22f) return false
 
@@ -1126,13 +1135,15 @@ internal object KeralaTreeCorridorProvider : SceneryContentProvider {
     }
 
     internal fun isClearOfPreservedLandmarks(x: Float, z: Float, allowPaddyZone: Boolean): Boolean {
+        // All 7 reserved Thrissur district bus terminal plots (SPECIAL_TERMINAL)
+        if (BusTerminalRegistry.isInsideAnyTerminalPlot(x, z, marginM = 1.5f)) return false
         // Swaraj Round inner Thekkinkadu Maidan & city bus stand / rail aprons
         if (hypot(x - 3.1f, z - 18.0f) < 64.0f) return false
         if (x in -34.0f..44.0f && z in -212.0f..-136.0f) return false      // Sakthan bus stand
         if (x in -130.0f..-58.0f && z in -230.0f..-52.0f) return false     // Thrissur Railway apron
         if (x in -68.0f..-4.0f && z in 196.0f..252.0f) return false        // Vadakke bus stand
         if (x in 78f..106f && z in 1510f..1855f) return false      // Wadakkanchery ROB
-        if (x in 114.0f..208.0f && z in 3004.0f..3146.0f) return false     // Shoranur bus terminal
+        if (x in 114.0f..234.0f && z in 3000.0f..3150.0f) return false     // Shoranur bus terminal
         if (x in -6.0f..82.0f && z in 3154.0f..3322.0f) return false       // Shoranur Junction Railway Station
 
         // 2-track Shoranur railway corridor

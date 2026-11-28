@@ -13,6 +13,7 @@ import com.bharatbussim.game.scenery.buildings.KeralaZone4KitBuilder
 import com.bharatbussim.game.scenery.buildings.KeralaZone5KitBuilder
 import com.bharatbussim.game.scenery.props.KeralaPropsMeshGenerator
 import com.bharatbussim.game.scenery.signs.KeralaScenerySignBaker
+import com.bharatbussim.game.scenery.terminals.BusTerminalsWorldProvider
 import com.bharatbussim.game.scenery.trees.KeralaTreeMeshGenerator
 import com.bharatbussim.game.scenery.trees.KeralaTreeSpeciesCatalog
 import com.bharatbussim.game.ui.isPointClearOfAllRoads
@@ -77,6 +78,7 @@ internal object KeralaWorldSceneryProvider : SceneryContentProvider {
             merged.putAll(KeralaZone5KitBuilder.buildAllZone5Models())
             merged.putAll(KeralaPropsMeshGenerator.buildAllPropModels())
             merged.putAll(KeralaScenerySignBaker.buildAllSignModels())
+            merged.putAll(BusTerminalsWorldProvider.buildAllTerminalModels())
             cachedAssets = merged
             return merged
         }
@@ -166,6 +168,10 @@ internal object KeralaWorldSceneryProvider : SceneryContentProvider {
                 buildingObbs = combinedBuildingObbs,
                 propAndTreeColliders = colliders
             )
+            val terminalsWorld = BusTerminalsWorldProvider.ensureBuilt()
+            combined.addAll(terminalsWorld.instances)
+            colliders.addAll(terminalsWorld.circleObstacles)
+            combinedBuildingObbs.addAll(terminalsWorld.buildingObbs)
             KeralaRoadsideCoverageAnalyser.invalidateCache()
 
             return WorldPlacement(

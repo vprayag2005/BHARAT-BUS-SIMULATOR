@@ -115,18 +115,30 @@ class KeralaZone1VerificationTest {
         // 3. Puthanpally Basilica
         assertEquals(1, countModel(KeralaZone1KitBuilder.MODEL_BASILICA_PUTHANPALLY))
 
-        // 4. Sakthan Bus Stand
-        assertEquals(1, countModel(KeralaZone1KitBuilder.MODEL_SAKTHAN_CONCOURSE_L))
-        assertEquals(3, countModel(KeralaZone1KitBuilder.MODEL_SAKTHAN_TRUSS_CANOPY))
-        assertEquals(9, countModel(KeralaZone1KitBuilder.MODEL_SAKTHAN_BAY_ISLAND))
-        assertEquals(4, countModel(KeralaZone1KitBuilder.MODEL_SAKTHAN_BOOTH))
-        assertEquals(1, countModel(KeralaZone1KitBuilder.MODEL_SAKTHAN_CLOCK_TOWER))
-        assertEquals(4, countModel(KeralaZone1KitBuilder.MODEL_SAKTHAN_FLOODLIGHT))
+        // 4. Sakthan Bus Stand (rebuilt to premium terminal suite while preserving clock tower & Bay 1 spawn)
+        assertEquals(1, countModel("term_sakthan_apron_main"))
+        assertEquals(1, countModel("term_sakthan_apron_south"))
+        assertEquals(1, countModel("term_sakthan_redbrick_clocktower"))
+        assertEquals(1, countModel("term_sakthan_space_truss_gate"))
+        assertEquals(1, countModel("term_sakthan_block_a_spacetruss"))
+        assertEquals(2, countModel("term_sakthan_block_bc_shed"))
+        assertEquals(1, countModel("term_sakthan_municipal_office"))
+        assertEquals(1, countModel("term_sakthan_outer_shops"))
+        assertTrue(
+            "Sakthan Red-Brick Clock Tower must remain at (-27.2, -146.5)",
+            instances.any {
+                it.modelId == "term_sakthan_redbrick_clocktower" &&
+                    hypot(it.cx - (-27.2f), it.cz - (-146.5f)) < 0.25f
+            }
+        )
+        assertTrue("High-mast terminal floodlights >= 10", countModel("term_prop_high_mast") >= 10)
 
-        // 5. Vadakke Bus Stand
-        assertEquals(1, countModel(KeralaZone1KitBuilder.MODEL_VADAKKE_TERMINAL_U))
-        assertEquals(1, countModel(KeralaZone1KitBuilder.MODEL_VADAKKE_BUTTERFLY_CANOPY))
-        assertEquals(7, countModel(KeralaZone1KitBuilder.MODEL_VADAKKE_BAY_ISLAND))
+        // 5. Vadakke Bus Stand (rebuilt to premium terminal suite with angled echelon bays 1..8 preserved)
+        assertEquals(1, countModel("term_vadakke_apron"))
+        assertEquals(1, countModel("term_vadakke_brick_gateway"))
+        assertEquals(1, countModel("term_vadakke_brick_commercial"))
+        assertEquals(1, countModel("term_vadakke_cantilever_canopy"))
+        assertEquals(1, countModel("term_vadakke_parcel_tea_row"))
 
         // 6. Thrissur Central Railway Station
         assertEquals(1, countModel(KeralaZone1KitBuilder.MODEL_RAIL_COLONIAL_STATION))
@@ -148,9 +160,8 @@ class KeralaZone1VerificationTest {
             KeralaZone1KitBuilder.MODEL_PARK_BENCH,
             KeralaZone1KitBuilder.MODEL_TEMPLE_GOPURAM,
             KeralaZone1KitBuilder.MODEL_BASILICA_PUTHANPALLY,
-            KeralaZone1KitBuilder.MODEL_SAKTHAN_BOOTH,
-            KeralaZone1KitBuilder.MODEL_SAKTHAN_CLOCK_TOWER,
-            KeralaZone1KitBuilder.MODEL_SAKTHAN_FLOODLIGHT,
+            "term_sakthan_redbrick_clocktower",
+            "term_sakthan_municipal_office",
             KeralaZone1KitBuilder.MODEL_MANIKANDANAL_AUTO_STAND
         )
         val badRoadHits = ArrayList<String>()

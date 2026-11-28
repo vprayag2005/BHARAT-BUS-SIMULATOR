@@ -46,6 +46,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
@@ -1126,13 +1127,30 @@ internal fun KeralaGpsMinimap(
     var cachedDensityForStroke = remember { -1f }
     var roadStroke = remember { Stroke(width = 8f, cap = StrokeCap.Round, join = StrokeJoin.Round) }
     var activeRoadStroke = remember { Stroke(width = 12f, cap = StrokeCap.Round, join = StrokeJoin.Round) }
+    val navPath = remember { Path() }
+    val termLabelPaint = remember {
+        android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.WHITE
+            textSize = 22f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            textAlign = android.graphics.Paint.Align.LEFT
+        }
+    }
+    val termLabelBgPaint = remember {
+        android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.argb(200, 12, 20, 34)
+            style = android.graphics.Paint.Style.FILL
+        }
+    }
     val mapSnapshotState = remember(stateProvider) {
         androidx.compose.runtime.derivedStateOf {
             val s = stateProvider()
-            // Part 3C/3D: Strict 10 Hz minimap cadence (plus immediate zoom/route changes)
+            // Part 3C/3D: Strict 10 Hz minimap cadence (plus immediate zoom/route/nav changes)
             val qZoom = kotlin.math.round(s.minimapZoom * 100f).toInt()
             val qTick10Hz = (s.simTimeSec * 10.0f).toLong()
-            qTick10Hz * 1009L + qZoom.toLong() * 37L + s.activeRoadIndex.toLong() * 131L + s.roads.size.toLong() * 7919L
+            val navHash = (s.activeNavTerminalId?.hashCode() ?: 0).toLong()
+            qTick10Hz * 1009L + qZoom.toLong() * 37L + s.activeRoadIndex.toLong() * 131L +
+                s.roads.size.toLong() * 7919L + navHash * 17L
         }
     }
 
@@ -1299,6 +1317,77 @@ internal fun KeralaGpsMinimap(
                     color = Color(0xFF5FA8F5),
                     style = activeRoadStroke
                 )
+
+                // Active Bus Terminal Navigation Route Line
+                if (state.activeNavRoutePts.size >= 2) {
+                    navPath.reset()
+                    var started = false
+                    for (nIdx in state.activeNavRoutePts.indices) {
+                        val pt = state.activeNavRoutePts[nIdx]
+                        val dx = pt.x - bx
+                        val dz = pt.z - bz
+                        val sx = cx + (dx * cosH - dz * sinH) * mapScale
+                        val sy = cy - (dx * sinH + dz * cosH) * mapScale
+                        if (!started) {
+                            navPath.moveTo(sx, sy)
+                            started = true
+                        } else {
+                            navPath.lineTo(sx, sy)
+                        }
+                    }
+                    drawPath(
+                        path = navPath,
+                        color = Color(0xFF00E5FF),
+                        style = activeRoadStroke
+                    )
+                }
+
+                // All 7 Thrissur Bus Terminals with extended visibility range (~1.8x) & zoom-adaptive labels
+                val termRange = maxWorldR * 1.85f
+                val termRangeSq = termRange * termRange
+                val showTermLabels = state.minimapZoom >= 0.85f
+                val badgeR = 5.2.dp.toPx()
+                for (tIdx in state.terminals.indices) {
+                    val term = state.terminals[tIdx]
+                    val dx = term.mapPosition.x - bx
+                    val dz = term.mapPosition.z - bz
+                    if (dx * dx + dz * dz > termRangeSq) continue
+                    val rawX = cx + (dx * cosH - dz * sinH) * mapScale
+                    val rawY = cy - (dx * sinH + dz * cosH) * mapScale
+                    val sx = rawX.coerceIn(badgeR + 3f, w - badgeR - 26f)
+                    val sy = rawY.coerceIn(badgeR + 3f, h - badgeR - 3f)
+                    val isNavTarget = term.id == state.activeNavTerminalId
+                    drawCircle(
+                        color = if (isNavTarget) Color(0xFF00E5FF) else Color(0xFFF59E0B),
+                        radius = badgeR + 1.6.dp.toPx(),
+                        center = Offset(sx, sy),
+                        alpha = 0.40f
+                    )
+                    drawCircle(
+                        color = if (isNavTarget) Color(0xFF0891B2) else Color(0xFF1D4ED8),
+                        radius = badgeR,
+                        center = Offset(sx, sy)
+                    )
+                    drawRect(
+                        color = Color.White,
+                        topLeft = Offset(sx - badgeR * 0.42f, sy - badgeR * 0.34f),
+                        size = androidx.compose.ui.geometry.Size(badgeR * 0.84f, badgeR * 0.62f)
+                    )
+                    if (showTermLabels && rawX in 6f..(w - 28f) && rawY in 6f..(h - 6f)) {
+                        termLabelPaint.textSize = 8.5.dp.toPx()
+                        val shortName = term.englishName.removeSuffix(" Bus Stand")
+                        val tw = termLabelPaint.measureText(shortName)
+                        // Offset label away from center route line to prevent overlapping the bus/route
+                        val offsetRight = sx <= cx
+                        val lx = if (offsetRight) (sx + badgeR + 3f).coerceAtMost(w - tw - 28f) else (sx - badgeR - tw - 5f).coerceAtLeast(3f)
+                        val ly = (sy + 3f).coerceIn(11f, h - 4f)
+                        drawContext.canvas.nativeCanvas.drawRoundRect(
+                            lx - 2.5f, ly - 9.5.dp.toPx(), lx + tw + 3.5f, ly + 2.5f,
+                            3f, 3f, termLabelBgPaint
+                        )
+                        drawContext.canvas.nativeCanvas.drawText(shortName, lx, ly, termLabelPaint)
+                    }
+                }
 
                 // Live AI Traffic & Toll/Railway-Gate Queue Blips (bright red = stopped in block, amber-white = flowing)
                 val (trafficBuf, trafficCount) = ThrissurTrafficSystem.getReadSnapshot()

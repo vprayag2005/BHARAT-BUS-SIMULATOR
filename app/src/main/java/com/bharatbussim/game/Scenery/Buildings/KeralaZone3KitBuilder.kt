@@ -1,5 +1,6 @@
 package com.bharatbussim.game.scenery.buildings
 
+import com.bharatbussim.game.model.BusTerminalRegistry
 import com.bharatbussim.game.model.CircleObstacleInput
 import com.bharatbussim.game.model.ImpactMaterial
 import com.bharatbussim.game.model.ObbObstacleInput
@@ -353,33 +354,7 @@ internal object KeralaZone3KitBuilder {
         // =====================================================================
         // 4. CHALAKUDY: SOUTH BUS BAY, COMMERCIAL STRIP & TIMBER YARDS
         // =====================================================================
-        // Curated PBR Chalakudy South Bus Bay on East side of NH 544 South (X = 2628.0, Z = -5365.0 — 32m East of highway centerline, 100% clear!)
-        val bayX = Zone3Nh544SouthRenderer.CHALAKUDY_TERM_X + 28.5f
-        val bayZ = Zone3Nh544SouthRenderer.CHALAKUDY_TERM_Z
-        if (isRoadClear(bayX, bayZ, 9.0f)) {
-            val bayY = KeralaGroundHeightSampler.sampleBuildingBaseY(bayX, bayZ, 4.5f, 22.0f, PI.toFloat() * 0.5f)
-            outInstances.add(SceneryInstance(MODEL_CHALAKUDY_BUS_BAY, bayX, bayY, bayZ, PI.toFloat() * 0.5f, 1.0f))
-            addSolidObb(bayX, bayZ, 4.5f, 22.0f, 0.0f, "Chalakudy South Bus Bay")
-            outInstances.add(
-                SceneryInstance(
-                    KeralaScenerySignBaker.cinemaHoardingModelId(SignAtlasLayers.Z3_SIGN_CHALAKUDY_BUS_BAY),
-                    bayX - 4.95f, bayY + 4.35f, bayZ, -PI.toFloat() * 0.5f, 1.35f
-                )
-            )
-            // Bus bay side KSRTC/Private route boards
-            outInstances.add(
-                SceneryInstance(
-                    KeralaScenerySignBaker.busStopBoardModelId(SignAtlasLayers.Z3_SIGN_CHALAKUDY_BUS_BAY),
-                    bayX - 4.95f, bayY + 3.25f, bayZ + 14.0f, -PI.toFloat() * 0.5f, 1.05f
-                )
-            )
-            outInstances.add(
-                SceneryInstance(
-                    KeralaScenerySignBaker.busStopBoardModelId(SignAtlasLayers.Z3_SIGN_CHALAKUDY_BUS_BAY),
-                    bayX - 4.95f, bayY + 3.25f, bayZ - 14.0f, -PI.toFloat() * 0.5f, 1.05f
-                )
-            )
-        }
+        // Chalakudy Bus Stand (8 bays KSRTC + Private) is now built inside its reserved SPECIAL_TERMINAL plot by BusTerminalsWorldProvider.
         // Chalakudy Commercial Strip opposite Bus Bay (West side, sideSign = +1f) & North approach to Chalakudy River Bridge
         placeAlongNh544AtZ(nhSouth, -5345f, 1f, 3.2f, MODEL_NH544_SHOWROOM, 8.4f, 5.4f, 1.02f, "Chalakudy Furniture Showroom", SignAtlasLayers.SHOP_CHALAKUDY_FURNITURE, 4.3f)
         placeAlongNh544AtZ(nhSouth, -5382f, 1f, 3.2f, MODEL_PALIYEKKARA_HIGHWAY_HOTEL, 8.8f, 5.8f, 0.98f, "Chalakudy Tourist Lodge & Meals", SignAtlasLayers.SHOP_TOURIST_LODGE, 4.2f)
@@ -420,7 +395,10 @@ internal object KeralaZone3KitBuilder {
                         for (row in 0 until 2) {
                             val tx = rx + rng.range(-7.0f, 7.0f)
                             val tz = bz0 + dir * (row * 11.5f + rng.range(0f, 4.5f))
-                            if (!isRoadClear(tx, tz, 6.2f) || KeralaGroundHeightSampler.isOverBridgeEmbankmentOrWater(tx, tz, 1.5f)) continue
+                            if (!isRoadClear(tx, tz, 6.2f) ||
+                                KeralaGroundHeightSampler.isOverBridgeEmbankmentOrWater(tx, tz, 1.5f) ||
+                                BusTerminalRegistry.isInsideAnyTerminalPlot(tx, tz, 2.0f)
+                            ) continue
                             val sp = when ((rIdx + row) % 5) {
                                 0, 1 -> "coconut_palm"
                                 2, 3 -> "bamboo"

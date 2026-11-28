@@ -1,5 +1,6 @@
 package com.bharatbussim.game.ui
 
+import com.bharatbussim.game.model.BusTerminalRegistry
 import com.bharatbussim.game.model.RoadEndCap
 import com.bharatbussim.game.model.RoadFrame
 import com.bharatbussim.game.model.RoadJunctionBellmouth
@@ -319,7 +320,15 @@ internal object KeralaRoadMeshBuilder {
             roadId == "ROAD_SHORANUR_STATION_ENTRY" ||
             roadId == "ROAD_SHORANUR_STATION_EXIT" ||
             roadId == "ROAD_SHORANUR_TERMINAL_ENTRY" ||
-            roadId == "ROAD_SHORANUR_TERMINAL_EXIT"
+            roadId == "ROAD_SHORANUR_TERMINAL_EXIT" ||
+            roadId == "ROAD_TRIPRAYAR_TERMINAL_ENTRY" ||
+            roadId == "ROAD_TRIPRAYAR_TERMINAL_EXIT" ||
+            roadId == "ROAD_CHAVAKKAD_TERMINAL_ENTRY" ||
+            roadId == "ROAD_CHAVAKKAD_TERMINAL_EXIT" ||
+            roadId == "ROAD_CHALAKUDY_TERMINAL_ENTRY" ||
+            roadId == "ROAD_CHALAKUDY_TERMINAL_EXIT" ||
+            roadId == "ROAD_GURUVAYUR_TERMINAL_ENTRY" ||
+            roadId == "ROAD_GURUVAYUR_TERMINAL_EXIT"
         ) return true
         if (roadType == "city_arterial" || roadType == "urban_roundabout") return true
         // Urban town zones around Thrissur core, Mannuthy, Ollur, Wadakkanchery, Shoranur, Guruvayur, Triprayar, Chalakudy
@@ -722,6 +731,9 @@ internal object KeralaRoadMeshBuilder {
                     continue
                 }
                 if (isShoranurStationYardPortal(road.id, midX, midZ)) continue
+                if (BusTerminalRegistry.isTerminalAccessRoad(road.id) &&
+                    BusTerminalRegistry.isInsideAnyTerminalApron(midX, midZ, marginM = -0.5f)
+                ) continue
 
                 val out0x = f0.right.x * sideSign; val out0z = f0.right.z * sideSign
                 val out1x = f1.right.x * sideSign; val out1z = f1.right.z * sideSign
@@ -1356,6 +1368,72 @@ internal object KeralaRoadMeshBuilder {
         val drainMat = packMatBias(MAT_DRAIN_SLAB, -0.001f)
         val footpathMat = packMatBias(MAT_FOOTPATH, -0.001f)
         val lateriteMat = packMatBias(MAT_LATERITE_SHOULDER, 0.002f)
+
+        // Open bus terminal gate portal: seamless flush transition into the paved concrete terminal apron
+        // with white stop line, pedestrian zebra crossing, gate speed breaker, and one-way arrow (NO blocking barrier!).
+        if (BusTerminalRegistry.isTerminalGateEndCap(cap.roadId, cap.isStart)) {
+            val sbMat = packMatBias(MAT_SPEED_BREAKER, -0.010f)
+            val padDepth = 5.5f
+            fun p(lat: Float, lon: Float, dy: Float = 0f) = Vec3(
+                cx + perpX * lat + out.x * lon,
+                cy + dy,
+                cz + perpZ * lat + out.z * lon
+            )
+            // Flush asphalt-to-apron transition skirt
+            val a0 = p(-hw, 0f); val a1 = p(hw, 0f)
+            val a2 = p(hw, padDepth); val a3 = p(-hw, padDepth)
+            buf.emitQuad(
+                a0.x, a0.y, a0.z, 0f, 0f,
+                a1.x, a1.y, a1.z, 1f, 0f,
+                a2.x, a2.y, a2.z, 1f, 1f,
+                a3.x, a3.y, a3.z, 0f, 1f,
+                0f, 1f, 0f, ASPHALT_R, ASPHALT_G, ASPHALT_B, asphaltMat
+            )
+            // White stop line at gate threshold
+            val sl0 = p(-hw + 0.45f, -0.35f, 0.012f); val sl1 = p(hw - 0.45f, -0.35f, 0.012f)
+            val sl2 = p(hw - 0.45f, 0.15f, 0.012f); val sl3 = p(-hw + 0.45f, 0.15f, 0.012f)
+            buf.emitQuad(
+                sl0.x, sl0.y, sl0.z, 0f, 0f, sl1.x, sl1.y, sl1.z, 1f, 0f,
+                sl2.x, sl2.y, sl2.z, 1f, 1f, sl3.x, sl3.y, sl3.z, 0f, 1f,
+                0f, 1f, 0f, PAINT_WHITE_R, PAINT_WHITE_G, PAINT_WHITE_B, paintMat
+            )
+            // Pedestrian zebra crossing across gate mouth
+            val zebraCount = max(4, ((hw * 2f - 1.0f) / 1.1f).toInt())
+            val zPitch = (hw * 2f - 1.0f) / zebraCount
+            for (zIdx in 0 until zebraCount) {
+                val lx0 = -hw + 0.5f + zIdx * zPitch + 0.14f
+                val lx1 = lx0 + zPitch * 0.54f
+                val z0 = p(lx0, 0.65f, 0.012f); val z1 = p(lx1, 0.65f, 0.012f)
+                val z2 = p(lx1, 3.05f, 0.012f); val z3 = p(lx0, 3.05f, 0.012f)
+                buf.emitQuad(
+                    z0.x, z0.y, z0.z, 0f, 0f, z1.x, z1.y, z1.z, 1f, 0f,
+                    z2.x, z2.y, z2.z, 1f, 1f, z3.x, z3.y, z3.z, 0f, 1f,
+                    0f, 1f, 0f, PAINT_WHITE_R, PAINT_WHITE_G, PAINT_WHITE_B, paintMat
+                )
+            }
+            // Yellow-and-black gate speed breaker (gentle 6 cm profile)
+            val sbStripes = max(4, ((hw * 2f - 0.8f) / 0.85f).toInt())
+            val sbW = (hw * 2f - 0.8f) / sbStripes
+            for (s in 0 until sbStripes) {
+                val lx0 = -hw + 0.4f + s * sbW
+                val lx1 = lx0 + sbW
+                val isY = (s and 1) == 0
+                val sr = if (isY) KERB_YELLOW_R else KERB_BLACK_R
+                val sg = if (isY) KERB_YELLOW_G else KERB_BLACK_G
+                val sb = if (isY) KERB_YELLOW_B else KERB_BLACK_B
+                val q0 = p(lx0, 3.65f, 0.01f); val q1 = p(lx1, 3.65f, 0.01f)
+                val q2 = p(lx1, 4.35f, 0.062f); val q3 = p(lx0, 4.35f, 0.062f)
+                val q4 = p(lx1, 5.05f, 0.01f); val q5 = p(lx0, 5.05f, 0.01f)
+                buf.emitAutoNormalQuad(q0.x, q0.y, q0.z, 0f, 0f, q1.x, q1.y, q1.z, 1f, 0f, q2.x, q2.y, q2.z, 1f, 0.5f, q3.x, q3.y, q3.z, 0f, 0.5f, sr, sg, sb, sbMat)
+                buf.emitAutoNormalQuad(q3.x, q3.y, q3.z, 0f, 0.5f, q2.x, q2.y, q2.z, 1f, 0.5f, q4.x, q4.y, q4.z, 1f, 1f, q5.x, q5.y, q5.z, 0f, 1f, sr, sg, sb, sbMat)
+            }
+            // One-way flow directional arrow painted on lane approach (inward for ENTRY, outward for EXIT)
+            val arrowSign = if (BusTerminalRegistry.isTerminalEntryRoad(cap.roadId)) 1f else -1f
+            val dirVec = Vec3(out.x * arrowSign, 0f, out.z * arrowSign)
+            val aCenter = p(0f, -3.5f, 0.012f)
+            emitDirectionalLaneArrow(buf, aCenter, dirVec, Vec3(perpX, 0f, perpZ), paintMat)
+            return
+        }
 
         val urban = isUrbanTownRoad(cap.roadId, cap.roadType, cx, cz)
         val segs = 10

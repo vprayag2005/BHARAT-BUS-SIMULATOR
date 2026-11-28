@@ -234,6 +234,10 @@ object ThrissurRoadRepository {
         "ROAD_THRISSUR_TO_SHORANUR" -> 3
         "ROAD_SHORANUR_TERMINAL_ENTRY", "ROAD_SHORANUR_TERMINAL_EXIT",
         "ROAD_SHORANUR_STATION_ENTRY", "ROAD_SHORANUR_STATION_EXIT",
+        "ROAD_TRIPRAYAR_TERMINAL_ENTRY", "ROAD_TRIPRAYAR_TERMINAL_EXIT",
+        "ROAD_CHAVAKKAD_TERMINAL_ENTRY", "ROAD_CHAVAKKAD_TERMINAL_EXIT",
+        "ROAD_CHALAKUDY_TERMINAL_ENTRY", "ROAD_CHALAKUDY_TERMINAL_EXIT",
+        "ROAD_GURUVAYUR_TERMINAL_ENTRY", "ROAD_GURUVAYUR_TERMINAL_EXIT",
         "ROAD_PEECHI_DAM_ENTRY", "ROAD_PEECHI_DAM_EXIT" -> 4
         "ROAD_RAILWAY_STATION_ACCESS" -> 5
         "ROAD_RAILWAY_STATION_EXIT" -> 6
@@ -262,7 +266,7 @@ object ThrissurRoadRepository {
         return loadFromJson(jsonText)
     }
 
-    private class PureJsonParser(private val s: String) {
+    internal class PureJsonParser(private val s: String) {
         private var pos = 0
         private val len = s.length
 
@@ -574,9 +578,11 @@ object ThrissurRoadRepository {
                         if (k < nh66Smoothed.size - 1) {
                             val b = nh66Smoothed[k + 1]
                             val midZ = (a.z + b.z) * 0.5f
+                            val midX = (a.x + b.x) * 0.5f
                             val inChettuva = midZ in 15f..415f
                             val inNattikaFlare = midZ in -1990f..-1710f
-                            val maxStep = if (inNattikaFlare) 6.0f else if (inChettuva) 7.5f else 999f
+                            val inChavakkadStand = midX in -4420f..-4200f
+                            val maxStep = if (inNattikaFlare) 6.0f else if (inChettuva) 7.5f else if (inChavakkadStand) 5.0f else 999f
                             val segLen = hypot(b.x - a.x, b.z - a.z)
                             if (segLen > maxStep + 0.4f) {
                                 val sub = kotlin.math.ceil(segLen / maxStep).toInt().coerceIn(2, 24)
@@ -748,10 +754,11 @@ object ThrissurRoadRepository {
                     if (k < pts.size - 1) {
                         val b = pts[k + 1]
                         val midZ = (a.z + b.z) * 0.5f
-                        if (midZ in 2615f..2965f) {
+                        if (midZ in 2615f..3380f) {
+                            val stepLimit = if (midZ >= 2965f) 5.0f else 7.5f
                             val segLen = hypot(b.x - a.x, b.z - a.z)
-                            if (segLen > 7.8f) {
-                                val sub = kotlin.math.ceil(segLen / 7.5f).toInt().coerceIn(2, 16)
+                            if (segLen > stepLimit + 0.3f) {
+                                val sub = kotlin.math.ceil(segLen / stepLimit).toInt().coerceIn(2, 16)
                                 for (s in 1 until sub) {
                                     dense.add(lerp(a, b, s.toFloat() / sub.toFloat()))
                                 }
@@ -760,7 +767,7 @@ object ThrissurRoadRepository {
                     }
                 }
                 dense.map { pt ->
-                    val ax = if (pt.z in 2615f..2965f) Zone4KoleRailHeritageRenderer.BHARATHAPPUZHA_CENTER_X else pt.x
+                    val ax = if (pt.z >= 2615f) Zone4KoleRailHeritageRenderer.BHARATHAPPUZHA_CENTER_X else pt.x
                     Vec3(ax, ShoranurRailwaySystem.computeRoadSurfaceY(ax, pt.z) - 0.01f, pt.z)
                 }
             }.toMutableList()
@@ -915,6 +922,142 @@ object ThrissurRoadRepository {
                 )
             )
         }
+
+        // Dedicated physically separated ENTRY & EXIT one-way gate access roads for the 4 new District Bus Stands
+        fun addTerminalAccessRoad(id: String, name: String, widthM: Float, rawPts: List<Vec3>, steps: List<String>) {
+            if (specs.any { it.id == id }) return
+            val pts = engineerHighwaySpline(rawPts, closed = false).toMutableList()
+            specs.add(
+                MutableRoadSpec(
+                    idx = specs.size,
+                    id = id,
+                    name = name,
+                    roadType = "city_arterial",
+                    widthM = widthM,
+                    lanes = 2,
+                    divided = false,
+                    closedLoop = false,
+                    oneWayClockwise = false,
+                    realDist = 160.0f,
+                    steps = steps,
+                    smoothedPts = pts,
+                    baseFrames = mutableListOf(),
+                    priority = roadPriority(id)
+                )
+            )
+        }
+
+        // 1. Triprayar Bus Stand (East of NH 66 straight corridor, North Entry & South Exit)
+        addTerminalAccessRoad(
+            id = "ROAD_TRIPRAYAR_TERMINAL_ENTRY",
+            name = "Triprayar Bus Stand • North Entry Gate",
+            widthM = 9.6f,
+            rawPts = listOf(
+                Vec3(-2220.0f, 0.05f, -2424.0f),
+                Vec3(-2212.0f, 0.05f, -2424.0f),
+                Vec3(-2204.0f, 0.05f, -2424.0f),
+                Vec3(-2196.0f, 0.05f, -2424.0f),
+                Vec3(-2186.0f, 0.05f, -2424.0f)
+            ),
+            steps = listOf("NH 66 Triprayar", "Triprayar Bus Stand Entry Gate")
+        )
+        addTerminalAccessRoad(
+            id = "ROAD_TRIPRAYAR_TERMINAL_EXIT",
+            name = "Triprayar Bus Stand • South Exit Gate",
+            widthM = 9.6f,
+            rawPts = listOf(
+                Vec3(-2186.0f, 0.05f, -2498.0f),
+                Vec3(-2196.0f, 0.05f, -2498.0f),
+                Vec3(-2204.0f, 0.05f, -2498.0f),
+                Vec3(-2212.0f, 0.05f, -2498.0f),
+                Vec3(-2220.0f, 0.05f, -2498.0f)
+            ),
+            steps = listOf("Triprayar Bus Stand Exit Gate", "NH 66 Triprayar Canoli Bridge")
+        )
+
+        // 2. Chavakkad Bus Stand (North of NH 66 Coastal Road, West Entry & East Exit)
+        addTerminalAccessRoad(
+            id = "ROAD_CHAVAKKAD_TERMINAL_ENTRY",
+            name = "Chavakkad Bus Stand • West Entry Gate",
+            widthM = 9.6f,
+            rawPts = listOf(
+                Vec3(-4340.0f, 0.05f, 852.0f),
+                Vec3(-4340.0f, 0.05f, 868.0f),
+                Vec3(-4340.0f, 0.05f, 882.0f),
+                Vec3(-4340.0f, 0.05f, 896.0f),
+                Vec3(-4340.0f, 0.05f, 910.0f)
+            ),
+            steps = listOf("NH 66 Chavakkad", "Chavakkad Bus Stand Entry Gate")
+        )
+        addTerminalAccessRoad(
+            id = "ROAD_CHAVAKKAD_TERMINAL_EXIT",
+            name = "Chavakkad Bus Stand • East Exit Gate",
+            widthM = 9.6f,
+            rawPts = listOf(
+                Vec3(-4262.9f, 0.05f, 910.0f),
+                Vec3(-4262.9f, 0.05f, 886.0f),
+                Vec3(-4262.9f, 0.05f, 860.0f),
+                Vec3(-4262.9f, 0.05f, 833.0f),
+                Vec3(-4262.9f, 0.05f, 805.0f)
+            ),
+            steps = listOf("Chavakkad Bus Stand Exit Gate", "NH 66 Chavakkad")
+        )
+
+        // 3. Chalakudy Bus Stand (East of NH 544 South below Chalakudy River Bridge, North Entry & South Exit)
+        addTerminalAccessRoad(
+            id = "ROAD_CHALAKUDY_TERMINAL_ENTRY",
+            name = "Chalakudy Bus Stand • North Entry Gate",
+            widthM = 10.0f,
+            rawPts = listOf(
+                Vec3(2596.0f, 0.05f, -5294.0f),
+                Vec3(2605.0f, 0.05f, -5294.0f),
+                Vec3(2614.0f, 0.05f, -5294.0f),
+                Vec3(2622.0f, 0.05f, -5294.0f),
+                Vec3(2632.0f, 0.05f, -5294.0f)
+            ),
+            steps = listOf("NH 544 Chalakudy South", "Chalakudy Bus Stand Entry Gate")
+        )
+        addTerminalAccessRoad(
+            id = "ROAD_CHALAKUDY_TERMINAL_EXIT",
+            name = "Chalakudy Bus Stand • South Exit Gate",
+            widthM = 10.0f,
+            rawPts = listOf(
+                Vec3(2632.0f, 0.05f, -5368.0f),
+                Vec3(2622.0f, 0.05f, -5368.0f),
+                Vec3(2614.0f, 0.05f, -5368.0f),
+                Vec3(2605.0f, 0.05f, -5368.0f),
+                Vec3(2596.0f, 0.05f, -5368.0f)
+            ),
+            steps = listOf("Chalakudy Bus Stand Exit Gate", "NH 544 Chalakudy")
+        )
+
+        // 4. Guruvayur Bus Stand (North of East Nada–Chavakkad Rd, East Entry & West Exit)
+        addTerminalAccessRoad(
+            id = "ROAD_GURUVAYUR_TERMINAL_ENTRY",
+            name = "Guruvayur Bus Stand • East Gopuram Entry Gate",
+            widthM = 10.0f,
+            rawPts = listOf(
+                Vec3(-2688.0f, 0.05f, 1260.0f),
+                Vec3(-2688.0f, 0.05f, 1268.0f),
+                Vec3(-2688.0f, 0.05f, 1276.0f),
+                Vec3(-2688.0f, 0.05f, 1284.0f),
+                Vec3(-2688.0f, 0.05f, 1292.0f)
+            ),
+            steps = listOf("Guruvayur East Nada Road", "Guruvayur Bus Stand Entry Gate")
+        )
+        addTerminalAccessRoad(
+            id = "ROAD_GURUVAYUR_TERMINAL_EXIT",
+            name = "Guruvayur Bus Stand • West Pilgrim Exit Gate",
+            widthM = 10.0f,
+            rawPts = listOf(
+                Vec3(-2776.0f, 0.05f, 1292.0f),
+                Vec3(-2776.0f, 0.05f, 1284.0f),
+                Vec3(-2776.0f, 0.05f, 1276.0f),
+                Vec3(-2776.0f, 0.05f, 1268.0f),
+                Vec3(-2776.0f, 0.05f, 1260.0f)
+            ),
+            steps = listOf("Guruvayur Bus Stand Exit Gate", "Guruvayur–Chavakkad Road")
+        )
 
         // ZONE 2: NH 544 East 6-Lane Divided Expressway (Mannuthy 4-Way Interchange -> Kuthiran West Approach)
         // Leaves Mannuthy (1050.30, 198.33) North-East into wide-open corridor (+37.8m..+440m clear of all existing roads)
@@ -1566,6 +1709,10 @@ object ThrissurRoadRepository {
                 spec.id == "ROAD_RAILWAY_STATION_EXIT" ||
                 spec.id == "ROAD_SHORANUR_TERMINAL_EXIT" ||
                 spec.id == "ROAD_SHORANUR_STATION_EXIT" ||
+                spec.id == "ROAD_TRIPRAYAR_TERMINAL_EXIT" ||
+                spec.id == "ROAD_CHAVAKKAD_TERMINAL_EXIT" ||
+                spec.id == "ROAD_CHALAKUDY_TERMINAL_EXIT" ||
+                spec.id == "ROAD_GURUVAYUR_TERMINAL_EXIT" ||
                 spec.id == "ROAD_PEECHI_DAM_EXIT" ||
                 spec.id == "ROAD_NH544_KUTHIRAN_LEFT_TUBE" ||
                 spec.id == "ROAD_NH544_KUTHIRAN_RIGHT_TUBE" ||
@@ -1599,6 +1746,10 @@ object ThrissurRoadRepository {
                 spec.id == "ROAD_THRISSUR_TO_SHORANUR" ||
                 spec.id == "ROAD_SHORANUR_TERMINAL_ENTRY" ||
                 spec.id == "ROAD_SHORANUR_STATION_ENTRY" ||
+                spec.id == "ROAD_TRIPRAYAR_TERMINAL_ENTRY" ||
+                spec.id == "ROAD_CHAVAKKAD_TERMINAL_ENTRY" ||
+                spec.id == "ROAD_CHALAKUDY_TERMINAL_ENTRY" ||
+                spec.id == "ROAD_GURUVAYUR_TERMINAL_ENTRY" ||
                 spec.id == "ROAD_PEECHI_DAM_ENTRY" ||
                 spec.id == "ROAD_NH544_MANNUTHY_TO_KUTHIRAN" ||
                 spec.id == "ROAD_NH544_KUTHIRAN_LEFT_TUBE" ||
@@ -1884,24 +2035,33 @@ object ThrissurRoadRepository {
             if (bFrames.size < 8) continue
 
             for (isStart in booleanArrayOf(true, false)) {
-                if (isStart && (branch.id == "ROAD_SAKTHAN_TO_SWARAJ" || branch.id == "ROAD_VADAKKE_STAND_EXIT" || branch.id == "ROAD_RAILWAY_STATION_EXIT" || branch.id == "ROAD_SHORANUR_TERMINAL_EXIT" || branch.id == "ROAD_SHORANUR_STATION_EXIT" || branch.id == "ROAD_PEECHI_DAM_EXIT" || branch.id == "ROAD_NH544_KUTHIRAN_LEFT_TUBE" || branch.id == "ROAD_NH544_KUTHIRAN_RIGHT_TUBE" || branch.id == "ROAD_NH544_KUTHIRAN_EAST_PALAKKAD" || continuationPairs.any { it.second == branch.id })) continue
-                if (!isStart && (branch.id == "ROAD_SAKTHAN_STAND_ENTRY" || branch.id == "ROAD_SWARAJ_TO_VADAKKE" || branch.id == "ROAD_RAILWAY_STATION_ACCESS" || branch.id == "ROAD_THRISSUR_TO_SHORANUR" || branch.id == "ROAD_SHORANUR_TERMINAL_ENTRY" || branch.id == "ROAD_SHORANUR_STATION_ENTRY" || branch.id == "ROAD_PEECHI_DAM_ENTRY" || branch.id == "ROAD_NH544_MANNUTHY_TO_KUTHIRAN" || branch.id == "ROAD_NH544_KUTHIRAN_LEFT_TUBE" || branch.id == "ROAD_NH544_KUTHIRAN_RIGHT_TUBE" || branch.id == "ROAD_NH544_KUTHIRAN_EAST_PALAKKAD" || branch.id == "ROAD_NH544_PALIYEKKARA_TO_CHALAKUDY" || branch.id == "ROAD_NH66_TRIPRAYAR_TO_KOTTAPURAM" || continuationPairs.any { it.first == branch.id })) continue
+                if (isStart && (branch.id == "ROAD_SAKTHAN_TO_SWARAJ" || branch.id == "ROAD_VADAKKE_STAND_EXIT" || branch.id == "ROAD_RAILWAY_STATION_EXIT" || branch.id == "ROAD_SHORANUR_TERMINAL_EXIT" || branch.id == "ROAD_SHORANUR_STATION_EXIT" || branch.id == "ROAD_TRIPRAYAR_TERMINAL_EXIT" || branch.id == "ROAD_CHAVAKKAD_TERMINAL_EXIT" || branch.id == "ROAD_CHALAKUDY_TERMINAL_EXIT" || branch.id == "ROAD_GURUVAYUR_TERMINAL_EXIT" || branch.id == "ROAD_PEECHI_DAM_EXIT" || branch.id == "ROAD_NH544_KUTHIRAN_LEFT_TUBE" || branch.id == "ROAD_NH544_KUTHIRAN_RIGHT_TUBE" || branch.id == "ROAD_NH544_KUTHIRAN_EAST_PALAKKAD" || continuationPairs.any { it.second == branch.id })) continue
+                if (!isStart && (branch.id == "ROAD_SAKTHAN_STAND_ENTRY" || branch.id == "ROAD_SWARAJ_TO_VADAKKE" || branch.id == "ROAD_RAILWAY_STATION_ACCESS" || branch.id == "ROAD_THRISSUR_TO_SHORANUR" || branch.id == "ROAD_SHORANUR_TERMINAL_ENTRY" || branch.id == "ROAD_SHORANUR_STATION_ENTRY" || branch.id == "ROAD_TRIPRAYAR_TERMINAL_ENTRY" || branch.id == "ROAD_CHAVAKKAD_TERMINAL_ENTRY" || branch.id == "ROAD_CHALAKUDY_TERMINAL_ENTRY" || branch.id == "ROAD_GURUVAYUR_TERMINAL_ENTRY" || branch.id == "ROAD_PEECHI_DAM_ENTRY" || branch.id == "ROAD_NH544_MANNUTHY_TO_KUTHIRAN" || branch.id == "ROAD_NH544_KUTHIRAN_LEFT_TUBE" || branch.id == "ROAD_NH544_KUTHIRAN_RIGHT_TUBE" || branch.id == "ROAD_NH544_KUTHIRAN_EAST_PALAKKAD" || branch.id == "ROAD_NH544_PALIYEKKARA_TO_CHALAKUDY" || branch.id == "ROAD_NH66_TRIPRAYAR_TO_KOTTAPURAM" || continuationPairs.any { it.first == branch.id })) continue
 
                 val bTipIdx = if (isStart) 0 else bFrames.size - 1
                 val bTip = bFrames[bTipIdx]
 
-                // Find closest higher-priority trunk road
+                // Find closest higher-priority trunk road using polyline segment projection
                 var bestTrunk: MutableRoadSpec? = null
                 var bestTCenterIdx = 0
                 var bestDist = Float.MAX_VALUE
                 for (candidate in specs) {
                     if (candidate.id == branch.id || candidate.priority >= branch.priority) continue
-                    for (ti in candidate.baseFrames.indices) {
-                        val d = (candidate.baseFrames[ti].pos - bTip.pos).lengthXZ()
+                    val cFrames = candidate.baseFrames
+                    for (ti in 0 until cFrames.size - 1) {
+                        val a = cFrames[ti].pos
+                        val b = cFrames[ti + 1].pos
+                        val vx = b.x - a.x
+                        val vz = b.z - a.z
+                        val lenSq = vx * vx + vz * vz
+                        val t = if (lenSq < 1e-5f) 0f else (((bTip.pos.x - a.x) * vx + (bTip.pos.z - a.z) * vz) / lenSq).coerceIn(0f, 1f)
+                        val qx = a.x + t * vx
+                        val qz = a.z + t * vz
+                        val d = hypot(bTip.pos.x - qx, bTip.pos.z - qz)
                         if (d < bestDist) {
                             bestDist = d
                             bestTrunk = candidate
-                            bestTCenterIdx = ti
+                            bestTCenterIdx = if (t <= 0.5f) ti else ti + 1
                         }
                     }
                 }
@@ -2383,6 +2543,10 @@ object ThrissurRoadRepository {
                         (roadId == "ROAD_RAILWAY_STATION_ACCESS" || roadId == "ROAD_RAILWAY_STATION_EXIT")) ||
                     roadId == "ROAD_SHORANUR_TERMINAL_ENTRY" || roadId == "ROAD_SHORANUR_TERMINAL_EXIT" ||
                     roadId == "ROAD_SHORANUR_STATION_ENTRY" || roadId == "ROAD_SHORANUR_STATION_EXIT" ||
+                    roadId == "ROAD_TRIPRAYAR_TERMINAL_ENTRY" || roadId == "ROAD_TRIPRAYAR_TERMINAL_EXIT" ||
+                    roadId == "ROAD_CHAVAKKAD_TERMINAL_ENTRY" || roadId == "ROAD_CHAVAKKAD_TERMINAL_EXIT" ||
+                    roadId == "ROAD_CHALAKUDY_TERMINAL_ENTRY" || roadId == "ROAD_CHALAKUDY_TERMINAL_EXIT" ||
+                    roadId == "ROAD_GURUVAYUR_TERMINAL_ENTRY" || roadId == "ROAD_GURUVAYUR_TERMINAL_EXIT" ||
                     roadId == "ROAD_PEECHI_DAM_ENTRY" || roadId == "ROAD_PEECHI_DAM_EXIT" ||
                     (roadId == "ROAD_THRISSUR_TO_SHORANUR" && (pts[i].z in 1500f..1860f || pts[i].z in 2610f..2970f)) ||
                     (roadId == "ROAD_WEST_FORT_TO_KANJANI" && pts[i].x in -1765f..-1525f) ||

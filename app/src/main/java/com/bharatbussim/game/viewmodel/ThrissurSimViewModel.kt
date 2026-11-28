@@ -7,12 +7,15 @@ import android.media.AudioTrack
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.bharatbussim.game.model.BusTerminalRegistry
+import com.bharatbussim.game.model.BusTerminalSpec
 import com.bharatbussim.game.model.CameraViewMode
 import com.bharatbussim.game.model.CircleObstacleInput
 import com.bharatbussim.game.model.HeadlightBeamMode
 import com.bharatbussim.game.model.ImpactMaterial
 import com.bharatbussim.game.model.ObbObstacleInput
 import com.bharatbussim.game.model.RoadsideBarrierInput
+import com.bharatbussim.game.model.TerminalRoutePathfinder
 import com.bharatbussim.game.model.ThrissurCollisionSystem
 import com.bharatbussim.game.model.ThrissurOsmRoad
 import com.bharatbussim.game.model.ThrissurRoadRepository
@@ -168,6 +171,17 @@ data class SimUiState(
     val isWorldReady: Boolean = false,
     val loadingStageLabel: String = "Loading Thrissur District...",
     val showRouteModal: Boolean = false,
+    val showBusStandsModal: Boolean = false,
+    val terminals: List<BusTerminalSpec> = emptyList(),
+    val activeNavTerminalId: String? = null,
+    val activeNavRoutePts: List<Vec3> = emptyList(),
+    val activeNavDistanceM: Float = 0f,
+    val isFreeCameraActive: Boolean = false,
+    val freeCamTerminalId: String? = null,
+    val freeCamPivot: Vec3 = Vec3(0f, 3.8f, 0f),
+    val freeCamYawDeg: Float = 35f,
+    val freeCamPitchDeg: Float = 24f,
+    val freeCamDistM: Float = 56f,
     val showDebugOverlay: Boolean = false,
     val statusBanner: String = "Hino RM 2 Coach Ready on Thrissur Road • Press Accelerator to Drive",
     val vehicleModelName: String = "Hino RM 2 Bus (12m Rear-Engine AC Luxury Coach)",
@@ -301,6 +315,7 @@ class ThrissurSimViewModel : ViewModel() {
                     val meshDeferred = async(Dispatchers.IO) { HinoRealMeshCache.getOrLoad(appContext) }
                     roadsDeferred.await() to meshDeferred.await()
                 }
+                val loadedTerminals = BusTerminalRegistry.ensureLoaded(appContext)
 
                 if (fuelVoiceManager == null) {
                     fuelVoiceManager = FuelStationVoiceManager(appContext, viewModelScope)
@@ -410,6 +425,7 @@ class ThrissurSimViewModel : ViewModel() {
                 _uiState.update { current ->
                     val snapped = current.copy(
                         roads = loaded,
+                        terminals = loadedTerminals,
                         activeRoadIndex = startIdx,
                         parkedBayNumber = bayNum,
                         busPos = pos,
@@ -1474,25 +1490,35 @@ class ThrissurSimViewModel : ViewModel() {
             )
         } else 0f
 
-        val (desiredFocus, desiredEye, desiredFov) = computeDesiredCameraRig(
-            busPos = newPos,
-            busHeadingRad = newHeading,
-            followYawRad = nextFollowYawRad,
-            steerInput = smoothedWheelSteerInput,
-            speedKmh = newSpeedKmh,
-            cameraMode = s.cameraMode,
-            rearViewActive = s.rearViewActive,
-            orbitYawDeg = nextOrbitYawDeg,
-            orbitPitchDeg = nextOrbitPitchDeg
-        )
-
-        val focusLerpRate = when (s.cameraMode) {
-            CameraViewMode.Chase, CameraViewMode.Cockpit -> 0f
-            CameraViewMode.Orbit -> 12.5f
+        val (desiredFocus, desiredEye, desiredFov) = if (s.isFreeCameraActive) {
+            Triple(
+                s.freeCamPivot,
+                computeFreeCameraEye(s.freeCamPivot, s.freeCamYawDeg, s.freeCamPitchDeg, s.freeCamDistM),
+                CINEMATIC_FOLLOW_FOV_DEG
+            )
+        } else {
+            computeDesiredCameraRig(
+                busPos = newPos,
+                busHeadingRad = newHeading,
+                followYawRad = nextFollowYawRad,
+                steerInput = smoothedWheelSteerInput,
+                speedKmh = newSpeedKmh,
+                cameraMode = s.cameraMode,
+                rearViewActive = s.rearViewActive,
+                orbitYawDeg = nextOrbitYawDeg,
+                orbitPitchDeg = nextOrbitPitchDeg
+            )
         }
-        val eyeLerpRate = when (s.cameraMode) {
-            CameraViewMode.Chase, CameraViewMode.Cockpit -> 0f
-            CameraViewMode.Orbit -> 10.5f
+
+        val focusLerpRate = when {
+            s.isFreeCameraActive -> 0f
+            s.cameraMode == CameraViewMode.Orbit -> 12.5f
+            else -> 0f
+        }
+        val eyeLerpRate = when {
+            s.isFreeCameraActive -> 0f
+            s.cameraMode == CameraViewMode.Orbit -> 10.5f
+            else -> 0f
         }
 
         val lerpedFocus = if (focusLerpRate <= 0.05f) desiredFocus else lerpVec3(
@@ -1505,7 +1531,7 @@ class ThrissurSimViewModel : ViewModel() {
             end = desiredEye,
             t = (dt * eyeLerpRate).coerceIn(0f, 1f)
         )
-        val safeCameraEye = preventRoadMeshCameraClip(
+        val safeCameraEye = if (s.isFreeCameraActive) rawLerpedEye else preventRoadMeshCameraClip(
             focusPos = lerpedFocus,
             candidateEye = rawLerpedEye,
             busPos = newPos,
@@ -3520,6 +3546,154 @@ class ThrissurSimViewModel : ViewModel() {
         _uiState.update { it.copy(showRouteModal = visible) }
     }
 
+    fun setBusStandsModalVisible(visible: Boolean) {
+        _uiState.update {
+            val loaded = if (it.terminals.isEmpty()) BusTerminalRegistry.allTerminals() else it.terminals
+            it.copy(showBusStandsModal = visible, terminals = loaded)
+        }
+    }
+
+    fun navigateToTerminal(terminalId: String) {
+        val s = _uiState.value
+        val target = s.terminals.firstOrNull { it.id == terminalId } ?: BusTerminalRegistry.findById(terminalId) ?: return
+        val navRoute = TerminalRoutePathfinder.computeRoute(s.roads, s.busPos, target)
+        _uiState.update { current ->
+            current.copy(
+                activeNavTerminalId = target.id,
+                activeNavRoutePts = navRoute.points,
+                activeNavDistanceM = navRoute.totalDistanceM,
+                showBusStandsModal = false,
+                statusBanner = "Navigating to ${target.englishName} (${String.format(java.util.Locale.US, "%.1f", navRoute.totalDistanceM / 1000f)} km)"
+            )
+        }
+    }
+
+    fun clearTerminalNavigation() {
+        _uiState.update {
+            it.copy(
+                activeNavTerminalId = null,
+                activeNavRoutePts = emptyList(),
+                activeNavDistanceM = 0f,
+                statusBanner = "Terminal navigation cleared"
+            )
+        }
+    }
+
+    fun teleportToTerminalEntry(terminalId: String) {
+        val s = _uiState.value
+        val target = s.terminals.firstOrNull { it.id == terminalId } ?: BusTerminalRegistry.findById(terminalId) ?: return
+        val entryPos = Vec3(
+            x = target.entryPoint.x,
+            y = ShoranurRailwaySystem.computeRoadSurfaceY(target.entryPoint.x, target.entryPoint.z),
+            z = target.entryPoint.z
+        )
+        val entryRoadIdx = s.roads.indexOfFirst { it.id == target.entryRoadId }.takeIf { it >= 0 } ?: s.activeRoadIndex
+        cachedRoadScanIdx = -1
+        cachedFrameScanIdx = 0
+        targetWheelAngleDeg = 0f
+        displayedWheelAngleDeg = 0f
+        smoothedYawRate = 0f
+        isSteeringPointerHeld = false
+        steerReleaseHoldSec = 0f
+        smoothedWheelSteerInput = 0f
+        smoothedFrontWheelRad = 0f
+        smoothedThrottle = 0f
+        smoothedBrake = 0f
+        smoothedDisplayRpm = if (s.engineRunning) 650f else 0f
+        ThrissurTrafficSystem.clearVehiclesNear(entryPos, 38f)
+        _uiState.update { current ->
+            val updated = current.copy(
+                activeRoadIndex = entryRoadIdx,
+                busPos = entryPos,
+                busHeadingRad = target.entryHeadingRad,
+                speedKmh = 0f,
+                signedSpeedMps = 0f,
+                engineRpm = if (current.engineRunning) 650 else 0,
+                displayGearNumber = 1,
+                steerInput = 0f,
+                frontWheelSteerRad = 0f,
+                steeringWheelAngleDeg = 0f,
+                isSteeringHeld = false,
+                gear = TransmissionGear.Drive,
+                isParkBrakeActive = true,
+                isFreeCameraActive = false,
+                freeCamTerminalId = null,
+                showBusStandsModal = false,
+                showRouteModal = false,
+                currentRoadStreetName = "${target.englishName} • ${target.entryDirectionLabel}",
+                statusBanner = "Arrived at ${target.englishName} (${target.malayalamName}) — Release (P) to enter bays"
+            )
+            snapCameraToBus(updated)
+        }
+    }
+
+    fun enterTerminalFreeCamera(terminalId: String) {
+        val s = _uiState.value
+        val target = s.terminals.firstOrNull { it.id == terminalId } ?: BusTerminalRegistry.findById(terminalId) ?: return
+        val pivot = Vec3(target.center.x, 4.2f, target.center.z)
+        val yaw = 38f
+        val pitch = 24f
+        val dist = 58f
+        val eye = computeFreeCameraEye(pivot, yaw, pitch, dist)
+        _uiState.update { current ->
+            current.copy(
+                isFreeCameraActive = true,
+                freeCamTerminalId = target.id,
+                freeCamPivot = pivot,
+                freeCamYawDeg = yaw,
+                freeCamPitchDeg = pitch,
+                freeCamDistM = dist,
+                camFocusPos = pivot,
+                camEyePos = eye,
+                cameraFovDeg = CINEMATIC_FOLLOW_FOV_DEG,
+                showBusStandsModal = false,
+                showRouteModal = false,
+                statusBanner = "Inspecting ${target.englishName} (${target.malayalamName}) in 360° Free Camera"
+            )
+        }
+    }
+
+    fun adjustFreeCamera(deltaYawDeg: Float, deltaPitchDeg: Float, deltaDistM: Float) {
+        _uiState.update { current ->
+            if (!current.isFreeCameraActive) return@update current
+            val nextYaw = (current.freeCamYawDeg + deltaYawDeg) % 360f
+            val nextPitch = (current.freeCamPitchDeg + deltaPitchDeg).coerceIn(8f, 74f)
+            val nextDist = (current.freeCamDistM + deltaDistM).coerceIn(18f, 145f)
+            val nextEye = computeFreeCameraEye(current.freeCamPivot, nextYaw, nextPitch, nextDist)
+            current.copy(
+                freeCamYawDeg = nextYaw,
+                freeCamPitchDeg = nextPitch,
+                freeCamDistM = nextDist,
+                camFocusPos = current.freeCamPivot,
+                camEyePos = nextEye
+            )
+        }
+    }
+
+    fun exitFreeCamera() {
+        _uiState.update { current ->
+            if (!current.isFreeCameraActive) return@update current
+            snapCameraToBus(
+                current.copy(
+                    isFreeCameraActive = false,
+                    freeCamTerminalId = null,
+                    statusBanner = "Returned to Hino RM 2 Coach Camera"
+                )
+            )
+        }
+    }
+
+    private fun computeFreeCameraEye(pivot: Vec3, yawDeg: Float, pitchDeg: Float, distM: Float): Vec3 {
+        val yawRad = Math.toRadians(yawDeg.toDouble()).toFloat()
+        val pitchRad = Math.toRadians(pitchDeg.toDouble()).toFloat()
+        val horiz = distM * cos(pitchRad)
+        return Vec3(
+            x = pivot.x - sin(yawRad) * horiz,
+            y = (pivot.y + distM * sin(pitchRad)).coerceAtLeast(2.2f),
+            z = pivot.z - cos(yawRad) * horiz
+        )
+    }
+
     fun teleportToRoad(index: Int) {
         val s = _uiState.value
         val road = s.roads.getOrNull(index) ?: return
@@ -4209,13 +4383,21 @@ class ThrissurSimViewModel : ViewModel() {
             if (x in 72.5f..75.5f && (z in 3190.5f..3205.5f || z in 3264.5f..3279.5f)) {
                 return 5.35f
             }
-            // Guruvayur Stand shelter & gantry
-            if (x in -2782f..-2688f && z in 1265f..1318f) {
+            // Guruvayur Stand shelter & gopuram gantry
+            if (x in -2805f..-2660f && z in 1280f..1370f) {
+                return 5.15f
+            }
+            // Triprayar Stand shelter & Rama-temple gateway
+            if (x in -2192f..-2090f && z in -2508f..-2416f) {
                 return 5.05f
             }
-            // Triprayar Stand shelter & gantry
-            if (x in -2214f..-2178f && z in -2446f..-2374f) {
-                return 5.05f
+            // Chavakkad Coastal Stand arched steel truss canopy & gateway
+            if (x in -4364f..-4240f && z in 868f..950f) {
+                return 5.20f
+            }
+            // Chalakudy River-Town Stand portal-frame skylight shed & gateway
+            if (x in 2624f..2736f && z in -5400f..-5274f) {
+                return 5.35f
             }
             // Zone 2: Kuthiran Twin-Tube Tunnel Vault, Mannuthy Elevated Flyover Soffit & Peechi Check-Post Arch
             val zone2CeilingY = Zone2Nh544KuthiranRenderer.computeZone2OverheadCeilingY(x, z)
