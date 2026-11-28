@@ -42,6 +42,7 @@ import com.bharatbussim.game.viewmodel.ThrissurSimViewModel
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
+import java.nio.IntBuffer
 import java.nio.ShortBuffer
 import java.util.Locale
 import javax.microedition.khronos.egl.EGLConfig
@@ -214,6 +215,9 @@ internal class ThrissurGlWorldRenderer(
     var hinoMesh: List<HinoRealMeshPoly> = emptyList()
 
     @Volatile
+    var hinoIndexedMesh: HinoRealIndexedMesh? = null
+
+    @Volatile
     var onWorldGpuReady: (() -> Unit)? = null
 
     @Volatile
@@ -230,6 +234,7 @@ internal class ThrissurGlWorldRenderer(
     private var signboardProg = 0
     private var waterProg = 0
     private var hinoBusProg = 0
+    private var hinoBusShadowProg = 0
     private var trafficVehicleProg = 0
     private var fuelWorkerProg = 0
     private var kuthiranEnvProg = 0
@@ -281,6 +286,21 @@ internal class ThrissurGlWorldRenderer(
     private var uSteerWheelCSLoc = -1
     private var uLightFlagsLoc = -1
     private var uLightFlags2Loc = -1
+    private var uBusAlbedoTexLoc = -1
+    private var uBusDetailTexLoc = -1
+    private var uBusEnvCubeLoc = -1
+    private var uBusShadowAtlasLoc = -1
+    private var uBusShadowMatsLoc = -1
+    private var uBusActiveCascadesLoc = -1
+    private var uBusSunDirLoc = -1
+    private var uBusOvercastLoc = -1
+    private var uBusShLightVpLoc = -1
+    private var uBusShPosLoc = -1
+    private var uBusShYawCSLoc = -1
+    private var uBusShPitchRollLoc = -1
+    private var uBusShWheelSpinSteerLoc = -1
+    private var uBusShDoorTransformLoc = -1
+    private var uBusShDoorOpenActiveLoc = -1
 
     // Spatial chunk descriptor for O(1) distance + camera frustum culling inside a single static VBO
     private class SpatialDrawChunk(
@@ -320,6 +340,17 @@ internal class ThrissurGlWorldRenderer(
     private var busStaticGlassVbo = 0
     private var busStaticGlassVertCount = 0
     private var builtBusMeshSize = -1
+    // Indexed UV-mapped HRM4 Hino RM2 GPU Bus buffers & textures (16 floats/vertex = 64B stride)
+    private var busIdxVbo = 0
+    private var busOpaqueCullIbo = 0
+    private var busOpaqueDoubleIbo = 0
+    private var busGlassIbo = 0
+    private var busOpaqueCullIdxCount = 0
+    private var busOpaqueDoubleIdxCount = 0
+    private var busGlassIdxCount = 0
+    private var builtBusIndexedVertCount = -1
+    private var busAlbedoTexId = 0
+    private var busDetailTexId = 0
 
     // Cached 3D Signboards extracted from Sakthan + Landmarks
     private class GpuSignboardEntry(
@@ -358,7 +389,7 @@ internal class ThrissurGlWorldRenderer(
 
     // Dynamic small VBO for Manikandanal active traffic signal lenses, animated barriers & bus shadow/headlamp cones
     private var dynamicColorVbo = 0
-    private val busShadowFloats = FloatArray(16 * 6 * 8)
+    private val busShadowFloats = FloatArray(192 * 3 * 8)
     private val busShadowDirectBuf: FloatBuffer = ByteBuffer
         .allocateDirect(busShadowFloats.size * 4)
         .order(ByteOrder.nativeOrder())
@@ -524,6 +555,7 @@ internal class ThrissurGlWorldRenderer(
         signboardProg = createProgram(SIGNBOARD_VS, SIGNBOARD_FS)
         waterProg = createProgram(WATER_VS, WATER_FS)
         hinoBusProg = createProgram(HINO_BUS_VS, HINO_BUS_FS)
+        hinoBusShadowProg = createProgram(HINO_BUS_SHADOW_VS, HINO_BUS_SHADOW_FS)
         trafficVehicleProg = createProgram(TRAFFIC_VEHICLE_VS, TRAFFIC_VEHICLE_FS)
         fuelWorkerProg = createProgram(FUEL_WORKER_VS, FUEL_WORKER_FS)
         kuthiranEnvProg = createProgram(KUTHIRAN_ENV_VS, KUTHIRAN_ENV_FS)
@@ -574,6 +606,21 @@ internal class ThrissurGlWorldRenderer(
         uSteerWheelCSLoc = GLES30.glGetUniformLocation(hinoBusProg, "uSteerWheelCS")
         uLightFlagsLoc = GLES30.glGetUniformLocation(hinoBusProg, "uLightFlags")
         uLightFlags2Loc = GLES30.glGetUniformLocation(hinoBusProg, "uLightFlags2")
+        uBusAlbedoTexLoc = GLES30.glGetUniformLocation(hinoBusProg, "uBusAlbedoTex")
+        uBusDetailTexLoc = GLES30.glGetUniformLocation(hinoBusProg, "uBusDetailTex")
+        uBusEnvCubeLoc = GLES30.glGetUniformLocation(hinoBusProg, "uBusEnvCube")
+        uBusShadowAtlasLoc = GLES30.glGetUniformLocation(hinoBusProg, "uBusShadowAtlas")
+        uBusShadowMatsLoc = GLES30.glGetUniformLocation(hinoBusProg, "uBusShadowMats")
+        uBusActiveCascadesLoc = GLES30.glGetUniformLocation(hinoBusProg, "uBusActiveCascades")
+        uBusSunDirLoc = GLES30.glGetUniformLocation(hinoBusProg, "uBusSunDir")
+        uBusOvercastLoc = GLES30.glGetUniformLocation(hinoBusProg, "uBusOvercast")
+        uBusShLightVpLoc = GLES30.glGetUniformLocation(hinoBusShadowProg, "uLightVP")
+        uBusShPosLoc = GLES30.glGetUniformLocation(hinoBusShadowProg, "uBusPos")
+        uBusShYawCSLoc = GLES30.glGetUniformLocation(hinoBusShadowProg, "uBusYawCS")
+        uBusShPitchRollLoc = GLES30.glGetUniformLocation(hinoBusShadowProg, "uBusPitchRoll")
+        uBusShWheelSpinSteerLoc = GLES30.glGetUniformLocation(hinoBusShadowProg, "uWheelSpinSteer")
+        uBusShDoorTransformLoc = GLES30.glGetUniformLocation(hinoBusShadowProg, "uDoorTransform")
+        uBusShDoorOpenActiveLoc = GLES30.glGetUniformLocation(hinoBusShadowProg, "uDoorOpenActive")
 
         // Fullscreen NDC triangle strip for sky & ground horizon gradient
         val skyVerts = floatArrayOf(
@@ -631,6 +678,16 @@ internal class ThrissurGlWorldRenderer(
         busStaticGlassVbo = 0
         busStaticGlassVertCount = 0
         builtBusMeshSize = -1
+        busIdxVbo = 0
+        busOpaqueCullIbo = 0
+        busOpaqueDoubleIbo = 0
+        busGlassIbo = 0
+        busOpaqueCullIdxCount = 0
+        busOpaqueDoubleIdxCount = 0
+        busGlassIdxCount = 0
+        builtBusIndexedVertCount = -1
+        busAlbedoTexId = 0
+        busDetailTexId = 0
         signboardTexIds.clear()
         gpuGDriveModels.clear()
         gdriveAtlasTexArrayId = 0
@@ -828,10 +885,14 @@ internal class ThrissurGlWorldRenderer(
                         camEyeZ = camEye.z,
                         postFx = keralaPostFx
                     )
+                    val busShadowTris = drawHinoBusShadowCasterGl(
+                        cascadeIdx = cascadeToUpdate,
+                        state = state
+                    )
                     gpuProfiler.endPassTimer(GpuTimerQueryProfiler.PASS_SHADOW)
                     keralaPostFx.endShadowPass()
-                    frameDrawCalls += keralaSceneryGl.lastShadowDraws
-                    frameTriangles += keralaSceneryGl.lastShadowTriangles.toInt()
+                    frameDrawCalls += keralaSceneryGl.lastShadowDraws + if (busShadowTris > 0) 1 else 0
+                    frameTriangles += keralaSceneryGl.lastShadowTriangles.toInt() + busShadowTris
                 }
             }
         }
@@ -1078,6 +1139,9 @@ internal class ThrissurGlWorldRenderer(
         val trfMs = (System.nanoTime() - trfStartNs) * 1e-6f
         emaTrafficMs = emaTrafficMs * 0.88f + trfMs * 0.12f
 
+        if (hinoIndexedMesh == null) {
+            HinoRealMeshCache.cachedIndexedMesh?.let { hinoIndexedMesh = it }
+        }
         if (hinoMesh.isEmpty()) {
             val cached = HinoRealMeshCache.cachedMesh
             if (cached.isNotEmpty()) hinoMesh = cached
@@ -1094,7 +1158,8 @@ internal class ThrissurGlWorldRenderer(
                 projScaleX = projScaleX,
                 projScaleY = projScaleY,
                 depthA = depthA,
-                depthB = depthB
+                depthB = depthB,
+                overcastBlend = kuthiranOvercast
             )
             GpuTimerQueryProfiler.traceEnd()
         }
@@ -3990,8 +4055,191 @@ internal class ThrissurGlWorldRenderer(
         builtBusMeshSize = mesh.size
     }
 
+    private fun uploadBusTexture2D(assetName: String): Int {
+        return try {
+            val opts = BitmapFactory.Options().apply { inScaled = false }
+            val bmp = context.assets.open(assetName).use {
+                BitmapFactory.decodeStream(it, null, opts)
+            } ?: return 0
+
+            val texIds = IntArray(1)
+            GLES30.glGenTextures(1, texIds, 0)
+            val tid = texIds[0]
+            if (tid == 0) {
+                bmp.recycle()
+                return 0
+            }
+
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, tid)
+            GLUtils.texImage2D(GLES30.GL_TEXTURE_2D, 0, bmp, 0)
+            GLES30.glGenerateMipmap(GLES30.GL_TEXTURE_2D)
+            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR_MIPMAP_LINEAR)
+            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
+            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
+            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
+            if (maxSupportedAnisotropy > 1.0f) {
+                GLES30.glTexParameterf(
+                    GLES30.GL_TEXTURE_2D,
+                    GL_TEXTURE_MAX_ANISOTROPY_EXT,
+                    maxSupportedAnisotropy.coerceAtMost(4.0f)
+                )
+            }
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, 0)
+            bmp.recycle()
+            tid
+        } catch (_: Throwable) {
+            0
+        }
+    }
+
+    private fun ensureBusIndexedVbos(mesh: HinoRealIndexedMesh) {
+        if (builtBusIndexedVertCount == mesh.vertexCount && busIdxVbo != 0) return
+        if (mesh.vertexCount <= 0) return
+
+        if (busIdxVbo == 0 || busOpaqueCullIbo == 0 || busOpaqueDoubleIbo == 0 || busGlassIbo == 0) {
+            val ids = IntArray(4)
+            GLES30.glGenBuffers(4, ids, 0)
+            if (busIdxVbo == 0) busIdxVbo = ids[0]
+            if (busOpaqueCullIbo == 0) busOpaqueCullIbo = ids[1]
+            if (busOpaqueDoubleIbo == 0) busOpaqueDoubleIbo = ids[2]
+            if (busGlassIbo == 0) busGlassIbo = ids[3]
+        }
+
+        // Upload interleaved 16-float (64B stride) vertex buffer via 512 KB streaming staging buffer
+        val totalFloats = mesh.vertexFloats.size
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, busIdxVbo)
+        GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, totalFloats * 4, null, GLES30.GL_STATIC_DRAW)
+        val stageFloats = 16384 * 8
+        val fBuf = ByteBuffer.allocateDirect(stageFloats * 4)
+            .order(ByteOrder.nativeOrder())
+            .asFloatBuffer()
+        var fOff = 0
+        while (fOff < totalFloats) {
+            val count = minOf(stageFloats, totalFloats - fOff)
+            fBuf.clear()
+            fBuf.put(mesh.vertexFloats, fOff, count)
+            fBuf.position(0)
+            GLES30.glBufferSubData(GLES30.GL_ARRAY_BUFFER, fOff * 4, count * 4, fBuf)
+            fOff += count
+        }
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
+
+        val stageInts = 65536
+        val iBuf: IntBuffer = ByteBuffer.allocateDirect(stageInts * 4)
+            .order(ByteOrder.nativeOrder())
+            .asIntBuffer()
+        fun uploadIbo(iboId: Int, indices: IntArray): Int {
+            if (iboId == 0 || indices.isEmpty()) return 0
+            val totalInts = indices.size
+            GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, iboId)
+            GLES30.glBufferData(GLES30.GL_ELEMENT_ARRAY_BUFFER, totalInts * 4, null, GLES30.GL_STATIC_DRAW)
+            var iOff = 0
+            while (iOff < totalInts) {
+                val count = minOf(stageInts, totalInts - iOff)
+                iBuf.clear()
+                iBuf.put(indices, iOff, count)
+                iBuf.position(0)
+                GLES30.glBufferSubData(GLES30.GL_ELEMENT_ARRAY_BUFFER, iOff * 4, count * 4, iBuf)
+                iOff += count
+            }
+            return totalInts
+        }
+
+        busOpaqueCullIdxCount = uploadIbo(busOpaqueCullIbo, mesh.opaqueCullIndices)
+        busOpaqueDoubleIdxCount = uploadIbo(busOpaqueDoubleIbo, mesh.opaqueDoubleIndices)
+        busGlassIdxCount = uploadIbo(busGlassIbo, mesh.glassIndices)
+        GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, 0)
+
+        if (busAlbedoTexId == 0) busAlbedoTexId = uploadBusTexture2D("hino_rm2_albedo_ao.png")
+        if (busDetailTexId == 0) busDetailTexId = uploadBusTexture2D("hino_rm2_detail_nrm_rma.png")
+        builtBusIndexedVertCount = mesh.vertexCount
+    }
+
+    private fun bindBusKinematicUniforms(
+        state: SimUiState,
+        uPosLoc: Int,
+        uYawLoc: Int,
+        uPitchRollLoc: Int,
+        uWheelLoc: Int,
+        uDoorTransLoc: Int,
+        uDoorActLoc: Int
+    ) {
+        val pos = state.busPos
+        val yaw = state.busHeadingRad
+        val doorOpenT = state.doorOpenFrac.coerceIn(0f, 1f)
+        val popPhase = (doorOpenT / 0.30f).coerceIn(0f, 1f)
+        val popEase = popPhase * popPhase * (3f - 2f * popPhase)
+        val glidePhase = ((doorOpenT - 0.12f) / 0.88f).coerceIn(0f, 1f)
+        val glideEase = glidePhase * glidePhase * (3f - 2f * glidePhase)
+        val doorOutX = -0.22f * popEase
+        val doorFwdZ = -0.84f * glideEase
+        val doorYawRad = glideEase * Math.toRadians(3.5).toFloat()
+
+        GLES30.glUniform3f(uPosLoc, pos.x, pos.y, pos.z)
+        GLES30.glUniform2f(uYawLoc, cos(yaw), sin(yaw))
+        GLES30.glUniform4f(
+            uPitchRollLoc,
+            cos(state.bodyPitchRad),
+            sin(state.bodyPitchRad),
+            cos(state.bodyRollRad),
+            sin(state.bodyRollRad)
+        )
+        GLES30.glUniform4f(
+            uWheelLoc,
+            cos(state.wheelSpinRad),
+            sin(state.wheelSpinRad),
+            cos(state.frontWheelSteerRad),
+            sin(state.frontWheelSteerRad)
+        )
+        GLES30.glUniform4f(uDoorTransLoc, doorOutX, doorFwdZ, cos(doorYawRad), sin(doorYawRad))
+        GLES30.glUniform1f(uDoorActLoc, if (doorOpenT > 0.005f) 1f else 0f)
+    }
+
+    private fun drawHinoBusShadowCasterGl(cascadeIdx: Int, state: SimUiState): Int {
+        if (hinoBusShadowProg == 0 || uBusShLightVpLoc < 0) return 0
+        val idxMesh = hinoIndexedMesh
+            ?: HinoRealMeshCache.cachedIndexedMesh?.also { hinoIndexedMesh = it }
+            ?: return 0
+        ensureBusIndexedVbos(idxMesh)
+        if (busIdxVbo == 0 || busOpaqueCullIbo == 0 || busOpaqueCullIdxCount <= 0) return 0
+
+        GLES30.glUseProgram(hinoBusShadowProg)
+        GLES30.glUniformMatrix4fv(uBusShLightVpLoc, 1, false, keralaPostFx.lightMatrices, cascadeIdx * 16)
+        bindBusKinematicUniforms(
+            state = state,
+            uPosLoc = uBusShPosLoc,
+            uYawLoc = uBusShYawCSLoc,
+            uPitchRollLoc = uBusShPitchRollLoc,
+            uWheelLoc = uBusShWheelSpinSteerLoc,
+            uDoorTransLoc = uBusShDoorTransformLoc,
+            uDoorActLoc = uBusShDoorOpenActiveLoc
+        )
+
+        val strideBytes = 16 * 4
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, busIdxVbo)
+        GLES30.glEnableVertexAttribArray(0)
+        GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, strideBytes, 0)
+        GLES30.glEnableVertexAttribArray(4)
+        GLES30.glVertexAttribPointer(4, 4, GLES30.GL_FLOAT, false, strideBytes, 12 * 4)
+
+        // Note: Matrix.setLookAtM mirrors view X vs ThrissurGlWorldRenderer's LH world basis -> CW front faces
+        GLES30.glEnable(GLES30.GL_CULL_FACE)
+        GLES30.glFrontFace(GLES30.GL_CW)
+        GLES30.glCullFace(GLES30.GL_BACK)
+        GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, busOpaqueCullIbo)
+        GLES30.glDrawElements(GLES30.GL_TRIANGLES, busOpaqueCullIdxCount, GLES30.GL_UNSIGNED_INT, 0)
+
+        GLES30.glFrontFace(GLES30.GL_CCW)
+        GLES30.glDisable(GLES30.GL_CULL_FACE)
+        GLES30.glDisableVertexAttribArray(0)
+        GLES30.glDisableVertexAttribArray(4)
+        GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, 0)
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
+        return busOpaqueCullIdxCount / 3
+    }
+
     /**
-     * Renders the Hino RM2 3D Bus at 60 FPS using static GPU VBOs + GPU PBR Shader (zero per-frame CPU mesh loop!).
+     * Renders the Hino RM2 3D Bus at 60 FPS using indexed UV-mapped GPU PBR VBOs/IBOs + contact shadow.
      */
     private fun drawHinoRm2BusGl(
         state: SimUiState,
@@ -4002,43 +4250,103 @@ internal class ThrissurGlWorldRenderer(
         projScaleX: Float,
         projScaleY: Float,
         depthA: Float,
-        depthB: Float
+        depthB: Float,
+        overcastBlend: Float = 0f
     ) {
-        val mesh = hinoMesh
-        if (mesh.isEmpty()) return
-        ensureBusStaticVbos(mesh)
+        if (hinoIndexedMesh == null) {
+            HinoRealMeshCache.cachedIndexedMesh?.let { hinoIndexedMesh = it }
+        }
+        val idxMesh = hinoIndexedMesh
+        val legacyMesh = hinoMesh
+        if (idxMesh == null && legacyMesh.isEmpty()) return
+        if (idxMesh != null) {
+            ensureBusIndexedVbos(idxMesh)
+        } else {
+            ensureBusStaticVbos(legacyMesh)
+        }
 
         val pos = state.busPos
         val yaw = state.busHeadingRad
         val s = sin(yaw)
         val c = cos(yaw)
 
-        val pitchSin = sin(state.bodyPitchRad)
-        val pitchCos = cos(state.bodyPitchRad)
-        val rollSin = sin(state.bodyRollRad)
-        val rollCos = cos(state.bodyRollRad)
-
-        // 1. Lightweight Ground Shadows & Headlamp Light Cones (only 7-9 quads!)
+        // 1. Soft Feathered Contact Ambient-Occlusion Shadow + Tire Contact Patches + Headlamp Cones
         fun busWorld(localX: Float, localY: Float, localZ: Float): Vec3 = Vec3(
             pos.x + localX * c + localZ * s,
             pos.y + localY,
             pos.z - localX * s + localZ * c
         )
         var shC = 0
+        fun emitShadowTri(
+            v0: Vec3, a0: Float, b0: Float,
+            v1: Vec3, a1: Float, b1: Float,
+            v2: Vec3, a2: Float, b2: Float,
+            r: Float, g: Float, b: Float
+        ) {
+            if (shC + 24 > busShadowFloats.size) return
+            busShadowFloats[shC++] = v0.x; busShadowFloats[shC++] = v0.y; busShadowFloats[shC++] = v0.z
+            busShadowFloats[shC++] = r; busShadowFloats[shC++] = g; busShadowFloats[shC++] = b; busShadowFloats[shC++] = a0; busShadowFloats[shC++] = b0
+            busShadowFloats[shC++] = v1.x; busShadowFloats[shC++] = v1.y; busShadowFloats[shC++] = v1.z
+            busShadowFloats[shC++] = r; busShadowFloats[shC++] = g; busShadowFloats[shC++] = b; busShadowFloats[shC++] = a1; busShadowFloats[shC++] = b1
+            busShadowFloats[shC++] = v2.x; busShadowFloats[shC++] = v2.y; busShadowFloats[shC++] = v2.z
+            busShadowFloats[shC++] = r; busShadowFloats[shC++] = g; busShadowFloats[shC++] = b; busShadowFloats[shC++] = a2; busShadowFloats[shC++] = b2
+        }
         fun emitShadowQuad(v0: Vec3, v1: Vec3, v2: Vec3, v3: Vec3, col: Color, bias: Float) {
-            if (shC + 48 > busShadowFloats.size) return
             val r = col.red; val g = col.green; val b = col.blue; val a = col.alpha
-            busShadowFloats[shC++] = v0.x; busShadowFloats[shC++] = v0.y; busShadowFloats[shC++] = v0.z; busShadowFloats[shC++] = r; busShadowFloats[shC++] = g; busShadowFloats[shC++] = b; busShadowFloats[shC++] = a; busShadowFloats[shC++] = bias
-            busShadowFloats[shC++] = v1.x; busShadowFloats[shC++] = v1.y; busShadowFloats[shC++] = v1.z; busShadowFloats[shC++] = r; busShadowFloats[shC++] = g; busShadowFloats[shC++] = b; busShadowFloats[shC++] = a; busShadowFloats[shC++] = bias
-            busShadowFloats[shC++] = v2.x; busShadowFloats[shC++] = v2.y; busShadowFloats[shC++] = v2.z; busShadowFloats[shC++] = r; busShadowFloats[shC++] = g; busShadowFloats[shC++] = b; busShadowFloats[shC++] = a; busShadowFloats[shC++] = bias
-            busShadowFloats[shC++] = v0.x; busShadowFloats[shC++] = v0.y; busShadowFloats[shC++] = v0.z; busShadowFloats[shC++] = r; busShadowFloats[shC++] = g; busShadowFloats[shC++] = b; busShadowFloats[shC++] = a; busShadowFloats[shC++] = bias
-            busShadowFloats[shC++] = v2.x; busShadowFloats[shC++] = v2.y; busShadowFloats[shC++] = v2.z; busShadowFloats[shC++] = r; busShadowFloats[shC++] = g; busShadowFloats[shC++] = b; busShadowFloats[shC++] = a; busShadowFloats[shC++] = bias
-            busShadowFloats[shC++] = v3.x; busShadowFloats[shC++] = v3.y; busShadowFloats[shC++] = v3.z; busShadowFloats[shC++] = r; busShadowFloats[shC++] = g; busShadowFloats[shC++] = b; busShadowFloats[shC++] = a; busShadowFloats[shC++] = bias
+            emitShadowTri(v0, a, bias, v1, a, bias, v2, a, bias, r, g, b)
+            emitShadowTri(v0, a, bias, v2, a, bias, v3, a, bias, r, g, b)
         }
 
-        emitShadowQuad(busWorld(-0.54f, 0.062f, -7.16f), busWorld(1.98f, 0.062f, -7.16f), busWorld(1.98f, 0.062f, 5.12f), busWorld(-0.54f, 0.062f, 5.12f), Color(0x3405080E), -0.004f)
-        emitShadowQuad(busWorld(-1.38f, 0.063f, -6.36f), busWorld(1.38f, 0.063f, -6.36f), busWorld(1.38f, 0.063f, 5.94f), busWorld(-1.38f, 0.063f, 5.94f), Color(0x4E05080E), -0.005f)
-        emitShadowQuad(busWorld(-1.18f, 0.064f, -6.18f), busWorld(1.18f, 0.064f, -6.18f), busWorld(1.18f, 0.064f, 5.74f), busWorld(-1.18f, 0.064f, 5.74f), Color(0x9404060A), -0.006f)
+        // Cool slate under-chassis contact AO squircle fading smoothly to 0.0 at perimeter (no black rectangle edges)
+        val aoR = 0.015f; val aoG = 0.022f; val aoB = 0.036f
+        val coreA = (0.50f * (1f - 0.30f * overcastBlend)).coerceIn(0.28f, 0.54f)
+        val ringSegs = 16
+        val squircleX = FloatArray(ringSegs)
+        val squircleZ = FloatArray(ringSegs)
+        for (i in 0 until ringSegs) {
+            val ang = (2.0 * kotlin.math.PI * i) / ringSegs
+            val ux = cos(ang).toFloat()
+            val uz = sin(ang).toFloat()
+            squircleX[i] = kotlin.math.sign(ux) * Math.pow(kotlin.math.abs(ux).toDouble(), 0.45).toFloat()
+            squircleZ[i] = kotlin.math.sign(uz) * Math.pow(kotlin.math.abs(uz).toDouble(), 0.36).toFloat()
+        }
+        val zMid = -0.10f
+        val vCenter = busWorld(0f, 0.063f, zMid)
+        val r1X = 0.90f; val r1Z = 5.18f; val r1A = coreA * 0.88f
+        val r2X = 1.16f; val r2Z = 5.66f; val r2A = coreA * 0.34f
+        val r3X = 1.50f; val r3Z = 6.12f
+        for (i in 0 until ringSegs) {
+            val j = (i + 1) % ringSegs
+            val p1i = busWorld(squircleX[i] * r1X, 0.063f, zMid + squircleZ[i] * r1Z)
+            val p1j = busWorld(squircleX[j] * r1X, 0.063f, zMid + squircleZ[j] * r1Z)
+            val p2i = busWorld(squircleX[i] * r2X, 0.0625f, zMid + squircleZ[i] * r2Z)
+            val p2j = busWorld(squircleX[j] * r2X, 0.0625f, zMid + squircleZ[j] * r2Z)
+            val p3i = busWorld(squircleX[i] * r3X, 0.062f, zMid + squircleZ[i] * r3Z)
+            val p3j = busWorld(squircleX[j] * r3X, 0.062f, zMid + squircleZ[j] * r3Z)
+
+            emitShadowTri(vCenter, coreA, -0.0056f, p1i, r1A, -0.0055f, p1j, r1A, -0.0055f, aoR, aoG, aoB)
+            emitShadowTri(p1i, r1A, -0.0055f, p2i, r2A, -0.0050f, p2j, r2A, -0.0050f, aoR, aoG, aoB)
+            emitShadowTri(p1i, r1A, -0.0055f, p2j, r2A, -0.0050f, p1j, r1A, -0.0055f, aoR, aoG, aoB)
+            emitShadowTri(p2i, r2A, -0.0050f, p3i, 0.0f, -0.0045f, p3j, 0.0f, -0.0045f, aoR, aoG, aoB)
+            emitShadowTri(p2i, r2A, -0.0050f, p3j, 0.0f, -0.0045f, p2j, r2A, -0.0050f, aoR, aoG, aoB)
+        }
+
+        // Four soft elliptical tire contact patches anchoring tires to asphalt
+        val tireSegs = 8
+        val tireCenters = floatArrayOf(-1.02f, 3.00f, 1.02f, 3.00f, -0.96f, -2.80f, 0.96f, -2.80f)
+        val tireA = (0.58f * (1f - 0.25f * overcastBlend)).coerceIn(0.36f, 0.60f)
+        for (tIdx in 0 until 4) {
+            val tx = tireCenters[tIdx * 2]
+            val tz = tireCenters[tIdx * 2 + 1]
+            val tC = busWorld(tx, 0.064f, tz)
+            for (k in 0 until tireSegs) {
+                val a0 = (2.0 * kotlin.math.PI * k) / tireSegs
+                val a1 = (2.0 * kotlin.math.PI * (k + 1)) / tireSegs
+                val tp0 = busWorld(tx + cos(a0).toFloat() * 0.34f, 0.0638f, tz + sin(a0).toFloat() * 0.62f)
+                val tp1 = busWorld(tx + cos(a1).toFloat() * 0.34f, 0.0638f, tz + sin(a1).toFloat() * 0.62f)
+                emitShadowTri(tC, tireA, -0.0062f, tp0, 0.0f, -0.0058f, tp1, 0.0f, -0.0058f, aoR, aoG, aoB)
+            }
+        }
 
         val halfL = 5.80f
         if (state.headlightMode != HeadlightBeamMode.Off) {
@@ -4063,16 +4371,7 @@ internal class ThrissurGlWorldRenderer(
             GLES30.glDepthMask(true)
         }
 
-        // 2. Render Static GPU Bus VBOs via GPU PBR Shader (Opaque Pass + Glass Pass)
-        val doorOpenT = state.doorOpenFrac.coerceIn(0f, 1f)
-        val popPhase = (doorOpenT / 0.30f).coerceIn(0f, 1f)
-        val popEase = popPhase * popPhase * (3f - 2f * popPhase)
-        val glidePhase = ((doorOpenT - 0.12f) / 0.88f).coerceIn(0f, 1f)
-        val glideEase = glidePhase * glidePhase * (3f - 2f * glidePhase)
-        val doorOutX = -0.22f * popEase
-        val doorFwdZ = -0.84f * glideEase
-        val doorYawRad = glideEase * Math.toRadians(3.5).toFloat()
-
+        // 2. Render GPU Bus VBOs via GPU PBR Shader
         val swRotRad = Math.toRadians((-state.steeringWheelAngleDeg).toDouble()).toFloat()
         val brakeActive = state.brakeInput > 0.05f || state.isParkBrakeActive
         val revActive = state.gear == TransmissionGear.Reverse
@@ -4082,12 +4381,15 @@ internal class ThrissurGlWorldRenderer(
 
         GLES30.glUseProgram(hinoBusProg)
         setCameraUniforms(hinoBusCamLocs, camEye, right, up, fwd, projScaleX, projScaleY, depthA, depthB)
-        GLES30.glUniform3f(uBusPosLoc, pos.x, pos.y, pos.z)
-        GLES30.glUniform2f(uBusYawCSLoc, c, s)
-        GLES30.glUniform4f(uBusPitchRollLoc, pitchCos, pitchSin, rollCos, rollSin)
-        GLES30.glUniform4f(uWheelSpinSteerLoc, cos(state.wheelSpinRad), sin(state.wheelSpinRad), cos(state.frontWheelSteerRad), sin(state.frontWheelSteerRad))
-        GLES30.glUniform4f(uDoorTransformLoc, doorOutX, doorFwdZ, cos(doorYawRad), sin(doorYawRad))
-        GLES30.glUniform1f(uDoorOpenActiveLoc, if (doorOpenT > 0.005f) 1f else 0f)
+        bindBusKinematicUniforms(
+            state = state,
+            uPosLoc = uBusPosLoc,
+            uYawLoc = uBusYawCSLoc,
+            uPitchRollLoc = uBusPitchRollLoc,
+            uWheelLoc = uWheelSpinSteerLoc,
+            uDoorTransLoc = uDoorTransformLoc,
+            uDoorActLoc = uDoorOpenActiveLoc
+        )
         GLES30.glUniform2f(uSteerWheelCSLoc, cos(swRotRad), sin(swRotRad))
         GLES30.glUniform4f(
             uLightFlagsLoc,
@@ -4102,34 +4404,124 @@ internal class ThrissurGlWorldRenderer(
             if (sideMarkerRunning) 1f else 0f
         )
 
-        val busStride = 13 * 4
-        fun drawBusStaticVbo(vboId: Int, vertCount: Int) {
-            if (vboId == 0 || vertCount <= 0) return
-            GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, vboId)
+        if (idxMesh != null && busIdxVbo != 0) {
+            val sun = KeralaPostProcessGlPipeline.SUN_DIR
+            GLES30.glUniform3f(uBusSunDirLoc, sun[0], sun[1], sun[2])
+            GLES30.glUniform1f(uBusOvercastLoc, overcastBlend)
+            val cascades = keralaPostFx.activeShadowCascades
+            GLES30.glUniform1i(uBusActiveCascadesLoc, cascades)
+            if (cascades > 0 && uBusShadowMatsLoc >= 0) {
+                GLES30.glUniformMatrix4fv(uBusShadowMatsLoc, 3, false, keralaPostFx.lightMatrices, 0)
+            }
+
+            GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, if (busAlbedoTexId != 0) busAlbedoTexId else keralaEnvGl.splatAtlasTexId)
+            GLES30.glUniform1i(uBusAlbedoTexLoc, 0)
+
+            GLES30.glActiveTexture(GLES30.GL_TEXTURE1)
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, if (busDetailTexId != 0) busDetailTexId else keralaEnvGl.splatAtlasTexId)
+            GLES30.glUniform1i(uBusDetailTexLoc, 1)
+
+            GLES30.glActiveTexture(GLES30.GL_TEXTURE2)
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_CUBE_MAP, keralaEnvGl.envCubemapTexId)
+            GLES30.glUniform1i(uBusEnvCubeLoc, 2)
+
+            GLES30.glActiveTexture(GLES30.GL_TEXTURE3)
+            GLES30.glBindTexture(
+                GLES30.GL_TEXTURE_2D,
+                if (keralaPostFx.shadowAtlasTexId != 0) keralaPostFx.shadowAtlasTexId else keralaEnvGl.splatAtlasTexId
+            )
+            GLES30.glUniform1i(uBusShadowAtlasLoc, 3)
+
+            val strideBytes = 16 * 4
+            GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, busIdxVbo)
             GLES30.glEnableVertexAttribArray(0)
-            GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, busStride, 0)
+            GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, strideBytes, 0)
             GLES30.glEnableVertexAttribArray(1)
-            GLES30.glVertexAttribPointer(1, 3, GLES30.GL_FLOAT, false, busStride, 3 * 4)
+            GLES30.glVertexAttribPointer(1, 3, GLES30.GL_FLOAT, false, strideBytes, 3 * 4)
             GLES30.glEnableVertexAttribArray(2)
-            GLES30.glVertexAttribPointer(2, 4, GLES30.GL_FLOAT, false, busStride, 6 * 4)
+            GLES30.glVertexAttribPointer(2, 2, GLES30.GL_FLOAT, false, strideBytes, 6 * 4)
             GLES30.glEnableVertexAttribArray(3)
-            GLES30.glVertexAttribPointer(3, 3, GLES30.GL_FLOAT, false, busStride, 10 * 4)
-            GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, vertCount)
-            frameDrawCalls++
-            frameBusAndTrafficDraws++
-            frameTriangles += vertCount / 3
+            GLES30.glVertexAttribPointer(3, 4, GLES30.GL_FLOAT, false, strideBytes, 8 * 4)
+            GLES30.glEnableVertexAttribArray(4)
+            GLES30.glVertexAttribPointer(4, 4, GLES30.GL_FLOAT, false, strideBytes, 12 * 4)
+
+            GLES30.glFrontFace(GLES30.GL_CCW)
+            GLES30.glCullFace(GLES30.GL_BACK)
+
+            if (busOpaqueCullIbo != 0 && busOpaqueCullIdxCount > 0) {
+                GLES30.glDisable(GLES30.GL_BLEND)
+                GLES30.glDepthMask(true)
+                GLES30.glEnable(GLES30.GL_CULL_FACE)
+                GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, busOpaqueCullIbo)
+                GLES30.glDrawElements(GLES30.GL_TRIANGLES, busOpaqueCullIdxCount, GLES30.GL_UNSIGNED_INT, 0)
+                frameDrawCalls++
+                frameBusAndTrafficDraws++
+                frameTriangles += busOpaqueCullIdxCount / 3
+            }
+
+            if (busOpaqueDoubleIbo != 0 && busOpaqueDoubleIdxCount > 0) {
+                GLES30.glDisable(GLES30.GL_BLEND)
+                GLES30.glDepthMask(true)
+                GLES30.glDisable(GLES30.GL_CULL_FACE)
+                GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, busOpaqueDoubleIbo)
+                GLES30.glDrawElements(GLES30.GL_TRIANGLES, busOpaqueDoubleIdxCount, GLES30.GL_UNSIGNED_INT, 0)
+                frameDrawCalls++
+                frameBusAndTrafficDraws++
+                frameTriangles += busOpaqueDoubleIdxCount / 3
+            }
+
+            GLES30.glEnable(GLES30.GL_BLEND)
+            if (busGlassIbo != 0 && busGlassIdxCount > 0) {
+                GLES30.glDepthMask(false)
+                GLES30.glEnable(GLES30.GL_CULL_FACE)
+                GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, busGlassIbo)
+                GLES30.glDrawElements(GLES30.GL_TRIANGLES, busGlassIdxCount, GLES30.GL_UNSIGNED_INT, 0)
+                frameDrawCalls++
+                frameBusAndTrafficDraws++
+                frameTriangles += busGlassIdxCount / 3
+            }
+
+            GLES30.glDepthMask(true)
+            GLES30.glDisable(GLES30.GL_CULL_FACE)
+            GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, 0)
+            GLES30.glDisableVertexAttribArray(4)
+            GLES30.glActiveTexture(GLES30.GL_TEXTURE3)
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, 0)
+            GLES30.glActiveTexture(GLES30.GL_TEXTURE2)
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_CUBE_MAP, 0)
+            GLES30.glActiveTexture(GLES30.GL_TEXTURE1)
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, 0)
+            GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, 0)
+        } else {
+            val busStride = 13 * 4
+            fun drawBusStaticVbo(vboId: Int, vertCount: Int) {
+                if (vboId == 0 || vertCount <= 0) return
+                GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, vboId)
+                GLES30.glEnableVertexAttribArray(0)
+                GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, busStride, 0)
+                GLES30.glEnableVertexAttribArray(1)
+                GLES30.glVertexAttribPointer(1, 3, GLES30.GL_FLOAT, false, busStride, 3 * 4)
+                GLES30.glEnableVertexAttribArray(2)
+                GLES30.glVertexAttribPointer(2, 4, GLES30.GL_FLOAT, false, busStride, 6 * 4)
+                GLES30.glEnableVertexAttribArray(3)
+                GLES30.glVertexAttribPointer(3, 3, GLES30.GL_FLOAT, false, busStride, 10 * 4)
+                GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, vertCount)
+                frameDrawCalls++
+                frameBusAndTrafficDraws++
+                frameTriangles += vertCount / 3
+            }
+
+            GLES30.glDisable(GLES30.GL_BLEND)
+            GLES30.glDepthMask(true)
+            drawBusStaticVbo(busStaticOpaqueVbo, busStaticOpaqueVertCount)
+
+            GLES30.glEnable(GLES30.GL_BLEND)
+            GLES30.glDepthMask(false)
+            drawBusStaticVbo(busStaticGlassVbo, busStaticGlassVertCount)
+            GLES30.glDepthMask(true)
         }
-
-        // Opaque coachwork pass (disable GL_BLEND for zero framebuffer read-modify-write!)
-        GLES30.glDisable(GLES30.GL_BLEND)
-        GLES30.glDepthMask(true)
-        drawBusStaticVbo(busStaticOpaqueVbo, busStaticOpaqueVertCount)
-
-        // Transparent flush solar glass pass
-        GLES30.glEnable(GLES30.GL_BLEND)
-        GLES30.glDepthMask(false)
-        drawBusStaticVbo(busStaticGlassVbo, busStaticGlassVertCount)
-        GLES30.glDepthMask(true)
 
         GLES30.glDisableVertexAttribArray(0)
         GLES30.glDisableVertexAttribArray(1)
@@ -6744,8 +7136,9 @@ internal class ThrissurGlWorldRenderer(
             precision highp float;
             layout(location = 0) in vec3 aLocalPos;
             layout(location = 1) in vec3 aLocalNorm;
-            layout(location = 2) in vec4 aBaseColor;
-            layout(location = 3) in vec3 aPartParams; // x = partId, y = doorFlag (0/1/2), z = gpuBias
+            layout(location = 2) in vec2 aUv;
+            layout(location = 3) in vec4 aBaseColor;
+            layout(location = 4) in vec4 aPartParams; // x = partId, y = matType, z = doorFlag (0/1/2), w = gpuBias
 
             uniform vec3 uCamEye;
             uniform vec3 uCamRight;
@@ -6760,20 +7153,29 @@ internal class ThrissurGlWorldRenderer(
             uniform vec4 uDoorTransform;  // (doorOutX, doorFwdZ, doorCos, doorSin)
             uniform float uDoorOpenActive;
             uniform vec2 uSteerWheelCS;   // (swCos, swSin)
-            uniform vec4 uLightFlags;     // (headlightsOn, brakeActive, revActive, leftBlinkOn)
-            uniform vec2 uLightFlags2;    // (rightBlinkOn, sideMarkerRunning)
 
-            out vec4 vColor;
+            out highp vec3 vWorldPos;
+            out highp vec3 vLocalPos;
+            out mediump vec3 vWorldNorm;
+            out highp vec2 vUv;
+            out mediump vec4 vBaseColor;
+            flat out mediump vec3 vPartMatDoor;
 
             void main() {
                 int pid = int(aPartParams.x + 0.5);
-                float doorFlag = aPartParams.y;
-                float gpuBias = aPartParams.z;
+                int matType = int(aPartParams.y + 0.5);
+                float doorFlag = aPartParams.z;
+                float gpuBias = aPartParams.w;
 
                 // Cull interior door backface when door is closed
                 if (doorFlag > 1.5 && uDoorOpenActive < 0.5) {
                     gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
-                    vColor = vec4(0.0);
+                    vWorldPos = vec3(0.0);
+                    vLocalPos = vec3(0.0);
+                    vWorldNorm = vec3(0.0, 1.0, 0.0);
+                    vUv = vec2(0.0);
+                    vBaseColor = vec4(0.0);
+                    vPartMatDoor = vec3(0.0);
                     return;
                 }
 
@@ -6795,14 +7197,25 @@ internal class ThrissurGlWorldRenderer(
                     float dz = lp.z - axleZ;
                     float sy = 0.52 + dy * uWheelSpinSteer.x - dz * uWheelSpinSteer.y;
                     float sz = axleZ + dy * uWheelSpinSteer.y + dz * uWheelSpinSteer.x;
+                    float nsy = ln.y * uWheelSpinSteer.x - ln.z * uWheelSpinSteer.y;
+                    float nsz = ln.y * uWheelSpinSteer.y + ln.z * uWheelSpinSteer.x;
+                    ln = vec3(ln.x, nsy, nsz);
                     if (pid == 6) {
                         float dx = lp.x + 1.02;
                         float dzs = sz - 3.00;
                         tp = vec3(-1.02 + dx * uWheelSpinSteer.z + dzs * uWheelSpinSteer.w, sy, 3.00 - dx * uWheelSpinSteer.w + dzs * uWheelSpinSteer.z);
+                        float rnx = ln.x * uWheelSpinSteer.z + ln.z * uWheelSpinSteer.w;
+                        float rnz = -ln.x * uWheelSpinSteer.w + ln.z * uWheelSpinSteer.z;
+                        ln.x = rnx;
+                        ln.z = rnz;
                     } else if (pid == 7) {
                         float dx = lp.x - 1.02;
                         float dzs = sz - 3.00;
                         tp = vec3(1.02 + dx * uWheelSpinSteer.z + dzs * uWheelSpinSteer.w, sy, 3.00 - dx * uWheelSpinSteer.w + dzs * uWheelSpinSteer.z);
+                        float rnx = ln.x * uWheelSpinSteer.z + ln.z * uWheelSpinSteer.w;
+                        float rnz = -ln.x * uWheelSpinSteer.w + ln.z * uWheelSpinSteer.z;
+                        ln.x = rnx;
+                        ln.z = rnz;
                     } else {
                         tp = vec3(lp.x, sy, sz);
                     }
@@ -6821,6 +7234,9 @@ internal class ThrissurGlWorldRenderer(
                     float dz0 = sp.z - 0.10;
                     float ry1 = dy0 * rollCos + sp.x * rollSin;
                     tp = vec3(sp.x * rollCos - dy0 * rollSin, 0.55 + ry1 * pitchCos - dz0 * pitchSin, 0.10 + ry1 * pitchSin + dz0 * pitchCos);
+                    float nry = ln.y * rollCos + ln.x * rollSin;
+                    float nrx = ln.x * rollCos - ln.y * rollSin;
+                    ln = vec3(nrx, nry * pitchCos - ln.z * pitchSin, nry * pitchSin + ln.z * pitchCos);
                 } else {
                     vec3 dp = lp;
                     if (doorFlag > 0.5 && uDoorOpenActive > 0.5) {
@@ -6833,7 +7249,7 @@ internal class ThrissurGlWorldRenderer(
                         ln.x = rnx;
                         ln.z = rnz;
                         if (doorFlag > 1.5) {
-                            float thick = (pid == 13) ? 0.008 : 0.024;
+                            float thick = (matType == 8) ? 0.008 : 0.024;
                             dp.x += uDoorTransform.z * thick;
                             dp.z -= uDoorTransform.w * thick;
                         }
@@ -6842,6 +7258,9 @@ internal class ThrissurGlWorldRenderer(
                     float dz0 = dp.z - 0.10;
                     float ry1 = dy0 * rollCos + dp.x * rollSin;
                     tp = vec3(dp.x * rollCos - dy0 * rollSin, 0.55 + ry1 * pitchCos - dz0 * pitchSin, 0.10 + ry1 * pitchSin + dz0 * pitchCos);
+                    float nry = ln.y * rollCos + ln.x * rollSin;
+                    float nrx = ln.x * rollCos - ln.y * rollSin;
+                    ln = vec3(nrx, nry * pitchCos - ln.z * pitchSin, nry * pitchSin + ln.z * pitchCos);
                 }
 
                 vec3 wPos = vec3(
@@ -6858,122 +7277,348 @@ internal class ThrissurGlWorldRenderer(
                 float zClip = cz * (uProjParams.z + biasTerm) + uProjParams.w;
                 gl_Position = vec4(cx * uProjParams.x, cy * uProjParams.y, zClip, cz);
 
-                // GPU PBR Shading (identical visual appearance to CPU shader at 100x speed!)
-                vec3 wNorm = normalize(vec3(ln.x * c + ln.z * s, ln.y, -ln.x * s + ln.z * c));
-                vec3 vDir = normalize(uCamEye - wPos);
-                vec3 sunDir = vec3(-0.398, 0.777, 0.478);
-
-                float ndotl = dot(wNorm, sunDir);
-                float wrappedDiff = clamp((ndotl + 0.48) / 1.48, 0.0, 1.0);
-                float ndotv = clamp(abs(dot(wNorm, vDir)), 0.05, 1.0);
-                float f1 = 1.0 - ndotv;
-                float f2 = f1 * f1;
-                float f4 = f2 * f2;
-                vec3 halfV = normalize(sunDir + vDir);
-                float ndoth = max(0.0, dot(wNorm, halfV));
-                float refY = clamp(2.0 * ndotv * wNorm.y - vDir.y, -1.0, 1.0);
-
-                vec3 baseRgb = aBaseColor.rgb;
-                float alpha = aBaseColor.a;
-
-                if (pid == 13) {
-                    float skyGrad = clamp((refY + 0.12) / 1.12, 0.0, 1.0);
-                    vec3 envCol = vec3(0.18, 0.24, 0.30) + vec3(0.56, 0.62, 0.68) * skyGrad;
-                    float hFlash = clamp(1.0 - abs(refY) * 8.0, 0.0, 1.0) * 0.22;
-                    float reflFrac = clamp(0.14 + 0.58 * (f2 * f1 * 0.5 + f2 * 0.5), 0.10, 0.76);
-                    float glint = pow(ndoth, 52.0) * 0.95;
-                    vec3 col = mix(baseRgb, envCol, reflFrac) + vec3(hFlash, hFlash * 1.05, hFlash * 1.12) + vec3(glint);
-                    vColor = vec4(clamp(col, 0.0, 1.0), clamp(alpha * 0.82 + reflFrac * 0.20 + glint * 0.32, 0.46, 0.92));
-                    return;
-                }
-
-                if (pid >= 1 && pid <= 5) {
-                    float skyGrad = clamp((refY + 0.15) / 1.15, 0.0, 1.0);
-                    vec3 envCol = vec3(0.22, 0.26, 0.32) + vec3(0.56, 0.62, 0.66) * skyGrad;
-                    float lensGlint = pow(ndoth, 52.0) * 0.88 + pow(ndoth, 14.0) * 0.18;
-                    float lensFres = clamp(0.12 + 0.42 * f2, 0.10, 0.58);
-                    float dContour = (0.48 + 0.52 * wrappedDiff) * (0.62 + 0.38 * ndotv);
-                    vec3 col;
-                    if (pid == 1) {
-                        if (uLightFlags.x > 0.5) {
-                            float core = clamp(0.76 + 0.24 * ndotv, 0.0, 1.0);
-                            col = vec3(0.86 * core + 0.14 * wrappedDiff, 0.93 * core + 0.07 * wrappedDiff, 0.99 * core + 0.04 * f2) + vec3(lensGlint * 0.5);
-                        } else {
-                            col = mix(vec3(0.74, 0.80, 0.88) * dContour, envCol, lensFres) + vec3(lensGlint);
-                        }
-                    } else if (pid == 2) {
-                        if (uLightFlags.y > 0.5) {
-                            float core = clamp(0.72 + 0.28 * ndotv, 0.0, 1.0);
-                            float hot = ndotv * ndotv;
-                            col = vec3(0.90 + 0.10 * core, 0.08 + 0.30 * hot, 0.06 + 0.18 * hot) + vec3(lensGlint * 0.35);
-                        } else if (uLightFlags.x > 0.5) {
-                            float core = clamp(0.65 + 0.35 * ndotv, 0.0, 1.0);
-                            float hot = ndotv * ndotv;
-                            col = vec3(0.74 * core + 0.14 * wrappedDiff + lensGlint * 0.45, 0.05 + 0.10 * hot + lensGlint * 0.35, 0.06 + 0.08 * hot + lensGlint * 0.35);
-                        } else {
-                            col = mix(baseRgb * vec3(0.88, 0.65, 0.70) * dContour, envCol, lensFres * 0.45) + vec3(lensGlint * 0.72);
-                        }
-                    } else if (pid == 3) {
-                        if (uLightFlags.z > 0.5) {
-                            float core = clamp(0.78 + 0.22 * ndotv, 0.0, 1.0);
-                            col = vec3(0.92 * core + 0.08 * wrappedDiff, 0.95 * core + 0.05 * wrappedDiff, 0.98 * core + 0.04 * f2) + vec3(lensGlint * 0.45);
-                        } else {
-                            col = mix(vec3(0.68, 0.72, 0.78) * dContour, envCol, lensFres * 0.6) + vec3(lensGlint * 0.8);
-                        }
-                    } else {
-                        bool blinkOn = (pid == 4 && uLightFlags.w > 0.5) || (pid == 5 && uLightFlags2.x > 0.5);
-                        bool sideRun = (uLightFlags2.y > 0.5) && (abs(lp.z) < 4.5);
-                        if (blinkOn || sideRun) {
-                            float boost = blinkOn ? 1.0 : 0.78;
-                            float hot = ndotv * ndotv;
-                            col = vec3((0.94 + 0.06 * ndotv) * boost, (0.54 + 0.32 * hot) * boost, (0.04 + 0.16 * hot) * boost) + vec3(lensGlint * 0.33);
-                        } else {
-                            col = mix(baseRgb * vec3(0.86, 0.78, 0.65) * dContour, envCol, lensFres * 0.45) + vec3(lensGlint * 0.70);
-                        }
-                    }
-                    vColor = vec4(clamp(col, 0.0, 1.0), 1.0);
-                    return;
-                }
-
-                bool isWheel = (pid >= 6 && pid <= 11);
-                bool isDarkTire = isWheel && baseRgb.r < 0.25 && baseRgb.b < 0.25;
-                bool isAlloyRim = isWheel && !isDarkTire;
-                bool isMatteTrim = (pid == 0 && baseRgb.r < 0.22 && baseRgb.g < 0.22 && baseRgb.b < 0.24);
-
-                float skyBounce = clamp((wNorm.y + 1.0) * 0.5, 0.0, 1.0);
-                vec3 amb = vec3(0.58 + 0.36 * skyBounce, 0.58 + 0.40 * skyBounce, 0.57 + 0.45 * skyBounce);
-                float ao = 1.0;
-                if (!isWheel && lp.y < 0.70) ao *= (0.82 + 0.18 * clamp((lp.y - 0.40) / 0.30, 0.0, 1.0));
-                if (isDarkTire && lp.y < 0.26) ao *= (0.72 + 0.28 * clamp(lp.y / 0.26, 0.0, 1.0));
-                float lightFac = (0.64 + 0.38 * wrappedDiff) * ao;
-                vec3 lit = baseRgb * amb * lightFac;
-
-                if (isDarkTire) {
-                    vColor = vec4(clamp(lit + vec3(pow(ndoth, 10.0) * 0.08), 0.0, 1.0), alpha);
-                } else if (isAlloyRim) {
-                    float mRefl = (0.16 + 0.30 * f2) * clamp((refY + 0.6) * 0.5, 0.25, 1.0);
-                    float spec = pow(ndoth, 32.0) * 0.52 + pow(ndoth, 8.0) * 0.12;
-                    vColor = vec4(clamp(lit + vec3(0.72, 0.80, 0.90) * mRefl + vec3(spec, spec, spec * 0.96), 0.0, 1.0), alpha);
-                } else if (isMatteTrim) {
-                    float sSpec = pow(ndoth, 14.0) * 0.11 + 0.05 * f2;
-                    vColor = vec4(clamp(lit + vec3(0.85, 0.88, 0.95) * sSpec, 0.0, 1.0), alpha);
-                } else {
-                    float skyEnv = clamp((refY + 0.10) / 1.10, 0.0, 1.0);
-                    vec3 envCol = vec3(0.24, 0.26, 0.30) + vec3(0.58, 0.64, 0.70) * skyEnv;
-                    float ccRefl = 0.04 + 0.30 * f4 + 0.08 * f2;
-                    float spec = pow(ndoth, 42.0) * 0.36 + pow(ndoth, 10.0) * 0.10;
-                    vColor = vec4(clamp(mix(lit, envCol, ccRefl) + vec3(spec, spec * 0.99, spec * 0.96), 0.0, 1.0), alpha);
-                }
+                vWorldPos = wPos;
+                vLocalPos = lp;
+                vWorldNorm = normalize(vec3(ln.x * c + ln.z * s, ln.y, -ln.x * s + ln.z * c));
+                vUv = aUv;
+                vBaseColor = aBaseColor;
+                vPartMatDoor = aPartParams.xyz;
             }
         """
 
         private const val HINO_BUS_FS = """#version 300 es
-            precision mediump float;
-            in vec4 vColor;
+            precision highp float;
+
+            in highp vec3 vWorldPos;
+            in highp vec3 vLocalPos;
+            in mediump vec3 vWorldNorm;
+            in highp vec2 vUv;
+            in mediump vec4 vBaseColor;
+            flat in mediump vec3 vPartMatDoor;
+
+            uniform sampler2D uBusAlbedoTex;
+            uniform sampler2D uBusDetailTex;
+            uniform samplerCube uBusEnvCube;
+            uniform highp sampler2D uBusShadowAtlas;
+            uniform highp mat4 uBusShadowMats[3];
+            uniform int uBusActiveCascades;
+            uniform vec3 uBusSunDir;
+            uniform float uBusOvercast;
+            uniform vec3 uCamEye;
+            uniform vec4 uLightFlags;  // (headlightsOn, brakeActive, revActive, leftBlinkOn)
+            uniform vec2 uLightFlags2; // (rightBlinkOn, sideMarkerRunning)
+
             out vec4 fragColor;
+
+            float sampleBusShadow4Tap(highp vec3 wp, vec3 N, float viewDist) {
+                if (uBusActiveCascades <= 0 || viewDist > 78.0) return 1.0;
+                int cIdx = (viewDist > 24.0 && uBusActiveCascades >= 2) ? 1 : 0;
+                highp vec4 lp = uBusShadowMats[cIdx] * vec4(wp + N * 0.07, 1.0);
+                highp vec3 proj = lp.xyz / max(lp.w, 0.0001) * 0.5 + 0.5;
+                if (proj.x < 0.01 || proj.x > 0.99 || proj.y < 0.01 || proj.y > 0.99 || proj.z > 0.999) return 1.0;
+                highp vec2 tileOff = (cIdx == 0) ? vec2(0.0, 0.0) : vec2(0.5, 0.0);
+                highp vec2 baseUv = tileOff + proj.xy * 0.5;
+                highp float bias = (cIdx == 0) ? 0.0018 : 0.0038;
+                highp float t = 0.00055;
+                float s0 = (proj.z - bias <= texture(uBusShadowAtlas, baseUv + vec2(-t, -t)).r) ? 1.0 : 0.0;
+                float s1 = (proj.z - bias <= texture(uBusShadowAtlas, baseUv + vec2( t, -t)).r) ? 1.0 : 0.0;
+                float s2 = (proj.z - bias <= texture(uBusShadowAtlas, baseUv + vec2(-t,  t)).r) ? 1.0 : 0.0;
+                float s3 = (proj.z - bias <= texture(uBusShadowAtlas, baseUv + vec2( t,  t)).r) ? 1.0 : 0.0;
+                return (s0 + s1 + s2 + s3) * 0.25;
+            }
+
+            float ggxNdf(float nh, float rough) {
+                float a = max(rough * rough, 0.0025);
+                float a2 = a * a;
+                float d = nh * nh * (a2 - 1.0) + 1.0;
+                return a2 / (3.14159265 * d * d);
+            }
+
             void main() {
-                if (vColor.a < 0.02) discard;
-                fragColor = vColor;
+                int pid = int(vPartMatDoor.x + 0.5);
+                int matType = int(vPartMatDoor.y + 0.5);
+
+                vec4 texAlb = texture(uBusAlbedoTex, vUv);
+                vec4 texDet = texture(uBusDetailTex, vUv);
+
+                // Compute screen-space UV derivatives outside divergent control flow
+                vec3 dp1 = dFdx(vWorldPos);
+                vec3 dp2 = dFdy(vWorldPos);
+                vec2 duv1 = dFdx(vUv);
+                vec2 duv2 = dFdy(vUv);
+
+                vec3 V = normalize(uCamEye - vWorldPos);
+                vec3 N = normalize(vWorldNorm);
+                if (!gl_FrontFacing) N = -N;
+
+                bool isWheel = (pid >= 6 && pid <= 11);
+                float bumpStrength = 0.0;
+                if (matType == 0) {
+                    bumpStrength = 0.55;
+                } else if (matType == 1 && isWheel) {
+                    bumpStrength = 0.48;
+                } else if (matType >= 3 && matType <= 6) {
+                    bumpStrength = 0.62;
+                } else if (matType == 11) {
+                    bumpStrength = 0.52;
+                }
+
+                if (bumpStrength > 0.001) {
+                    vec3 dp2perp = cross(dp2, N);
+                    vec3 dp1perp = cross(N, dp1);
+                    vec3 T = dp2perp * duv1.x + dp1perp * duv2.x;
+                    vec3 B = dp2perp * duv1.y + dp1perp * duv2.y;
+                    float maxLen2 = max(dot(T, T), dot(B, B));
+                    if (maxLen2 > 1e-8) {
+                        float invMax = inversesqrt(maxLen2);
+                        vec2 dBump = (texDet.rg - 0.5) * 2.0 * bumpStrength;
+                        N = normalize(N - (T * dBump.x + B * dBump.y) * invMax);
+                    }
+                }
+
+                vec3 L = normalize(uBusSunDir);
+                vec3 H = normalize(L + V);
+                float viewDist = length(uCamEye - vWorldPos);
+                float shadowSample = sampleBusShadow4Tap(vWorldPos, N, viewDist);
+                float directSun = mix(mix(0.42, 1.0, shadowSample), 0.55, uBusOvercast * 0.72);
+                float specSun = shadowSample * (1.0 - uBusOvercast * 0.78);
+
+                float ndotl = max(dot(N, L), 0.0);
+                float wrappedDiff = clamp((dot(N, L) + 0.44) / 1.44, 0.0, 1.0);
+                float ndotv = clamp(abs(dot(N, V)), 0.04, 1.0);
+                float ndoth = max(dot(N, H), 0.0);
+                float f1 = 1.0 - ndotv;
+                float f2 = f1 * f1;
+                float f4 = f2 * f2;
+                float f5 = f4 * f1;
+
+                vec3 R = reflect(-V, N);
+                vec3 rawCube = texture(uBusEnvCube, R).rgb;
+                vec3 overcastCube = vec3(0.42, 0.48, 0.54) * (0.62 + 0.38 * clamp(R.y * 0.5 + 0.5, 0.0, 1.0));
+                vec3 cubeEnv = mix(rawCube, overcastCube, uBusOvercast * 0.60);
+
+                float skyBounce = clamp(N.y * 0.5 + 0.5, 0.0, 1.0);
+                vec3 skyAmb = vec3(0.56 + 0.34 * skyBounce, 0.56 + 0.38 * skyBounce, 0.55 + 0.42 * skyBounce);
+                skyAmb = mix(skyAmb, vec3(0.62 + 0.22 * skyBounce, 0.65 + 0.24 * skyBounce, 0.68 + 0.26 * skyBounce), uBusOvercast * 0.55);
+
+                float yAo = isWheel
+                    ? (0.72 + 0.28 * clamp(vLocalPos.y / 0.28, 0.0, 1.0))
+                    : (0.78 + 0.22 * clamp((vLocalPos.y - 0.36) / 0.36, 0.0, 1.0));
+
+                // 8: Tinted automotive solar glass
+                if (matType == 8) {
+                    float reflFrac = clamp(0.16 + 0.62 * (f4 * 0.45 + f2 * 0.55), 0.14, 0.86);
+                    float glint = (pow(ndoth, 128.0) * 1.15 + pow(ndoth, 28.0) * 0.14) * specSun;
+                    float hFlash = clamp(1.0 - abs(R.y) * 7.5, 0.0, 1.0) * 0.16 * (1.0 - uBusOvercast * 0.5);
+                    vec3 glassTint = vBaseColor.rgb * (0.72 + 0.28 * directSun);
+                    vec3 col = mix(glassTint, cubeEnv, reflFrac) + vec3(hFlash, hFlash * 1.04, hFlash * 1.10) + vec3(glint);
+                    float alpha = clamp(vBaseColor.a + reflFrac * 0.22 + min(glint, 0.5) * 0.28, 0.46, 0.94);
+                    fragColor = vec4(clamp(col, 0.0, 1.35), alpha);
+                    return;
+                }
+
+                // 7: Wing mirror reflective silver glass
+                if (matType == 7) {
+                    float mGlint = pow(ndoth, 140.0) * 0.95 * specSun;
+                    vec3 col = mix(vec3(0.14, 0.18, 0.22), cubeEnv * vec3(0.94, 0.97, 1.0), 0.88) + vec3(mGlint);
+                    fragColor = vec4(clamp(col, 0.0, 1.30), 1.0);
+                    return;
+                }
+
+                // 3..6: Optical headlamps, LED taillights, reverse lamps, amber blinkers & side markers
+                if (matType >= 3 && matType <= 6) {
+                    float lensFres = clamp(0.10 + 0.48 * f5 + 0.12 * f2, 0.08, 0.65);
+                    float lensGlint = (pow(ndoth, 96.0) * 0.95 + pow(ndoth, 18.0) * 0.16) * specSun;
+                    float dContour = (0.48 + 0.52 * wrappedDiff * directSun) * (0.65 + 0.35 * ndotv);
+                    vec3 col;
+                    if (matType == 3) {
+                        if (uLightFlags.x > 0.5) {
+                            float core = clamp(0.84 + 0.46 * ndotv, 0.0, 1.40);
+                            col = texAlb.rgb * vec3(1.18 * core, 1.24 * core, 1.34 * core) + vec3(lensGlint * 0.45);
+                        } else {
+                            col = mix(texAlb.rgb * vec3(0.76, 0.82, 0.88) * dContour, cubeEnv, lensFres) + vec3(lensGlint);
+                        }
+                    } else if (matType == 4) {
+                        if (uLightFlags.y > 0.5) {
+                            float hot = ndotv * ndotv;
+                            col = mix(texAlb.rgb, vec3(1.0, 0.22, 0.14), 0.35) * vec3(1.75 + 0.20 * hot, 0.26 + 0.24 * hot, 0.16 + 0.12 * hot) + vec3(lensGlint * 0.3);
+                        } else if (uLightFlags.x > 0.5) {
+                            float hot = ndotv * ndotv;
+                            col = texAlb.rgb * vec3(1.12 + 0.15 * ndotv, 0.14 + 0.10 * hot, 0.12 + 0.08 * hot) + vec3(lensGlint * 0.4);
+                        } else {
+                            col = mix(texAlb.rgb * vec3(0.82, 0.42, 0.46) * dContour, cubeEnv, lensFres * 0.55) + vec3(lensGlint * 0.8);
+                        }
+                    } else if (matType == 5) {
+                        if (uLightFlags.z > 0.5) {
+                            float core = clamp(0.88 + 0.38 * ndotv, 0.0, 1.35);
+                            col = texAlb.rgb * vec3(1.22 * core, 1.26 * core, 1.32 * core) + vec3(lensGlint * 0.4);
+                        } else {
+                            col = mix(texAlb.rgb * vec3(0.70, 0.74, 0.80) * dContour, cubeEnv, lensFres * 0.6) + vec3(lensGlint * 0.8);
+                        }
+                    } else {
+                        bool blinkOn = (pid == 4 && uLightFlags.w > 0.5) || (pid == 5 && uLightFlags2.x > 0.5);
+                        bool sideRun = (uLightFlags2.y > 0.5) && (abs(vLocalPos.z) < 4.5);
+                        if (blinkOn || sideRun) {
+                            float boost = blinkOn ? 1.48 : 1.05;
+                            float hot = ndotv * ndotv;
+                            col = texAlb.rgb * vec3(1.0, 0.58 + 0.22 * hot, 0.08 + 0.10 * hot) * boost + vec3(lensGlint * 0.3);
+                        } else {
+                            col = mix(texAlb.rgb * vec3(0.88, 0.56, 0.18) * dContour, cubeEnv, lensFres * 0.50) + vec3(lensGlint * 0.75);
+                        }
+                    }
+                    fragColor = vec4(clamp(col, 0.0, 1.85), 1.0);
+                    return;
+                }
+
+                // 0: UV-mapped clearcoat coachwork + panel shutlines & rear louvers
+                if (matType == 0) {
+                    float rough = texDet.b;
+                    float texAo = texDet.a;
+                    float lightFac = (0.56 + 0.36 * wrappedDiff * directSun) * texAo * yAo;
+                    vec3 lit = texAlb.rgb * skyAmb * lightFac;
+                    float ccMask = 1.0 - smoothstep(0.18, 0.50, rough);
+                    float ccFres = (0.04 + 0.48 * f5 + 0.08 * f4) * ccMask * texAo;
+                    float spec = (ggxNdf(ndoth, max(rough, 0.09)) * 0.022 * ccMask + pow(ndoth, 14.0) * 0.05) * specSun * texAo;
+                    vec3 col = mix(lit, cubeEnv, ccFres * 0.58) + vec3(spec, spec * 0.99, spec * 0.96);
+                    fragColor = vec4(clamp(col, 0.0, 1.25), 1.0);
+                    return;
+                }
+
+                // 2: Chrome emblems, headlamp reflector bowls, exhaust, brushed alloy rims
+                if (matType == 2) {
+                    float metalRough = isWheel ? 0.18 : 0.06;
+                    float reflWeight = isWheel ? (0.48 + 0.32 * f5) : (0.76 + 0.20 * f5);
+                    float lightFac = (0.52 + 0.42 * wrappedDiff * directSun) * yAo;
+                    vec3 metalAlb = vBaseColor.rgb * skyAmb * lightFac;
+                    float mSpec = (ggxNdf(ndoth, metalRough) * 0.036 + pow(ndoth, 12.0) * 0.10) * specSun;
+                    vec3 envTint = cubeEnv * mix(vec3(1.0), vBaseColor.rgb, isWheel ? 0.25 : 0.10);
+                    vec3 col = mix(metalAlb, envTint, reflWeight) + vec3(mSpec, mSpec, mSpec * 0.96);
+                    fragColor = vec4(clamp(col, 0.0, 1.35), 1.0);
+                    return;
+                }
+
+                // 10: Satin Pearl White rooftop AC fiberglass shell & Royal Blue luggage latch
+                if (matType == 10) {
+                    float lightFac = (0.56 + 0.36 * wrappedDiff * directSun) * yAo;
+                    vec3 lit = vBaseColor.rgb * skyAmb * lightFac;
+                    float fres = 0.04 + 0.34 * f5;
+                    float spec = (ggxNdf(ndoth, 0.24) * 0.026 + pow(ndoth, 16.0) * 0.05) * specSun;
+                    vec3 col = mix(lit, cubeEnv, fres * 0.42) + vec3(spec);
+                    fragColor = vec4(clamp(col, 0.0, 1.15), 1.0);
+                    return;
+                }
+
+                // 11: Perforated rooftop AC fan grille (Tile 5)
+                if (matType == 11) {
+                    float ao = texDet.a * yAo;
+                    float lightFac = (0.54 + 0.38 * wrappedDiff * directSun) * ao;
+                    vec3 lit = texAlb.rgb * skyAmb * lightFac;
+                    float spec = pow(ndoth, 20.0) * 0.14 * specSun * ao;
+                    vec3 col = mix(lit, cubeEnv, (0.04 + 0.16 * f5) * ao) + vec3(spec);
+                    fragColor = vec4(clamp(col, 0.0, 1.10), 1.0);
+                    return;
+                }
+
+                // 9: Matte cabin interior (seats, dash, steering wheel)
+                if (matType == 9) {
+                    float lightFac = (0.48 + 0.32 * wrappedDiff * directSun) * yAo;
+                    vec3 lit = vBaseColor.rgb * skyAmb * lightFac;
+                    float spec = pow(ndoth, 12.0) * 0.04 * specSun;
+                    fragColor = vec4(clamp(lit + vec3(spec), 0.0, 1.0), 1.0);
+                    return;
+                }
+
+                // 1 (default): Satin/matte rubber seals, mullions, wipers, bumpers & grooved tires
+                vec3 rubAlb = isWheel ? texAlb.rgb : vBaseColor.rgb;
+                float rubAo = isWheel ? (texDet.a * yAo) : yAo;
+                float rubSpec = pow(ndoth, isWheel ? 10.0 : 16.0) * (isWheel ? 0.08 : 0.12) * specSun * rubAo;
+                float rubLight = (0.54 + 0.38 * wrappedDiff * directSun) * rubAo;
+                vec3 rubLit = rubAlb * skyAmb * rubLight;
+                vec3 rubCol = mix(rubLit, cubeEnv, (0.02 + 0.08 * f5) * rubAo) + vec3(rubSpec);
+                fragColor = vec4(clamp(rubCol, 0.0, 1.05), 1.0);
+            }
+        """
+
+        private const val HINO_BUS_SHADOW_VS = """#version 300 es
+            precision highp float;
+            layout(location = 0) in vec3 aLocalPos;
+            layout(location = 4) in vec4 aPartParams; // x = partId, y = matType, z = doorFlag, w = gpuBias
+
+            uniform highp mat4 uLightVP;
+            uniform vec3 uBusPos;
+            uniform vec2 uBusYawCS;
+            uniform vec4 uBusPitchRoll;
+            uniform vec4 uWheelSpinSteer;
+            uniform vec4 uDoorTransform;
+            uniform float uDoorOpenActive;
+
+            void main() {
+                int pid = int(aPartParams.x + 0.5);
+                int matType = int(aPartParams.y + 0.5);
+                float doorFlag = aPartParams.z;
+                if (doorFlag > 1.5 && uDoorOpenActive < 0.5) {
+                    gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
+                    return;
+                }
+
+                float c = uBusYawCS.x;
+                float s = uBusYawCS.y;
+                float pitchCos = uBusPitchRoll.x;
+                float pitchSin = uBusPitchRoll.y;
+                float rollCos = uBusPitchRoll.z;
+                float rollSin = uBusPitchRoll.w;
+
+                vec3 lp = aLocalPos;
+                vec3 tp;
+                if (pid >= 6 && pid <= 11) {
+                    float isFront = (pid == 6 || pid == 7) ? 1.0 : 0.0;
+                    float axleZ = mix(-2.80, 3.00, isFront);
+                    float dy = lp.y - 0.52;
+                    float dz = lp.z - axleZ;
+                    float sy = 0.52 + dy * uWheelSpinSteer.x - dz * uWheelSpinSteer.y;
+                    float sz = axleZ + dy * uWheelSpinSteer.y + dz * uWheelSpinSteer.x;
+                    if (pid == 6) {
+                        float dx = lp.x + 1.02;
+                        float dzs = sz - 3.00;
+                        tp = vec3(-1.02 + dx * uWheelSpinSteer.z + dzs * uWheelSpinSteer.w, sy, 3.00 - dx * uWheelSpinSteer.w + dzs * uWheelSpinSteer.z);
+                    } else if (pid == 7) {
+                        float dx = lp.x - 1.02;
+                        float dzs = sz - 3.00;
+                        tp = vec3(1.02 + dx * uWheelSpinSteer.z + dzs * uWheelSpinSteer.w, sy, 3.00 - dx * uWheelSpinSteer.w + dzs * uWheelSpinSteer.z);
+                    } else {
+                        tp = vec3(lp.x, sy, sz);
+                    }
+                } else {
+                    vec3 dp = lp;
+                    if (doorFlag > 0.5 && uDoorOpenActive > 0.5) {
+                        float dxD = lp.x - (-1.23);
+                        float dzD = lp.z - 4.82;
+                        dp.x = -1.23 + uDoorTransform.x + dxD * uDoorTransform.z + dzD * uDoorTransform.w;
+                        dp.z = 4.82 + uDoorTransform.y - dxD * uDoorTransform.w + dzD * uDoorTransform.z;
+                        if (doorFlag > 1.5) {
+                            float thick = (matType == 8) ? 0.008 : 0.024;
+                            dp.x += uDoorTransform.z * thick;
+                            dp.z -= uDoorTransform.w * thick;
+                        }
+                    }
+                    float dy0 = dp.y - 0.55;
+                    float dz0 = dp.z - 0.10;
+                    float ry1 = dy0 * rollCos + dp.x * rollSin;
+                    tp = vec3(dp.x * rollCos - dy0 * rollSin, 0.55 + ry1 * pitchCos - dz0 * pitchSin, 0.10 + ry1 * pitchSin + dz0 * pitchCos);
+                }
+
+                vec3 wPos = vec3(
+                    uBusPos.x + tp.x * c + tp.z * s,
+                    uBusPos.y + tp.y,
+                    uBusPos.z - tp.x * s + tp.z * c
+                );
+                gl_Position = uLightVP * vec4(wPos, 1.0);
+            }
+        """
+
+        private const val HINO_BUS_SHADOW_FS = """#version 300 es
+            precision mediump float;
+            void main() {
             }
         """
 

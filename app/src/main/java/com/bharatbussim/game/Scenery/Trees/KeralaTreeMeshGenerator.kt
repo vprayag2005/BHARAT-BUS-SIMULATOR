@@ -659,28 +659,7 @@ internal object KeralaTreeMeshGenerator {
             }
         }
 
-        // Draping Kerala creeper/pothos vines climbing select mossy trunks (LOD0 only)
-        if (lod == 0 && spec.hasMossyBase && !spec.hasRubberTapCup && rng.nextFloat() < 0.42f) {
-            val vineMat = SceneryMatFlags.packMat(TreeAtlasLayers.LAYER_CREEPER_VINE, SceneryMatFlags.ALPHA_CUTOUT)
-            val vineAngle = rng.range(0f, (PI * 2.0).toFloat())
-            val vineSegs = 3
-            for (vs in 0 until vineSegs) {
-                val t = 0.22f + vs * 0.26f
-                val a = vineAngle + vs * 0.68f
-                val vr = trunkR * (1.16f - 0.34f * t) + 0.09f
-                val vx = leanX * t + cos(a) * vr
-                val vz = leanZ * t + sin(a) * vr
-                val vy = trunkH * t
-                emitBentCard(
-                    mb, vx, vy, vz,
-                    nx = cos(a), ny = 0.15f, nz = sin(a),
-                    width = (trunkR * 1.45f).coerceIn(0.48f, 1.05f),
-                    height = (trunkH * 0.34f).coerceIn(0.85f, 1.85f),
-                    u0 = 0f, v0 = 0f, u1 = 1f, v1 = 1f,
-                    mat = vineMat, ao = 0.72f + t * 0.20f, wind = 0.14f
-                )
-            }
-        }
+        // Trunk-draping creeper vines removed so no hanging vines encroach on roadsides.
 
         // Rubber diagonal tapping cut & 3D black coconut-shell latex collection cup + white latex pool
         if (spec.hasRubberTapCup && lod == 0) {
@@ -988,33 +967,22 @@ internal object KeralaTreeMeshGenerator {
             }
         }
 
-        // Hanging seed pods & crown fruits (LOD0)
-        if (lod == 0 && (spec.hasHangingPods || (spec.fruitLayer >= 0 && !spec.hasCaulifloryTrunkFruit))) {
+        // Crown fruits only (LOD0) — hanging pod strands disabled so nothing hangs over roads
+        if (lod == 0 && spec.fruitLayer >= 0 && !spec.hasCaulifloryTrunkFruit) {
             val extraCount = 12
             for (ei in 0 until extraCount) {
                 val ai = (ei * 3) % nAnchors
                 val px = anchorX[ai] + rng.range(-1.4f, 1.4f)
-                val py = (anchorY[ai] - rng.range(0.55f, 1.25f)).coerceAtLeast(minCanopyBottomY)
+                val py = (anchorY[ai] - rng.range(0.35f, 0.85f)).coerceAtLeast(minCanopyBottomY)
                 val pz = anchorZ[ai] + rng.range(-1.4f, 1.4f)
                 val a = rng.range(0f, (PI * 2.0).toFloat())
-                if (spec.hasHangingPods) {
-                    mb.addCurvedTube(
-                        floatArrayOf(px, px + cos(a) * 0.04f),
-                        floatArrayOf(py + 0.55f, py - 0.12f),
-                        floatArrayOf(pz, pz + sin(a) * 0.04f),
-                        floatArrayOf(0.030f, 0.022f),
-                        sides = 3, packedMat = barkMat, uTile = 1f, vTilePerMeter = 1f,
-                        aoBase = 0.62f, aoTop = 0.80f, windMax = 0.45f, capTop = false
-                    )
-                } else {
-                    emitBentCard(
-                        mb, px, py, pz,
-                        nx = cos(a), ny = -0.1f, nz = sin(a),
-                        width = 0.54f, height = 0.58f,
-                        u0 = 0.06f, v0 = 0.54f, u1 = 0.46f, v1 = 0.94f,
-                        mat = fruitMat, ao = 0.90f, wind = 0.35f
-                    )
-                }
+                emitBentCard(
+                    mb, px, py, pz,
+                    nx = cos(a), ny = -0.1f, nz = sin(a),
+                    width = 0.54f, height = 0.58f,
+                    u0 = 0.06f, v0 = 0.54f, u1 = 0.46f, v1 = 0.94f,
+                    mat = fruitMat, ao = 0.90f, wind = 0.35f
+                )
             }
         }
     }
@@ -1431,36 +1399,21 @@ internal object KeralaTreeMeshGenerator {
 
     private fun buildCreeperVineAsset(): SceneryModelAsset {
         fun build(lod: Int): SceneryMeshLod {
-            val mb = SceneryMeshBuilder(if (lod == 0) 140 else 48, if (lod == 0) 96 else 32)
-            val vineMat = SceneryMatFlags.packMat(TreeAtlasLayers.LAYER_CREEPER_VINE, SceneryMatFlags.ALPHA_CUTOUT)
-            val stemMat = SceneryMatFlags.packMat(TreeAtlasLayers.LAYER_BARK_MOSSY, SceneryMatFlags.ROUGH_RELIEF)
+            val mb = SceneryMeshBuilder(if (lod == 0) 84 else 32, if (lod == 0) 64 else 24)
+            val fernMat = SceneryMatFlags.packMat(TreeAtlasLayers.LAYER_FERN_SHRUB_GRASS, SceneryMatFlags.ALPHA_CUTOUT)
             val rng = SeededRng(8421L + lod)
-
-            val stems = if (lod == 0) 3 else 1
-            for (s in 0 until stems) {
-                val a = s * 2.09f
-                val sx = floatArrayOf(cos(a) * 0.1f, cos(a + 0.5f) * 0.75f, cos(a + 1.1f) * 1.35f)
-                val sy = floatArrayOf(-0.08f, 0.55f + s * 0.35f, 0.18f + s * 0.55f)
-                val sz = floatArrayOf(sin(a) * 0.1f, sin(a + 0.5f) * 0.75f, sin(a + 1.1f) * 1.35f)
-                mb.addCurvedTube(
-                    sx, sy, sz, floatArrayOf(0.055f, 0.042f, 0.028f),
-                    sides = 4, packedMat = stemMat, uTile = 1f, vTilePerMeter = 1f,
-                    aoBase = 0.55f, aoTop = 0.85f, windMax = 0.12f, capTop = false
-                )
-            }
-
-            val cards = if (lod == 0) 10 else 4
+            val cards = if (lod == 0) 8 else 4
             for (c in 0 until cards) {
                 val a = (c.toFloat() / cards) * (PI * 2.0).toFloat() + rng.range(-0.22f, 0.22f)
-                val r = rng.range(0.20f, 1.15f)
-                val h = rng.range(1.15f, 2.35f)
-                val w = rng.range(0.85f, 1.45f)
+                val r = rng.range(0.15f, 0.55f)
+                val h = rng.range(0.35f, 0.62f)
+                val w = rng.range(0.55f, 0.85f)
                 emitBentCard(
-                    mb, cos(a) * r, h * 0.45f, sin(a) * r,
-                    nx = cos(a), ny = 0.25f, nz = sin(a),
+                    mb, cos(a) * r, h * 0.40f, sin(a) * r,
+                    nx = cos(a), ny = 0.45f, nz = sin(a),
                     width = w, height = h,
-                    u0 = 0f, v0 = 0f, u1 = 1f, v1 = 1f,
-                    mat = vineMat, ao = 0.68f + (c % 3) * 0.10f, wind = 0.38f
+                    u0 = 0.04f, v0 = 0.04f, u1 = 0.96f, v1 = 0.48f,
+                    mat = fernMat, ao = 0.68f + (c % 3) * 0.10f, wind = 0.18f
                 )
             }
             return mb.build()
@@ -1468,7 +1421,7 @@ internal object KeralaTreeMeshGenerator {
         val l0 = build(0); val l1 = build(1)
         return SceneryModelAsset(
             id = MODEL_CREEPER_VINE, atlasGroup = SceneryAtlasGroup.TREES_AND_FLORA,
-            halfX = 1.6f, halfZ = 1.6f, heightY = 2.4f,
+            halfX = 0.9f, halfZ = 0.9f, heightY = 0.7f,
             lod0 = l0, lod1 = l1, lod2 = l1, billboard = l1,
             lod0MaxDist = 35f, lod1MaxDist = 80f, lod2MaxDist = 80f, maxDrawDist = 80f
         )

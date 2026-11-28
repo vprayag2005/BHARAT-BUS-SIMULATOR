@@ -243,21 +243,21 @@ internal object Zone5Nh66CoastalRenderer {
      * Kottapuram NW-3 Periyar Lagoon, Moothakunnam turnaround bay, or Chavakkad Seawall.
      */
     fun isPointClearOfZone5Structures(px: Float, pz: Float): Boolean {
-        // Chettuva Backwaters Estuary & Mangrove/Chinese-Net Basin
-        if (px in -3990f..-3330f && pz in 45f..390f) return false
-        // Nattika Toll Plaza & 92m Cosine Flares
-        if (pz in (NATTIKA_FLARE_SOUTH_END_Z - 18f)..(NATTIKA_FLARE_NORTH_START_Z + 18f)) {
-            val hw = nattikaFlareHalfWidthAtZ(pz) + 14.0f
+        // Chettuva Backwaters Bridge & immediate estuary channel (keep coastal approaches populated!)
+        if (px in -3765f..-3565f && pz in 60f..380f) return false
+        // Nattika Toll Plaza & Cosine Flares
+        if (pz in (NATTIKA_FLARE_SOUTH_END_Z - 14f)..(NATTIKA_FLARE_NORTH_START_Z + 14f)) {
+            val hw = nattikaFlareHalfWidthAtZ(pz) + 10.0f
             if (abs(px - NATTIKA_CENTER_X) <= hw) return false
         }
-        // Triprayar Canoli Canal & Sree Rama Temple Water Ghat
-        if (px in -2500f..-1940f && pz in -2755f..-2565f) return false
-        // Kottapuram / Kodungallur NW-3 Periyar Lagoon & High Bridge
-        if (px in -1970f..-1080f && pz in -4310f..-3790f) return false
+        // Triprayar Canoli Canal Bridge & Sree Rama Temple Water Ghat
+        if (px in -2300f..-2140f && pz in -2740f..-2585f) return false
+        // Kottapuram / Kodungallur NW-3 High Bridge & Periyar channel
+        if (px in -1620f..-1420f && pz in -4265f..-3820f) return false
         // Moothakunnam South Terminus & Turnaround Apron
-        if (px in -1590f..-1450f && pz in -4490f..-4340f) return false
+        if (px in -1575f..-1465f && pz in -4475f..-4355f) return false
         // Chavakkad Granite Seawall & Beach Boats strip
-        if (px in -4565f..-4509f && pz in 985f..1170f) return false
+        if (px in -4560f..-4512f && pz in 990f..1165f) return false
         return true
     }
 

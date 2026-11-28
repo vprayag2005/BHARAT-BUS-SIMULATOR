@@ -965,6 +965,14 @@ private fun lerpArgbColor(c0: Int, c1: Int, t: Float): Int {
     return (a shl 24) or (r shl 16) or (g shl 8) or b
 }
 
+internal class HinoRealIndexedMesh(
+    val vertexCount: Int,
+    val vertexFloats: FloatArray,
+    val opaqueCullIndices: IntArray,
+    val opaqueDoubleIndices: IntArray,
+    val glassIndices: IntArray
+)
+
 internal class HinoRealMeshPoly(
     val partId: Int,
     val vertCount: Int,
@@ -998,17 +1006,86 @@ internal object HinoRealMeshCache {
     var cachedMesh: List<HinoRealMeshPoly> = emptyList()
         private set
 
+    @Volatile
+    var cachedIndexedMesh: HinoRealIndexedMesh? = null
+        private set
+
     fun getOrLoad(context: android.content.Context): List<HinoRealMeshPoly> {
-        val existing = cachedMesh
-        if (existing.isNotEmpty()) return existing
+        if (cachedIndexedMesh != null || cachedMesh.isNotEmpty()) return cachedMesh
         return synchronized(this) {
-            val again = cachedMesh
-            if (again.isNotEmpty()) {
-                again
+            if (cachedIndexedMesh != null || cachedMesh.isNotEmpty()) {
+                cachedMesh
             } else {
-                loadHinoRealMeshFromAssets(context.applicationContext).also { cachedMesh = it }
+                val appCtx = context.applicationContext
+                val indexed = loadHinoRealIndexedMeshFromAssets(appCtx)
+                if (indexed != null) {
+                    cachedIndexedMesh = indexed
+                    emptyList()
+                } else {
+                    loadHinoRealMeshFromAssets(appCtx).also { cachedMesh = it }
+                }
             }
         }
+    }
+}
+
+private fun loadHinoRealIndexedMeshFromAssets(context: android.content.Context): HinoRealIndexedMesh? {
+    return try {
+        val bytes = context.assets.open("hino_rm2_real_mesh.bin").use { it.readBytes() }
+        if (bytes.size < 20) return null
+        val buf = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+        val m0 = buf.get().toInt().toChar()
+        val m1 = buf.get().toInt().toChar()
+        val m2 = buf.get().toInt().toChar()
+        val m3 = buf.get().toInt().toChar()
+        if (m0 != 'H' || m1 != 'R' || m2 != 'M' || m3 != '4') return null
+
+        val vertexCount = buf.int
+        val opaqueCullCount = buf.int
+        val opaqueDoubleCount = buf.int
+        val glassCount = buf.int
+        if (vertexCount <= 0 || vertexCount > 500_000) return null
+        val expectedBytes = 20L + vertexCount.toLong() * 44L +
+            (opaqueCullCount.toLong() + opaqueDoubleCount.toLong() + glassCount.toLong()) * 4L
+        if (bytes.size.toLong() < expectedBytes) return null
+
+        val floatsPerVert = 16
+        val vertexFloats = FloatArray(vertexCount * floatsPerVert)
+        var fc = 0
+        for (i in 0 until vertexCount) {
+            val px = buf.float; val py = buf.float; val pz = buf.float
+            val nx = buf.float; val ny = buf.float; val nz = buf.float
+            val u = buf.float; val v = buf.float
+            val r = (buf.get().toInt() and 0xFF) / 255f
+            val g = (buf.get().toInt() and 0xFF) / 255f
+            val b = (buf.get().toInt() and 0xFF) / 255f
+            val a = (buf.get().toInt() and 0xFF) / 255f
+            val partId = (buf.get().toInt() and 0xFF).toFloat()
+            val matType = (buf.get().toInt() and 0xFF).toFloat()
+            val doorFlag = (buf.get().toInt() and 0xFF).toFloat()
+            buf.get() // padding byte
+            val bias = buf.float
+
+            vertexFloats[fc++] = px; vertexFloats[fc++] = py; vertexFloats[fc++] = pz
+            vertexFloats[fc++] = nx; vertexFloats[fc++] = ny; vertexFloats[fc++] = nz
+            vertexFloats[fc++] = u; vertexFloats[fc++] = v
+            vertexFloats[fc++] = r; vertexFloats[fc++] = g; vertexFloats[fc++] = b; vertexFloats[fc++] = a
+            vertexFloats[fc++] = partId; vertexFloats[fc++] = matType; vertexFloats[fc++] = doorFlag; vertexFloats[fc++] = bias
+        }
+
+        val opaqueCullIndices = IntArray(opaqueCullCount) { buf.int }
+        val opaqueDoubleIndices = IntArray(opaqueDoubleCount) { buf.int }
+        val glassIndices = IntArray(glassCount) { buf.int }
+
+        HinoRealIndexedMesh(
+            vertexCount = vertexCount,
+            vertexFloats = vertexFloats,
+            opaqueCullIndices = opaqueCullIndices,
+            opaqueDoubleIndices = opaqueDoubleIndices,
+            glassIndices = glassIndices
+        )
+    } catch (_: Throwable) {
+        null
     }
 }
 
@@ -1325,6 +1402,10 @@ fun Thrissur3DRoadViewport(
     if (cachedBusMesh.isNotEmpty() && glRenderer.hinoMesh.isEmpty()) {
         glRenderer.hinoMesh = cachedBusMesh
     }
+    val cachedIndexedBusMesh = HinoRealMeshCache.cachedIndexedMesh
+    if (cachedIndexedBusMesh != null && glRenderer.hinoIndexedMesh == null) {
+        glRenderer.hinoIndexedMesh = cachedIndexedBusMesh
+    }
 
     val glSurfaceView = remember(context) {
         GLSurfaceView(context).apply {
@@ -1398,6 +1479,10 @@ fun Thrissur3DRoadViewport(
                 val latestMesh = HinoRealMeshCache.cachedMesh
                 if (latestMesh.isNotEmpty() && glRenderer.hinoMesh.isEmpty()) {
                     glRenderer.hinoMesh = latestMesh
+                }
+                val latestIndexed = HinoRealMeshCache.cachedIndexedMesh
+                if (latestIndexed != null && glRenderer.hinoIndexedMesh == null) {
+                    glRenderer.hinoIndexedMesh = latestIndexed
                 }
             },
             modifier = Modifier.fillMaxSize()

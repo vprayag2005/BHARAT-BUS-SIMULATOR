@@ -7,6 +7,7 @@ import com.bharatbussim.game.scenery.SceneryMeshBuilder
 import com.bharatbussim.game.scenery.SceneryMeshLod
 import com.bharatbussim.game.scenery.SceneryModelAsset
 import com.bharatbussim.game.scenery.signs.SignAtlasLayers
+import com.bharatbussim.game.scenery.KeralaTownStreet
 
 internal enum class KeralaRoofStyle {
     FLAT_PARAPET,
@@ -31,10 +32,21 @@ internal data class KeralaShopBuildingArchetype(
     val hasRooftopSignFrame: Boolean,
     val defaultSignLayer: Int,
     val roofStyle: KeralaRoofStyle = KeralaRoofStyle.FLAT_PARAPET,
-    val cantileveredUpper: Boolean = false
+    val cantileveredUpper: Boolean = false,
+    val streetFrontage: Boolean = false
 ) {
     val totalHeightM: Float get() = storeys * floorHeightM + 1.05f
+    val upperFrontZ: Float get() = -depthM * 0.5f - if (cantileveredUpper && storeys >= 2) 0.42f else 0f
+    val hasRooftopSignMount: Boolean get() = hasRooftopSignFrame &&
+        (roofStyle == KeralaRoofStyle.FLAT_PARAPET || roofStyle == KeralaRoofStyle.STEPPED_PEDIMENT)
+    val rooftopSignFrameFrontOffset: Float get() = -0.18f
     val fasciaY: Float get() = floorHeightM - 0.12f
+    val rearProjectionM: Float get() = if (roofStyle == KeralaRoofStyle.PITCHED_CLAY_CAP) 0.72f else 0.34f
+    val frontageProjectionM: Float get() = maxOf(
+        if (hasAwning) 1.40f else 0.92f,
+        if (hasBalcony) 1.12f else 0f,
+        if (roofStyle == KeralaRoofStyle.TILED_EAVE_OVERHANG) 0.95f else 0f
+    ) + if (cantileveredUpper) 0.42f else 0f
 }
 
 /**
@@ -51,6 +63,7 @@ internal data class KeralaShopBuildingArchetype(
  */
 internal object KeralaBuildingMeshGenerator {
 
+    const val STREET_FACADE_OFFSET_M = 2.2f
     const val MODEL_CINEMA_THEATRE = "bldg_cinema_theatre"
     const val MODEL_KERALA_TEMPLE = "bldg_kerala_temple"
     const val MODEL_KERALA_CHURCH = "bldg_kerala_church"
@@ -181,10 +194,53 @@ internal object KeralaBuildingMeshGenerator {
         KeralaShopBuildingArchetype("bldg_olr_plumcake_bakery_3f", 10.2f, 9.4f, 3, 3.35f, BuildingAtlasLayers.WALL_DUSTY_PINK_WEATHERED, BuildingAtlasLayers.WIN_OCHRE_SHUTTER_WOOD, true, true, true, true, true, true, SignAtlasLayers.Z3_SIGN_OLLUR_BAKERY, KeralaRoofStyle.TILED_EAVE_OVERHANG, cantileveredUpper = true)
     )
 
+    private val newStreetShops = listOf(
+        streetShop("bldg_tcr_letterpress", 6.7f, 10.2f, 2, BuildingAtlasLayers.WALL_OCHRE_WEATHERED, SignAtlasLayers.SHOP_BOOKSTALL_STATIONERY, KeralaRoofStyle.STEPPED_PEDIMENT),
+        streetShop("bldg_tpr_flower_veranda", 6.2f, 8.8f, 1, BuildingAtlasLayers.WALL_LATERITE_TERRACOTTA, SignAtlasLayers.Z5_SIGN_GVR_PRASADAM_FLOWERS, KeralaRoofStyle.PITCHED_CLAY_CAP),
+        streetShop("bldg_cvk_ice_depot", 12.4f, 12.0f, 1, BuildingAtlasLayers.WALL_FADED_BLUE_WEATHERED, SignAtlasLayers.Z5_SIGN_CVK_FISH_MARKET, KeralaRoofStyle.FLAT_PARAPET),
+        streetShop("bldg_cdk_joinery_workshop", 12.8f, 13.5f, 1, BuildingAtlasLayers.WALL_EXPOSED_CONCRETE_GREY, SignAtlasLayers.Z3_SIGN_CHALAKUDY_TIMBER_YARD, KeralaRoofStyle.TILED_EAVE_OVERHANG),
+        streetShop("bldg_wky_laterite_store", 8.2f, 13.3f, 1, BuildingAtlasLayers.WALL_LATERITE_TERRACOTTA, SignAtlasLayers.SHOP_WKY_HILL_SPICES, KeralaRoofStyle.PITCHED_CLAY_CAP),
+        streetShop("bldg_srr_rail_parcels", 10.6f, 13.0f, 1, BuildingAtlasLayers.COLONIAL_CREAM_STUCCO_PORTICO, SignAtlasLayers.SHOP_SHORANUR_RAIL_PARCEL, KeralaRoofStyle.TILED_EAVE_OVERHANG),
+        streetShop("bldg_mnt_nursery_veranda", 12.5f, 11.0f, 1, BuildingAtlasLayers.WALL_PALE_GREEN_WEATHERED, SignAtlasLayers.SHOP_MANNUTHY_NURSERY, KeralaRoofStyle.TILED_EAVE_OVERHANG),
+        streetShop("bldg_mnt_milk_depot", 5.5f, 8.3f, 1, BuildingAtlasLayers.WALL_CREAM_WEATHERED, SignAtlasLayers.SHOP_MILMA_BOOTH, KeralaRoofStyle.PITCHED_CLAY_CAP),
+        streetShop("bldg_mnt_tyre_workshop", 10.5f, 13.0f, 1, BuildingAtlasLayers.WALL_EXPOSED_CONCRETE_GREY, SignAtlasLayers.Z2_SIGN_MANNUTHY_TYRES, KeralaRoofStyle.FLAT_PARAPET),
+        streetShop("bldg_mnt_herbal_store", 7.4f, 9.0f, 2, BuildingAtlasLayers.WALL_OCHRE_WEATHERED, SignAtlasLayers.SHOP_AYURVEDA, KeralaRoofStyle.STEPPED_PEDIMENT),
+        streetShop("bldg_olr_tile_works", 12.6f, 12.8f, 1, BuildingAtlasLayers.WALL_TERRACOTTA_PLASTER, SignAtlasLayers.SHOP_HARDWARE_PAINTS, KeralaRoofStyle.PITCHED_CLAY_CAP),
+        streetShop("bldg_olr_carpentry_shed", 11.7f, 13.9f, 1, BuildingAtlasLayers.WALL_EXPOSED_CONCRETE_GREY, SignAtlasLayers.SHOP_OLLUR_TIMBER_SAW, KeralaRoofStyle.TILED_EAVE_OVERHANG),
+        streetShop("bldg_olr_corner_tea", 5.8f, 8.1f, 1, BuildingAtlasLayers.WALL_OCHRE_WEATHERED, SignAtlasLayers.SHOP_TEA_CHAYAKADA, KeralaRoofStyle.TILED_EAVE_OVERHANG),
+        streetShop("bldg_olr_stucco_tailor", 7.6f, 10.4f, 2, BuildingAtlasLayers.WALL_CREAM_WEATHERED, SignAtlasLayers.SHOP_TEXTILES, KeralaRoofStyle.STEPPED_PEDIMENT)
+    )
+
+    private fun streetShop(
+        id: String, width: Float, depth: Float, storeys: Int, wall: Int, sign: Int, roof: KeralaRoofStyle
+    ) = KeralaShopBuildingArchetype(
+        id, width, depth, storeys, if (width >= 10f) 3.85f else 3.45f, wall, BuildingAtlasLayers.WIN_OCHRE_SHUTTER_WOOD,
+        isGlassShowroom = false, isShutterOpen = true, hasAwning = roof != KeralaRoofStyle.PITCHED_CLAY_CAP,
+        hasBalcony = false, hasSolarHeater = false, hasRooftopSignFrame = false, defaultSignLayer = sign, roofStyle = roof
+    )
+
+    internal val streetArchetypes = KeralaTownStreet.entries.associateWith { street ->
+        (COMMERCIAL_ARCHETYPES + newStreetShops).filter { it.id.startsWith(street.modelPrefix) }.map { arch ->
+            arch.copy(
+                widthM = if (street == KeralaTownStreet.SHORANUR) arch.widthM * 0.88f else arch.widthM,
+                depthM = if (street == KeralaTownStreet.SHORANUR) arch.depthM.coerceAtMost(5.8f) else arch.depthM,
+                storeys = arch.storeys.coerceAtMost(if (street == KeralaTownStreet.THRISSUR) 4 else 3),
+                floorHeightM = arch.floorHeightM.coerceAtLeast(3.45f),
+                hasRooftopSignFrame = street == KeralaTownStreet.THRISSUR &&
+                    (arch.defaultSignLayer == SignAtlasLayers.Z1_HOARDING_SWARAJ_SILKS ||
+                        arch.defaultSignLayer == SignAtlasLayers.Z1_HOARDING_SWARAJ_GOLD),
+                streetFrontage = true
+            )
+        }
+    }
+
+    internal val allCommercialArchetypes: List<KeralaShopBuildingArchetype> =
+        (COMMERCIAL_ARCHETYPES + streetArchetypes.values.flatten()).associateBy { it.id }.values.toList()
+
     fun buildAllBuildingModels(): Map<String, SceneryModelAsset> {
         val out = LinkedHashMap<String, SceneryModelAsset>(112)
 
-        for ((idx, arch) in COMMERCIAL_ARCHETYPES.withIndex()) {
+        for ((idx, arch) in allCommercialArchetypes.withIndex()) {
             out[arch.id] = buildCommercialBuilding(arch, idx)
         }
         out[MODEL_CINEMA_THEATRE] = buildCinemaTheatre()
@@ -225,12 +281,12 @@ internal object KeralaBuildingMeshGenerator {
             id = arch.id,
             atlasGroup = SceneryAtlasGroup.BUILDINGS_AND_PROPS,
             halfX = arch.widthM * 0.5f,
-            halfZ = arch.depthM * 0.5f + 0.65f,
-            heightY = arch.totalHeightM + 2.6f,
+            halfZ = arch.depthM * 0.5f + if (arch.streetFrontage) arch.frontageProjectionM else 0.65f,
+            heightY = arch.totalHeightM + 2.8f,
             lod0 = lod0,
             lod1 = lod1,
             lod2 = lod1,
-            lod0MaxDist = 62f,
+            lod0MaxDist = if (arch.streetFrontage) 44f else 62f,
             lod1MaxDist = 152f,
             lod2MaxDist = 400f,
             maxDrawDist = 540f
@@ -243,6 +299,8 @@ internal object KeralaBuildingMeshGenerator {
 
         val hw = arch.widthM * 0.5f
         val hd = arch.depthM * 0.5f
+        // Town shops share party walls, so trim and roofing stay inside the plot width.
+        val trim = if (arch.streetFrontage) 0f else 1f
         val fh = arch.floorHeightM
         val wallH = arch.storeys * fh
 
@@ -252,7 +310,11 @@ internal object KeralaBuildingMeshGenerator {
         val roofMat = SceneryMatFlags.packMat(BuildingAtlasLayers.ROOF_FLAT_TARRED_CONCRETE, SceneryMatFlags.ROUGH_RELIEF)
         val clayTileMat = SceneryMatFlags.packMat(BuildingAtlasLayers.ROOF_MANGALORE_CLAY_TILE, SceneryMatFlags.ROUGH_RELIEF)
         val tileStepMat = SceneryMatFlags.packMat(BuildingAtlasLayers.SHOPFRONT_TILED_ENTRANCE, SceneryMatFlags.OPAQUE_MATTE)
-        val awningMat = SceneryMatFlags.packMat(BuildingAtlasLayers.AWNING_CORRUGATED_BLUE_RUST, SceneryMatFlags.GLOSSY_METAL)
+        val awningMat = if (arch.streetFrontage && arch.roofStyle == KeralaRoofStyle.TILED_EAVE_OVERHANG) {
+            clayTileMat
+        } else {
+            SceneryMatFlags.packMat(BuildingAtlasLayers.AWNING_CORRUGATED_BLUE_RUST, SceneryMatFlags.ROUGH_RELIEF)
+        }
         val ironMat = SceneryMatFlags.packMat(BuildingAtlasLayers.METAL_RUSTED_IRON_POLE, SceneryMatFlags.GLOSSY_METAL)
         val tankBlackMat = SceneryMatFlags.packMat(BuildingAtlasLayers.TANK_SINTEX_BLACK_RIBBED, SceneryMatFlags.GLOSSY_METAL)
         val tankWhiteMat = SceneryMatFlags.packMat(BuildingAtlasLayers.TANK_SINTEX_WHITE_SOLAR, SceneryMatFlags.GLOSSY_METAL)
@@ -265,23 +327,28 @@ internal object KeralaBuildingMeshGenerator {
 
         // 1. Stepped tiled plinth & concrete apron (deeply grounded to y=-0.45m so zero floating)
         mb.addTexturedBox(
-            -hw - 0.18f, -0.45f, -hd - 0.92f,
-            hw + 0.18f, 0.22f, hd + 0.12f,
+            -hw - 0.18f * trim, -0.45f, -hd - 0.92f,
+            hw + 0.18f * trim, 0.22f, hd + 0.12f,
             matFront = tileStepMat, matBack = concreteMat, matLeft = tileStepMat, matRight = tileStepMat, matTop = tileStepMat,
             uScaleFront = arch.widthM * 0.45f, vScaleFront = 0.5f,
             uScaleSide = arch.depthM * 0.45f, vScaleSide = 0.5f,
             uScaleTop = arch.widthM * 0.45f, vScaleTop = arch.depthM * 0.45f
         )
         mb.addTexturedBox(
-            -hw - 0.08f, 0.22f, -hd - 0.52f,
-            hw + 0.08f, 0.36f, hd + 0.06f,
+            -hw - 0.08f * trim, 0.22f, -hd - 0.52f,
+            hw + 0.08f * trim, 0.36f, hd + 0.06f,
             matFront = concreteMat, matBack = concreteMat, matLeft = concreteMat, matRight = concreteMat, matTop = tileStepMat,
             uScaleFront = arch.widthM * 0.4f, vScaleFront = 0.3f
         )
 
         // 2. Ground floor full 4-sided shell (recessed front shopfront behind projecting RCC columns)
         val shopBays = (arch.widthM / 3.25f).toInt().coerceIn(2, 4)
-        val gfFrontZ = if (detailed) -hd + 0.28f else -hd
+        val gfFrontZ = -hd + when {
+            arch.streetFrontage && arch.isGlassShowroom -> 0.16f
+            arch.streetFrontage -> 0.62f
+            detailed -> 0.28f
+            else -> 0f
+        }
         mb.addTexturedBox(
             -hw, 0.36f, gfFrontZ,
             hw, fh, hd,
@@ -295,11 +362,17 @@ internal object KeralaBuildingMeshGenerator {
             aoBottom = 0.64f, aoTop = 0.94f
         )
 
-        if (detailed) {
+        if (detailed || arch.streetFrontage) {
             // Protruding 3D ground-floor RCC columns & fascia header beam forming a real shop veranda recess
-            for (b in 0..shopBays) {
-                val px = -hw + (b.toFloat() / shopBays.toFloat()) * arch.widthM
-                val colHalf = if (b == 0 || b == shopBays) 0.24f else 0.18f
+            if (detailed) for (b in 0..shopBays) {
+                val colHalf = when {
+                    b == 0 || b == shopBays -> 0.24f
+                    arch.isGlassShowroom -> 0.065f
+                    arch.streetFrontage && arch.roofStyle == KeralaRoofStyle.PITCHED_CLAY_CAP -> 0.12f
+                    else -> 0.18f
+                }
+                val px = (-hw + (b.toFloat() / shopBays.toFloat()) * arch.widthM)
+                    .let { if (arch.streetFrontage) it.coerceIn(-hw + colHalf + 0.025f, hw - colHalf - 0.025f) else it }
                 mb.addTexturedBox(
                     px - colHalf, 0.36f, -hd - 0.18f,
                     px + colHalf, fh, gfFrontZ + 0.04f,
@@ -308,18 +381,33 @@ internal object KeralaBuildingMeshGenerator {
                     aoBottom = 0.68f, aoTop = 0.95f
                 )
             }
-            // Ground-floor fascia header lintel over recessed shop bays
-            mb.addTexturedBox(
-                -hw - 0.14f, fh - 0.56f, -hd - 0.22f,
-                hw + 0.14f, fh + 0.06f, gfFrontZ + 0.05f,
-                matFront = wallMat, matBack = concreteMat, matLeft = wallMat, matRight = wallMat, matTop = concreteMat,
-                uScaleFront = arch.widthM * 0.3f, vScaleFront = 0.3f
-            )
+        }
+        // Keep the fascia backing in every LOD so the separate sign stays attached.
+        mb.addTexturedBox(
+            -hw - 0.14f * trim, fh - 0.84f, -hd - 0.22f,
+            hw + 0.14f * trim, fh - 0.04f, gfFrontZ + 0.05f,
+            matFront = wallMat, matBack = concreteMat, matLeft = wallMat, matRight = wallMat, matTop = concreteMat,
+            uScaleFront = arch.widthM * 0.3f, vScaleFront = 0.3f
+        )
+
+        if (arch.streetFrontage && detailed) {
+            // A rear service entrance and narrow side ventilation windows below the upper flats.
+            val doorX = if (arch.widthM >= 9f) hw * 0.52f else -hw * 0.40f
+            mb.addTexturedBox(doorX - 0.64f, 0.22f, hd - 0.02f, doorX + 0.64f, 2.56f, hd + 0.08f, shopFrontMat)
+            mb.addTexturedBox(doorX - 0.83f, 2.52f, hd - 0.02f, doorX + 0.83f, 2.66f, hd + 0.34f, concreteMat)
+            for (side in listOf(-1f, 1f)) {
+                val x = side * (hw - 0.23f)
+                val ventZ = hd * if (side > 0f) 0.46f else 0.20f
+                mb.addTexturedBox(x - 0.06f, 1.52f, ventZ - 0.72f, x + 0.06f, 2.58f, ventZ + 0.72f, winMat)
+                mb.addTexturedBox(x - 0.22f, 2.56f, ventZ - 0.86f, x + 0.22f, 2.67f, ventZ + 0.86f, concreteMat)
+                val pipeZ = hd - 0.35f
+                mb.addTexturedBox(x - 0.10f, 0.22f, pipeZ - 0.055f, x + 0.10f, wallH + 0.10f, pipeZ + 0.055f, ironMat)
+            }
         }
 
         // 3. Upper storeys (2nd to 5th floor) — slight cantilever on selected archetypes for varied Kerala silhouette
         val upperH = (arch.storeys - 1) * fh
-        val upperFrontZ = if (arch.cantileveredUpper && arch.storeys >= 2) -hd - 0.42f else -hd
+        val upperFrontZ = arch.upperFrontZ
         val winCols = (arch.widthM / 2.55f).toInt().coerceIn(2, 5)
         val sideWinCols = (arch.depthM / 3.15f).toInt().coerceIn(2, 3)
 
@@ -340,19 +428,19 @@ internal object KeralaBuildingMeshGenerator {
 
             // 3D vertical corner pilasters & rainwater PVC drain pipes down both front/back corners
             if (detailed) {
-                for (cx in listOf(-hw, hw)) {
+                for (cx in listOf(-hw + 0.16f * (1f - trim), hw - 0.16f * (1f - trim))) {
                     val x0 = if (cx < 0f) cx - 0.12f else cx - 0.18f
                     val x1 = if (cx < 0f) cx + 0.18f else cx + 0.12f
                     mb.addTexturedBox(
                         x0, fh, upperFrontZ - 0.12f,
-                        x1, wallH + 0.15f, upperFrontZ + 0.14f,
+                        x1, wallH - 0.04f, upperFrontZ + 0.14f,
                         matFront = wallMat, matBack = wallMat, matLeft = wallMat, matRight = wallMat, matTop = concreteMat,
                         uScaleFront = 0.25f, vScaleFront = (arch.storeys - 1).toFloat()
                     )
                 }
                 // Vertical dark-grey PVC rainwater drainpipe along right corner
                 mb.addCurvedTube(
-                    floatArrayOf(hw + 0.08f, hw + 0.08f),
+                    floatArrayOf(hw + 0.08f * trim - 0.08f * (1f - trim), hw + 0.08f * trim - 0.08f * (1f - trim)),
                     floatArrayOf(0.20f, wallH + 0.12f),
                     floatArrayOf(upperFrontZ + 0.35f, upperFrontZ + 0.35f),
                     floatArrayOf(0.065f, 0.065f),
@@ -365,8 +453,8 @@ internal object KeralaBuildingMeshGenerator {
         for (floor in 1 until arch.storeys) {
             val slabY = floor * fh
             mb.addTexturedBox(
-                -hw - 0.14f, slabY - 0.14f, upperFrontZ - 0.18f,
-                hw + 0.14f, slabY + 0.08f, hd + 0.12f,
+                -hw - 0.14f * trim, slabY - 0.14f, upperFrontZ - 0.18f,
+                hw + 0.14f * trim, slabY + 0.08f, hd + 0.12f,
                 matFront = concreteMat, matBack = concreteMat, matLeft = concreteMat, matRight = concreteMat, matTop = concreteMat,
                 uScaleFront = 3.0f, vScaleFront = 0.25f
             )
@@ -396,11 +484,19 @@ internal object KeralaBuildingMeshGenerator {
 
                 // Side-wall 3D chajjas so buildings look genuinely detailed when passed at oblique angles
                 val sideBayD = (hd - upperFrontZ) / sideWinCols.toFloat()
-                for (sw in 0 until sideWinCols) {
+                if (!arch.streetFrontage) for (sw in 0 until sideWinCols) {
                     val wz0 = upperFrontZ + sw * sideBayD + 0.35f
                     val wz1 = upperFrontZ + (sw + 1) * sideBayD - 0.35f
                     mb.addTexturedBox(-hw - 0.40f, chajjaY, wz0, -hw + 0.02f, chajjaY + 0.12f, wz1, concreteMat)
                     mb.addTexturedBox(hw - 0.02f, chajjaY, wz0, hw + 0.40f, chajjaY + 0.12f, wz1, concreteMat)
+                }
+                if (arch.streetFrontage) {
+                    for (bay in 0 until winCols) {
+                        val wx0 = -hw + bay * bayW + 0.28f
+                        val wx1 = -hw + (bay + 1) * bayW - 0.28f
+                        mb.addTexturedBox(wx0, chajjaY, hd - 0.02f, wx1, chajjaY + 0.12f, hd + 0.33f, concreteMat)
+                        mb.addTexturedBox(wx0, sillY - 0.07f, hd - 0.02f, wx1, sillY + 0.03f, hd + 0.17f, concreteMat)
+                    }
                 }
 
                 if (arch.hasBalcony) {
@@ -444,25 +540,31 @@ internal object KeralaBuildingMeshGenerator {
             }
         }
 
-        // 4. Front corrugated shop awning / monsoon sunshade (angled downward toward road)
+        // 4. Front corrugated shop awning / monsoon sunshade (angled downward toward road, below fascia sign)
         if (arch.hasAwning) {
-            val awYTop = fh - 0.16f
-            val awYBot = fh - 0.82f
-            val awFrontZ = -hd - 1.58f
+            val awYTop = fh - 0.98f
+            val awYBot = fh - 1.24f
+            val awFrontZ = -hd - if (arch.streetFrontage) 1.38f else 1.48f
+            val awX = hw + 0.1f * trim - 0.08f * (1f - trim)
+            val sheetThickness = 0.045f
             mb.addQuad(
-                -hw - 0.1f, awYBot, awFrontZ, 0f, 1f, 0.78f, 0f,
-                hw + 0.1f, awYBot, awFrontZ, arch.widthM * 0.5f, 1f, 0.78f, 0f,
-                hw + 0.1f, awYTop, -hd, arch.widthM * 0.5f, 0f, 0.95f, 0f,
-                -hw - 0.1f, awYTop, -hd, 0f, 0f, 0.95f, 0f,
+                -awX, awYBot, awFrontZ, 0f, 1f, 0.78f, 0f,
+                awX, awYBot, awFrontZ, arch.widthM * 0.5f, 1f, 0.78f, 0f,
+                awX, awYTop, -hd, arch.widthM * 0.5f, 0f, 0.95f, 0f,
+                -awX, awYTop, -hd, 0f, 0f, 0.95f, 0f,
                 0f, 0.92f, -0.38f, awningMat
             )
             mb.addQuad(
-                hw + 0.1f, awYBot, awFrontZ, arch.widthM * 0.5f, 1f, 0.55f, 0f,
-                -hw - 0.1f, awYBot, awFrontZ, 0f, 1f, 0.55f, 0f,
-                -hw - 0.1f, awYTop, -hd, 0f, 0f, 0.60f, 0f,
-                hw + 0.1f, awYTop, -hd, arch.widthM * 0.5f, 0f, 0.60f, 0f,
+                awX, awYBot - sheetThickness, awFrontZ, arch.widthM * 0.5f, 1f, 0.55f, 0f,
+                -awX, awYBot - sheetThickness, awFrontZ, 0f, 1f, 0.55f, 0f,
+                -awX, awYTop - sheetThickness, -hd, 0f, 0f, 0.60f, 0f,
+                awX, awYTop - sheetThickness, -hd, arch.widthM * 0.5f, 0f, 0.60f, 0f,
                 0f, -0.92f, 0.38f, awningMat
             )
+            if (arch.streetFrontage) {
+                mb.addTexturedBox(-awX, awYBot - sheetThickness, awFrontZ - 0.012f,
+                    awX, awYBot + 0.016f, awFrontZ + 0.055f, ironMat)
+            }
             if (detailed) {
                 for (px in listOf(-hw + 0.35f, hw - 0.35f)) {
                     mb.addTexturedBox(px - 0.045f, 0.36f, awFrontZ + 0.10f, px + 0.045f, awYBot, awFrontZ + 0.19f, ironMat)
@@ -473,37 +575,38 @@ internal object KeralaBuildingMeshGenerator {
         // 5. Varied Roof Profiles (breaks skyline monotony completely!)
         val paraH = 1.05f
         val pt = 0.24f
+        val paraBaseY = wallH + 0.02f
         when (arch.roofStyle) {
             KeralaRoofStyle.PITCHED_CLAY_CAP -> {
-                addPyramidalRoof(mb, 0f, wallH - 0.12f, (upperFrontZ + hd) * 0.5f, hw + 0.72f, (hd - upperFrontZ) * 0.5f + 0.72f, 2.25f, clayTileMat)
+                addPyramidalRoof(mb, 0f, wallH - 0.12f, (upperFrontZ + hd) * 0.5f, hw + 0.72f * trim, (hd - upperFrontZ) * 0.5f + 0.72f, 2.25f, clayTileMat)
             }
             KeralaRoofStyle.TILED_EAVE_OVERHANG -> {
                 // Flat terrace parapet + iconic Kerala sloped Mangalore clay-tile decorative front eave skirt
-                mb.addTexturedBox(-hw - 0.08f, wallH, upperFrontZ - 0.08f, hw + 0.08f, wallH + paraH, upperFrontZ + pt, wallMat)
-                mb.addTexturedBox(-hw - 0.08f, wallH, hd - pt, hw + 0.08f, wallH + paraH, hd + 0.08f, wallMat)
-                mb.addTexturedBox(-hw - 0.08f, wallH, upperFrontZ, -hw + pt, wallH + paraH, hd, wallMat)
-                mb.addTexturedBox(hw - pt, wallH, upperFrontZ, hw + 0.08f, wallH + paraH, hd, wallMat)
+                mb.addTexturedBox(-hw - 0.08f * trim, paraBaseY, upperFrontZ - 0.08f, hw + 0.08f * trim, wallH + paraH, upperFrontZ + pt, wallMat)
+                mb.addTexturedBox(-hw - 0.08f * trim, paraBaseY, hd - pt, hw + 0.08f * trim, wallH + paraH, hd + 0.08f, wallMat)
+                mb.addTexturedBox(-hw - 0.08f * trim, paraBaseY, upperFrontZ + pt + 0.01f, -hw + pt, wallH + paraH, hd - pt - 0.01f, wallMat)
+                mb.addTexturedBox(hw - pt, paraBaseY, upperFrontZ + pt + 0.01f, hw + 0.08f * trim, wallH + paraH, hd - pt - 0.01f, wallMat)
                 mb.addQuad(
-                    -hw - 0.55f, wallH + 0.12f, upperFrontZ - 0.95f, 0f, 1.4f, 0.80f, 0f,
-                    hw + 0.55f, wallH + 0.12f, upperFrontZ - 0.95f, arch.widthM * 0.45f, 1.4f, 0.80f, 0f,
-                    hw + 0.30f, wallH + paraH + 0.25f, upperFrontZ + 0.15f, arch.widthM * 0.45f, 0f, 0.98f, 0f,
-                    -hw - 0.30f, wallH + paraH + 0.25f, upperFrontZ + 0.15f, 0f, 0f, 0.98f, 0f,
+                    -hw - 0.55f * trim, wallH + 0.12f, upperFrontZ - 0.95f, 0f, 1.4f, 0.80f, 0f,
+                    hw + 0.55f * trim, wallH + 0.12f, upperFrontZ - 0.95f, arch.widthM * 0.45f, 1.4f, 0.80f, 0f,
+                    hw + 0.30f * trim, wallH + paraH + 0.25f, upperFrontZ + 0.15f, arch.widthM * 0.45f, 0f, 0.98f, 0f,
+                    -hw - 0.30f * trim, wallH + paraH + 0.25f, upperFrontZ + 0.15f, 0f, 0f, 0.98f, 0f,
                     0f, 0.72f, -0.69f, clayTileMat
                 )
             }
             KeralaRoofStyle.STEPPED_PEDIMENT -> {
-                mb.addTexturedBox(-hw - 0.08f, wallH, upperFrontZ - 0.08f, hw + 0.08f, wallH + paraH, upperFrontZ + pt, wallMat)
-                mb.addTexturedBox(-hw * 0.48f, wallH + paraH, upperFrontZ - 0.10f, hw * 0.48f, wallH + paraH + 0.92f, upperFrontZ + pt + 0.04f, wallMat)
-                mb.addTexturedBox(-hw - 0.14f, wallH + paraH - 0.08f, upperFrontZ - 0.16f, hw + 0.14f, wallH + paraH + 0.08f, upperFrontZ + pt + 0.08f, concreteMat)
-                mb.addTexturedBox(-hw - 0.08f, wallH, hd - pt, hw + 0.08f, wallH + paraH, hd + 0.08f, wallMat)
-                mb.addTexturedBox(-hw - 0.08f, wallH, upperFrontZ, -hw + pt, wallH + paraH, hd, wallMat)
-                mb.addTexturedBox(hw - pt, wallH, upperFrontZ, hw + 0.08f, wallH + paraH, hd, wallMat)
+                mb.addTexturedBox(-hw - 0.08f * trim, paraBaseY, upperFrontZ - 0.08f, hw + 0.08f * trim, wallH + paraH, upperFrontZ + pt, wallMat)
+                mb.addTexturedBox(-hw * 0.48f, wallH + paraH + 0.02f, upperFrontZ - 0.10f, hw * 0.48f, wallH + paraH + 0.92f, upperFrontZ + pt + 0.04f, wallMat)
+                mb.addTexturedBox(-hw - 0.14f * trim, wallH + paraH - 0.08f, upperFrontZ - 0.16f, hw + 0.14f * trim, wallH + paraH + 0.08f, upperFrontZ + pt + 0.08f, concreteMat)
+                mb.addTexturedBox(-hw - 0.08f * trim, paraBaseY, hd - pt, hw + 0.08f * trim, wallH + paraH, hd + 0.08f, wallMat)
+                mb.addTexturedBox(-hw - 0.08f * trim, paraBaseY, upperFrontZ + pt + 0.01f, -hw + pt, wallH + paraH, hd - pt - 0.01f, wallMat)
+                mb.addTexturedBox(hw - pt, paraBaseY, upperFrontZ + pt + 0.01f, hw + 0.08f * trim, wallH + paraH, hd - pt - 0.01f, wallMat)
             }
             KeralaRoofStyle.FLAT_PARAPET -> {
-                mb.addTexturedBox(-hw - 0.08f, wallH, upperFrontZ - 0.08f, hw + 0.08f, wallH + paraH, upperFrontZ + pt, wallMat)
-                mb.addTexturedBox(-hw - 0.08f, wallH, hd - pt, hw + 0.08f, wallH + paraH, hd + 0.08f, wallMat)
-                mb.addTexturedBox(-hw - 0.08f, wallH, upperFrontZ, -hw + pt, wallH + paraH, hd, wallMat)
-                mb.addTexturedBox(hw - pt, wallH, upperFrontZ, hw + 0.08f, wallH + paraH, hd, wallMat)
+                mb.addTexturedBox(-hw - 0.08f * trim, paraBaseY, upperFrontZ - 0.08f, hw + 0.08f * trim, wallH + paraH, upperFrontZ + pt, wallMat)
+                mb.addTexturedBox(-hw - 0.08f * trim, paraBaseY, hd - pt, hw + 0.08f * trim, wallH + paraH, hd + 0.08f, wallMat)
+                mb.addTexturedBox(-hw - 0.08f * trim, paraBaseY, upperFrontZ + pt + 0.01f, -hw + pt, wallH + paraH, hd - pt - 0.01f, wallMat)
+                mb.addTexturedBox(hw - pt, paraBaseY, upperFrontZ + pt + 0.01f, hw + 0.08f * trim, wallH + paraH, hd - pt - 0.01f, wallMat)
             }
         }
 
@@ -513,7 +616,7 @@ internal object KeralaBuildingMeshGenerator {
             val hrD = 3.2f
             val hrX = if (seedIdx % 2 == 0) -hw + 1.8f else hw - 1.8f
             mb.addTexturedBox(
-                hrX - hrW * 0.5f, wallH, hd - hrD - 0.6f,
+                hrX - hrW * 0.5f, paraBaseY, hd - hrD - 0.6f,
                 hrX + hrW * 0.5f, wallH + 2.45f, hd - 0.6f,
                 matFront = wallMat, matBack = wallMat, matLeft = wallMat, matRight = wallMat, matTop = roofMat
             )
@@ -527,8 +630,9 @@ internal object KeralaBuildingMeshGenerator {
                 floatArrayOf(0.58f, 0.56f), sides = 8, packedMat = tankBlackMat, capTop = true
             )
             if (arch.storeys >= 3) {
+                val secondTankX = if (arch.streetFrontage) (tX + 1.35f).coerceAtMost(hw - 0.55f) else tX + 1.35f
                 mb.addCurvedTube(
-                    floatArrayOf(tX + 1.35f, tX + 1.35f), floatArrayOf(wallH, wallH + 1.25f), floatArrayOf(tZ - 1.6f, tZ - 1.6f),
+                    floatArrayOf(secondTankX, secondTankX), floatArrayOf(wallH, wallH + 1.25f), floatArrayOf(tZ - 1.6f, tZ - 1.6f),
                     floatArrayOf(0.52f, 0.50f), sides = 8, packedMat = tankWhiteMat, capTop = true
                 )
             }
@@ -549,15 +653,15 @@ internal object KeralaBuildingMeshGenerator {
             mb.addTexturedBox(dx - 0.04f, wallH, dz - 0.04f, dx + 0.04f, wallH + 1.35f, dz + 0.04f, ironMat)
             mb.addEllipsoid(dx, wallH + 1.48f, dz - 0.12f, 0.42f, 0.42f, 0.10f, tankWhiteMat, stacks = 3, slices = 6)
 
-            if (arch.hasRooftopSignFrame) {
-                val fy0 = wallH + paraH
-                val fy1 = fy0 + 2.15f
-                mb.addTexturedBox(-hw * 0.65f, fy0, upperFrontZ + 0.1f, -hw * 0.65f + 0.12f, fy1, upperFrontZ + 0.22f, ironMat)
-                mb.addTexturedBox(0f, fy0, upperFrontZ + 0.1f, 0.12f, fy1, upperFrontZ + 0.22f, ironMat)
-                mb.addTexturedBox(hw * 0.65f - 0.12f, fy0, upperFrontZ + 0.1f, hw * 0.65f, fy1, upperFrontZ + 0.22f, ironMat)
-                mb.addTexturedBox(-hw * 0.68f, fy1 - 0.12f, upperFrontZ + 0.1f, hw * 0.68f, fy1, upperFrontZ + 0.22f, ironMat)
-                mb.addTexturedBox(-hw * 0.68f, fy0 + 0.85f, upperFrontZ + 0.1f, hw * 0.68f, fy0 + 0.96f, upperFrontZ + 0.22f, ironMat)
+        }
+        if (arch.hasRooftopSignMount) {
+            val frameZ = upperFrontZ + arch.rooftopSignFrameFrontOffset
+            for (x in listOf(-hw * 0.32f, hw * 0.32f)) {
+                mb.addTexturedBox(x - 0.06f, wallH + 0.72f, frameZ,
+                    x + 0.06f, wallH + 2.85f, frameZ + 0.16f, ironMat)
             }
+            mb.addTexturedBox(-hw * 0.35f, wallH + 1.20f, frameZ,
+                hw * 0.35f, wallH + 1.32f, frameZ + 0.16f, ironMat)
         }
 
         return mb.build()
@@ -650,7 +754,7 @@ internal object KeralaBuildingMeshGenerator {
     private fun buildKeralaMosque(): SceneryModelAsset {
         val mb = SceneryMeshBuilder(280, 240)
         val wallMat = SceneryMatFlags.packMat(BuildingAtlasLayers.MOSQUE_GREEN_WHITE_ARCH, SceneryMatFlags.ROUGH_RELIEF)
-        val roofMat = SceneryMatFlags.packMat(BuildingAtlasLayers.WALL_PALE_GREEN_WEATHERED, SceneryMatFlags.GLOSSY_METAL)
+        val roofMat = SceneryMatFlags.packMat(BuildingAtlasLayers.WALL_PALE_GREEN_WEATHERED, SceneryMatFlags.ROUGH_RELIEF)
         val stepMat = SceneryMatFlags.packMat(BuildingAtlasLayers.SHOPFRONT_TILED_ENTRANCE, SceneryMatFlags.OPAQUE_MATTE)
         val goldMat = SceneryMatFlags.packMat(BuildingAtlasLayers.GOODS_FLOWER_GARLANDS_UMBRELLA, SceneryMatFlags.GLOSSY_METAL)
 
@@ -749,7 +853,7 @@ internal object KeralaBuildingMeshGenerator {
         val wallMat = SceneryMatFlags.packMat(BuildingAtlasLayers.WALL_FADED_BLUE_WEATHERED, SceneryMatFlags.ROUGH_RELIEF)
         val openMat = SceneryMatFlags.packMat(BuildingAtlasLayers.SHUTTER_SHOP_OPEN_INTERIOR, SceneryMatFlags.GLOSSY_METAL)
         val tileMat = SceneryMatFlags.packMat(BuildingAtlasLayers.ROOF_MANGALORE_CLAY_TILE, SceneryMatFlags.ROUGH_RELIEF)
-        val awningMat = SceneryMatFlags.packMat(BuildingAtlasLayers.AWNING_CORRUGATED_BLUE_RUST, SceneryMatFlags.GLOSSY_METAL)
+        val awningMat = SceneryMatFlags.packMat(BuildingAtlasLayers.AWNING_CORRUGATED_BLUE_RUST, SceneryMatFlags.ROUGH_RELIEF)
         val goodsMat = SceneryMatFlags.packMat(BuildingAtlasLayers.GOODS_COCONUT_BANANA_VEG, SceneryMatFlags.OPAQUE_MATTE)
 
         mb.addTexturedBox(-2.7f, -0.35f, -2.5f, 2.7f, 0.28f, 2.3f, wallMat)
@@ -762,8 +866,16 @@ internal object KeralaBuildingMeshGenerator {
             -2.7f, 3.05f, -2.2f, 0f, 0f, 0.94f, 0f,
             0f, 0.90f, -0.44f, awningMat
         )
+        mb.addQuad(
+            2.7f, 2.405f, -3.55f, 2.5f, 1f, 0.55f, 0f,
+            -2.7f, 2.405f, -3.55f, 0f, 1f, 0.55f, 0f,
+            -2.7f, 3.005f, -2.2f, 0f, 0f, 0.60f, 0f,
+            2.7f, 3.005f, -2.2f, 2.5f, 0f, 0.60f, 0f,
+            0f, -0.90f, 0.44f, awningMat
+        )
         mb.addTexturedBox(-2.3f, 0.28f, -2.95f, -1.35f, 1.05f, -2.28f, goodsMat)
         mb.addEllipsoid(1.9f, 2.05f, -2.55f, 0.24f, 0.55f, 0.24f, goodsMat, stacks = 4, slices = 6)
+        mb.addTexturedBox(-2.7f, 2.39f, -3.55f, 2.7f, 2.54f, -3.46f, wallMat)
 
         val lod0 = mb.build()
         return SceneryModelAsset(
@@ -791,6 +903,7 @@ internal object KeralaBuildingMeshGenerator {
         // Verandah wooden posts + glass tea snack showcase + customer bench
         mb.addTexturedBox(-2.85f, 0.26f, -2.65f, -2.72f, 3.05f, -2.52f, ironMat)
         mb.addTexturedBox(2.72f, 0.26f, -2.65f, 2.85f, 3.05f, -2.52f, ironMat)
+        mb.addTexturedBox(-2.85f, 2.30f, -2.65f, 2.85f, 3.05f, -2.52f, ironMat)
         mb.addTexturedBox(-1.9f, 0.26f, -2.55f, -0.6f, 1.35f, -2.05f, teaMat)
         mb.addTexturedBox(0.5f, 0.26f, -2.65f, 2.3f, 0.68f, -2.20f, latMat)
 
@@ -894,16 +1007,17 @@ internal object KeralaBuildingMeshGenerator {
 
     private fun buildThattukadaStall(): SceneryModelAsset {
         val mb = SceneryMeshBuilder(160, 140)
-        val tinMat = SceneryMatFlags.packMat(BuildingAtlasLayers.ROOF_CORRUGATED_TIN, SceneryMatFlags.GLOSSY_METAL)
+        val tinMat = SceneryMatFlags.packMat(BuildingAtlasLayers.ROOF_CORRUGATED_TIN, SceneryMatFlags.ROUGH_RELIEF)
         val openMat = SceneryMatFlags.packMat(BuildingAtlasLayers.SHUTTER_SHOP_OPEN_INTERIOR, SceneryMatFlags.GLOSSY_METAL)
         val teaMat = SceneryMatFlags.packMat(BuildingAtlasLayers.GOODS_TEA_CABINET_SACKS, SceneryMatFlags.OPAQUE_MATTE)
         val wallMat = SceneryMatFlags.packMat(BuildingAtlasLayers.WALL_FADED_BLUE_WEATHERED, SceneryMatFlags.ROUGH_RELIEF)
         val ironMat = SceneryMatFlags.packMat(BuildingAtlasLayers.METAL_RUSTED_IRON_POLE, SceneryMatFlags.GLOSSY_METAL)
         mb.addTexturedBox(-2.8f, -0.30f, -2.2f, 2.8f, 0.18f, 1.8f, wallMat)
-        mb.addTexturedBox(-2.6f, 0.18f, -1.3f, 2.6f, 2.75f, 1.7f, openMat, wallMat, wallMat, wallMat, tinMat)
+        mb.addTexturedBox(-2.6f, 0.18f, -1.3f, 2.6f, 2.40f, 1.7f, openMat, wallMat, wallMat, wallMat, tinMat)
         mb.addTexturedBox(-2.4f, 0.18f, -2.05f, 1.1f, 1.12f, -1.35f, teaMat)
-        mb.addTexturedBox(-2.55f, 0.18f, -2.15f, -2.45f, 2.65f, -2.05f, ironMat)
-        mb.addTexturedBox(2.45f, 0.18f, -2.15f, 2.55f, 2.65f, -2.05f, ironMat)
+        mb.addTexturedBox(-2.55f, 0.18f, -2.15f, -2.45f, 2.42f, -2.05f, ironMat)
+        mb.addTexturedBox(2.45f, 0.18f, -2.15f, 2.55f, 2.42f, -2.05f, ironMat)
+        mb.addTexturedBox(-2.55f, 1.95f, -2.45f, 2.55f, 2.46f, -2.05f, ironMat)
         mb.addQuad(-2.9f, 2.45f, -2.45f, 0f, 1f, 0.80f, 0f, 2.9f, 2.45f, -2.45f, 2f, 1f, 0.80f, 0f, 2.9f, 2.95f, 1.85f, 2f, 0f, 0.96f, 0f, -2.9f, 2.95f, 1.85f, 0f, 0f, 0.96f, 0f, 0f, 0.94f, -0.34f, tinMat)
         val lod0 = mb.build()
         return SceneryModelAsset(MODEL_THATTUKADA_STALL, SceneryAtlasGroup.BUILDINGS_AND_PROPS, 3.0f, 2.5f, 3.1f, lod0, lod0, lod0, lod0MaxDist = 90f, lod1MaxDist = 200f, maxDrawDist = 300f)
@@ -911,11 +1025,11 @@ internal object KeralaBuildingMeshGenerator {
 
     private fun buildMilmaBooth(): SceneryModelAsset {
         val mb = SceneryMeshBuilder(120, 100)
-        val blueMat = SceneryMatFlags.packMat(BuildingAtlasLayers.WALL_FADED_BLUE_WEATHERED, SceneryMatFlags.GLOSSY_METAL)
+        val blueMat = SceneryMatFlags.packMat(BuildingAtlasLayers.WALL_FADED_BLUE_WEATHERED, SceneryMatFlags.ROUGH_RELIEF)
         val winMat = SceneryMatFlags.packMat(BuildingAtlasLayers.SHUTTER_SHOP_OPEN_INTERIOR, SceneryMatFlags.GLOSSY_METAL)
-        val roofMat = SceneryMatFlags.packMat(BuildingAtlasLayers.ROOF_CORRUGATED_TIN, SceneryMatFlags.GLOSSY_METAL)
+        val roofMat = SceneryMatFlags.packMat(BuildingAtlasLayers.ROOF_CORRUGATED_TIN, SceneryMatFlags.ROUGH_RELIEF)
         mb.addTexturedBox(-1.65f, -0.30f, -1.65f, 1.65f, 0.22f, 1.65f, blueMat)
-        mb.addTexturedBox(-1.50f, 0.22f, -1.50f, 1.50f, 2.65f, 1.50f, winMat, blueMat, blueMat, blueMat, roofMat)
+        mb.addTexturedBox(-1.50f, 0.22f, -1.50f, 1.50f, 2.60f, 1.50f, winMat, blueMat, blueMat, blueMat, roofMat)
         mb.addTexturedBox(-1.72f, 2.62f, -1.78f, 1.72f, 2.86f, 1.65f, roofMat)
         val lod0 = mb.build()
         return SceneryModelAsset(MODEL_MILMA_BOOTH, SceneryAtlasGroup.BUILDINGS_AND_PROPS, 1.8f, 1.8f, 2.9f, lod0, lod0, lod0, lod0MaxDist = 90f, lod1MaxDist = 190f, maxDrawDist = 280f)
@@ -925,9 +1039,9 @@ internal object KeralaBuildingMeshGenerator {
         val mb = SceneryMeshBuilder(130, 110)
         val wallMat = SceneryMatFlags.packMat(BuildingAtlasLayers.WALL_TERRACOTTA_PLASTER, SceneryMatFlags.ROUGH_RELIEF)
         val counterMat = SceneryMatFlags.packMat(BuildingAtlasLayers.MARKET_STALL_COUNTER, SceneryMatFlags.OPAQUE_MATTE)
-        val tinMat = SceneryMatFlags.packMat(BuildingAtlasLayers.ROOF_CORRUGATED_TIN, SceneryMatFlags.GLOSSY_METAL)
+        val tinMat = SceneryMatFlags.packMat(BuildingAtlasLayers.ROOF_CORRUGATED_TIN, SceneryMatFlags.ROUGH_RELIEF)
         mb.addTexturedBox(-1.85f, -0.30f, -1.65f, 1.85f, 0.20f, 1.45f, wallMat)
-        mb.addTexturedBox(-1.70f, 0.20f, -1.30f, 1.70f, 2.45f, 1.30f, counterMat, wallMat, wallMat, wallMat, tinMat)
+        mb.addTexturedBox(-1.70f, 0.20f, -1.30f, 1.70f, 2.12f, 1.30f, counterMat, wallMat, wallMat, wallMat, tinMat)
         mb.addQuad(-1.95f, 2.15f, -1.95f, 0f, 1f, 0.78f, 0f, 1.95f, 2.15f, -1.95f, 1.5f, 1f, 0.78f, 0f, 1.95f, 2.62f, 1.45f, 1.5f, 0f, 0.96f, 0f, -1.95f, 2.62f, 1.45f, 0f, 0f, 0.96f, 0f, 0f, 0.95f, -0.31f, tinMat)
         val lod0 = mb.build()
         return SceneryModelAsset(MODEL_LOTTERY_FISH_STALL, SceneryAtlasGroup.BUILDINGS_AND_PROPS, 2.0f, 2.0f, 2.7f, lod0, lod0, lod0, lod0MaxDist = 90f, lod1MaxDist = 190f, maxDrawDist = 280f)
@@ -959,7 +1073,7 @@ internal object KeralaBuildingMeshGenerator {
     private fun buildMarketHall(): SceneryModelAsset {
         val mb = SceneryMeshBuilder(260, 220)
         val concMat = SceneryMatFlags.packMat(BuildingAtlasLayers.WALL_EXPOSED_CONCRETE_GREY, SceneryMatFlags.ROUGH_RELIEF)
-        val tinMat = SceneryMatFlags.packMat(BuildingAtlasLayers.ROOF_CORRUGATED_TIN, SceneryMatFlags.GLOSSY_METAL)
+        val tinMat = SceneryMatFlags.packMat(BuildingAtlasLayers.ROOF_CORRUGATED_TIN, SceneryMatFlags.ROUGH_RELIEF)
         val counterMat = SceneryMatFlags.packMat(BuildingAtlasLayers.MARKET_STALL_COUNTER, SceneryMatFlags.OPAQUE_MATTE)
         val hw = 7.4f; val hd = 5.4f
         mb.addTexturedBox(-hw - 0.3f, -0.40f, -hd - 0.3f, hw + 0.3f, 0.35f, hd + 0.3f, concMat)
@@ -970,6 +1084,7 @@ internal object KeralaBuildingMeshGenerator {
         }
         mb.addTexturedBox(-hw + 0.6f, 0.35f, -hd + 0.8f, hw - 0.6f, 1.45f, -hd + 2.0f, counterMat, uScaleFront = 4f)
         mb.addTexturedBox(-hw + 0.6f, 0.35f, 0.8f, hw - 0.6f, 1.45f, 2.0f, counterMat, uScaleFront = 4f)
+        mb.addTexturedBox(-4.4f, 3.65f, -5.52f, 4.4f, 4.42f, -5.06f, concMat)
         addGableRoof(mb, 0f, 4.35f, 0f, hw + 0.8f, hd + 0.7f, 2.35f, tinMat)
         val lod0 = mb.build()
         return SceneryModelAsset(MODEL_MARKET_HALL, SceneryAtlasGroup.BUILDINGS_AND_PROPS, hw + 0.9f, hd + 0.8f, 6.8f, lod0, lod0, lod0, lod0MaxDist = 120f, lod1MaxDist = 300f, maxDrawDist = 520f)
@@ -1009,6 +1124,7 @@ internal object KeralaBuildingMeshGenerator {
             mb.addTexturedBox(px - 0.16f, 0.45f, -hd - 1.6f, px + 0.16f, h, -hd - 1.28f, creamMat)
         }
         addGableRoof(mb, 0f, h - 0.1f, -0.7f, hw + 0.9f, hd + 1.5f, 2.45f, tileMat)
+        mb.addTexturedBox(-4.5f, 3.35f, -5.8f, 4.5f, 4.12f, -5.46f, creamMat)
         val lod0 = mb.build()
         return SceneryModelAsset(MODEL_KERALA_SCHOOL, SceneryAtlasGroup.BUILDINGS_AND_PROPS, hw + 1.0f, hd + 2.2f, h + 2.6f, lod0, lod0, lod0, lod0MaxDist = 120f, lod1MaxDist = 300f, maxDrawDist = 520f)
     }
@@ -1040,6 +1156,7 @@ internal object KeralaBuildingMeshGenerator {
             }
         }
         mb.addTexturedBox(-4.5f, 2.85f, -3.5f, 4.5f, 3.05f, 3.5f, shadeMat)
+        mb.addTexturedBox(-4.4f, 2.22f, -3.5f, 4.4f, 2.91f, -3.38f, ironMat)
         mb.addTexturedBox(-4.1f, 0.25f, -3.1f, 4.1f, 1.05f, -1.8f, potMat, uScaleFront = 4f)
         mb.addTexturedBox(-4.1f, 0.25f, 0.8f, 4.1f, 1.25f, 2.4f, potMat, uScaleFront = 4f)
         val lod0 = mb.build()
@@ -1050,7 +1167,7 @@ internal object KeralaBuildingMeshGenerator {
         val mb = SceneryMeshBuilder(160, 140)
         val wallMat = SceneryMatFlags.packMat(BuildingAtlasLayers.WALL_EXPOSED_CONCRETE_GREY, SceneryMatFlags.ROUGH_RELIEF)
         val openMat = SceneryMatFlags.packMat(BuildingAtlasLayers.SHUTTER_SHOP_OPEN_INTERIOR, SceneryMatFlags.GLOSSY_METAL)
-        val tinMat = SceneryMatFlags.packMat(BuildingAtlasLayers.ROOF_CORRUGATED_TIN, SceneryMatFlags.GLOSSY_METAL)
+        val tinMat = SceneryMatFlags.packMat(BuildingAtlasLayers.ROOF_CORRUGATED_TIN, SceneryMatFlags.ROUGH_RELIEF)
         val tyreMat = SceneryMatFlags.packMat(BuildingAtlasLayers.TYRE_STACK_RUBBER, SceneryMatFlags.ROUGH_RELIEF)
         mb.addTexturedBox(-4.3f, -0.35f, -3.8f, 4.3f, 0.25f, 3.4f, wallMat)
         mb.addTexturedBox(-4.1f, 0.25f, -2.5f, 4.1f, 3.55f, 3.2f, openMat, wallMat, wallMat, wallMat, tinMat)
@@ -1065,7 +1182,7 @@ internal object KeralaBuildingMeshGenerator {
     private fun buildTimberSawmill(): SceneryModelAsset {
         val mb = SceneryMeshBuilder(180, 150)
         val wallMat = SceneryMatFlags.packMat(BuildingAtlasLayers.WALL_LATERITE_TERRACOTTA, SceneryMatFlags.ROUGH_RELIEF)
-        val tinMat = SceneryMatFlags.packMat(BuildingAtlasLayers.ROOF_CORRUGATED_TIN, SceneryMatFlags.GLOSSY_METAL)
+        val tinMat = SceneryMatFlags.packMat(BuildingAtlasLayers.ROOF_CORRUGATED_TIN, SceneryMatFlags.ROUGH_RELIEF)
         val logMat = SceneryMatFlags.packMat(BuildingAtlasLayers.TIMBER_LOG_STACK, SceneryMatFlags.ROUGH_RELIEF)
         val ironMat = SceneryMatFlags.packMat(BuildingAtlasLayers.METAL_RUSTED_IRON_POLE, SceneryMatFlags.GLOSSY_METAL)
         mb.addTexturedBox(-5.8f, -0.35f, -4.4f, 5.8f, 0.25f, 4.4f, wallMat)
@@ -1075,6 +1192,7 @@ internal object KeralaBuildingMeshGenerator {
             }
         }
         mb.addTexturedBox(-4.8f, 0.25f, 0.2f, 4.8f, 2.2f, 3.4f, logMat, uScaleFront = 3f)
+        mb.addTexturedBox(-5.45f, 3.75f, -4.16f, 5.45f, 4.51f, -3.97f, ironMat)
         addGableRoof(mb, 0f, 4.45f, 0f, 6.4f, 4.8f, 1.95f, tinMat)
         val lod0 = mb.build()
         return SceneryModelAsset(MODEL_TIMBER_SAWMILL, SceneryAtlasGroup.BUILDINGS_AND_PROPS, 6.5f, 5.0f, 6.5f, lod0, lod0, lod0, lod0MaxDist = 120f, lod1MaxDist = 300f, maxDrawDist = 500f)
@@ -1098,7 +1216,7 @@ internal object KeralaBuildingMeshGenerator {
         val mb = SceneryMeshBuilder(180, 150)
         val jettyMat = SceneryMatFlags.packMat(BuildingAtlasLayers.JETTY_GRANITE_TIMBER, SceneryMatFlags.ROUGH_RELIEF)
         val wallMat = SceneryMatFlags.packMat(BuildingAtlasLayers.WALL_TERRACOTTA_PLASTER, SceneryMatFlags.ROUGH_RELIEF)
-        val tinMat = SceneryMatFlags.packMat(BuildingAtlasLayers.ROOF_CORRUGATED_TIN, SceneryMatFlags.GLOSSY_METAL)
+        val tinMat = SceneryMatFlags.packMat(BuildingAtlasLayers.ROOF_CORRUGATED_TIN, SceneryMatFlags.ROUGH_RELIEF)
         val boatMat = SceneryMatFlags.packMat(BuildingAtlasLayers.BOAT_HULL_FISHING_NET, SceneryMatFlags.OPAQUE_MATTE)
         mb.addTexturedBox(-5.2f, -0.45f, -4.0f, 5.2f, 0.45f, 3.6f, jettyMat, uScaleFront = 3f)
         mb.addTexturedBox(-4.8f, 0.45f, -3.0f, 4.8f, 3.65f, 3.2f, wallMat, wallMat, wallMat, wallMat, tinMat, uScaleFront = 3f)

@@ -71,7 +71,8 @@ private data class SpecialBuildingMeta(
     val totalHeightM: Float,
     val fasciaY: Float,
     val defaultSignLayer: Int,
-    val label: String
+    val label: String,
+    val signZOffset: Float = halfZ + 0.38f
 )
 
 /**
@@ -91,16 +92,22 @@ private data class SpecialBuildingMeta(
  *    bridges, tunnels, railway corridors, and preserved monuments.
  */
 internal object KeralaScenerySeededPlacer {
+    private val SWARAJ_HOARDING_LAYERS = listOf(
+        SignAtlasLayers.Z1_HOARDING_SWARAJ_SILKS,
+        SignAtlasLayers.Z1_HOARDING_SWARAJ_GOLD,
+        SignAtlasLayers.BANNER_POORAM_FESTIVAL,
+        SignAtlasLayers.BANNER_ONAM_OFFER
+    )
 
     private const val MASTER_SEED = 0x4B4552414C4125L
     private const val OCC_CELL_SIZE = 24.0f
     private const val INV_OCC_CELL = 1f / OCC_CELL_SIZE
 
     private val COMMERCIAL_BY_ID: Map<String, KeralaShopBuildingArchetype> =
-        KeralaBuildingMeshGenerator.COMMERCIAL_ARCHETYPES.associateBy { it.id }
+        KeralaBuildingMeshGenerator.allCommercialArchetypes.associateBy { it.id }
 
     private val SPECIAL_BUILDINGS: Map<String, SpecialBuildingMeta> = listOf(
-        SpecialBuildingMeta(KeralaBuildingMeshGenerator.MODEL_CINEMA_THEATRE, 9.8f, 11.4f, 11.2f, 4.05f, SignAtlasLayers.SHOP_CINEMA_MARQUEE, "Cinema Theatre"),
+        SpecialBuildingMeta(KeralaBuildingMeshGenerator.MODEL_CINEMA_THEATRE, 9.8f, 11.4f, 11.2f, 4.25f, SignAtlasLayers.SHOP_CINEMA_MARQUEE, "Cinema Theatre", signZOffset = 13.665f),
         SpecialBuildingMeta(KeralaBuildingMeshGenerator.MODEL_KERALA_TEMPLE, 6.6f, 6.8f, 9.8f, -1f, -1, "Kerala Temple"),
         SpecialBuildingMeta(KeralaBuildingMeshGenerator.MODEL_KERALA_CHURCH, 6.9f, 9.0f, 16.5f, -1f, -1, "Kerala Church"),
         SpecialBuildingMeta(KeralaBuildingMeshGenerator.MODEL_KERALA_MOSQUE, 6.9f, 7.5f, 13.5f, -1f, -1, "Kerala Mosque"),
@@ -108,24 +115,24 @@ internal object KeralaScenerySeededPlacer {
         SpecialBuildingMeta(KeralaBuildingMeshGenerator.MODEL_HOMESTEAD_V1, 7.5f, 6.5f, 7.2f, -1f, -1, "Kerala Homestead"),
         SpecialBuildingMeta(KeralaBuildingMeshGenerator.MODEL_HOMESTEAD_V2, 7.5f, 6.5f, 7.2f, -1f, -1, "Kerala Homestead"),
         SpecialBuildingMeta(KeralaBuildingMeshGenerator.MODEL_HOMESTEAD_V3, 7.5f, 6.5f, 7.2f, -1f, -1, "Kerala Homestead"),
-        SpecialBuildingMeta(KeralaBuildingMeshGenerator.MODEL_RURAL_PETTY_SHOP, 3.2f, 3.6f, 4.2f, 2.85f, SignAtlasLayers.SHOP_TEA_CHAYAKADA, "Petty Shop"),
-        SpecialBuildingMeta(KeralaBuildingMeshGenerator.MODEL_RURAL_TEA_SHED, 3.4f, 3.6f, 4.4f, 2.85f, SignAtlasLayers.SHOP_TEA_CHAYAKADA, "Tea Shed"),
-        SpecialBuildingMeta(KeralaBuildingMeshGenerator.MODEL_COLONIAL_2F_ARCHED, 6.6f, 5.2f, 9.2f, 3.7f, SignAtlasLayers.SHOP_SWARAJ_GOLD_HERITAGE, "Colonial Building"),
+        SpecialBuildingMeta(KeralaBuildingMeshGenerator.MODEL_RURAL_PETTY_SHOP, 3.2f, 3.6f, 4.2f, 2.40f, SignAtlasLayers.SHOP_TEA_CHAYAKADA, "Petty Shop", signZOffset = 3.615f),
+        SpecialBuildingMeta(KeralaBuildingMeshGenerator.MODEL_RURAL_TEA_SHED, 3.4f, 3.6f, 4.4f, 2.28f, SignAtlasLayers.SHOP_TEA_CHAYAKADA, "Tea Shed", signZOffset = 2.715f),
+        SpecialBuildingMeta(KeralaBuildingMeshGenerator.MODEL_COLONIAL_2F_ARCHED, 6.6f, 5.2f, 9.2f, 3.17f, SignAtlasLayers.SHOP_SWARAJ_GOLD_HERITAGE, "Colonial Building", signZOffset = 6.415f),
         SpecialBuildingMeta(KeralaBuildingMeshGenerator.MODEL_GULF_HOUSE_V0, 6.2f, 5.4f, 8.2f, -1f, -1, "Gulf Villa"),
         SpecialBuildingMeta(KeralaBuildingMeshGenerator.MODEL_GULF_HOUSE_V1, 6.4f, 5.6f, 8.5f, -1f, -1, "Gulf Villa"),
-        SpecialBuildingMeta(KeralaBuildingMeshGenerator.MODEL_THATTUKADA_STALL, 2.8f, 2.2f, 3.2f, 2.35f, SignAtlasLayers.SHOP_KUTHIRAN_HIGHWAY_DHABA, "Thattukada Stall"),
-        SpecialBuildingMeta(KeralaBuildingMeshGenerator.MODEL_MILMA_BOOTH, 1.9f, 1.8f, 3.0f, 2.25f, SignAtlasLayers.SHOP_MILMA_BOOTH, "Milma Booth"),
-        SpecialBuildingMeta(KeralaBuildingMeshGenerator.MODEL_LOTTERY_FISH_STALL, 2.4f, 2.0f, 3.1f, 2.30f, SignAtlasLayers.SHOP_KERALA_LOTTERY, "Roadside Stall"),
-        SpecialBuildingMeta(KeralaBuildingMeshGenerator.MODEL_LOCAL_PETROL_BUNK, 6.2f, 5.2f, 5.8f, 4.40f, SignAtlasLayers.SHOP_PETROL_BUNK_GENERIC, "Fuel Station"),
-        SpecialBuildingMeta(KeralaBuildingMeshGenerator.MODEL_MARKET_HALL, 8.2f, 6.4f, 7.4f, 4.10f, SignAtlasLayers.SHOP_SAKTHAN_WHOLESALE, "Market Hall"),
-        SpecialBuildingMeta(KeralaBuildingMeshGenerator.MODEL_HOSPITAL_COMPLEX, 8.6f, 6.2f, 12.2f, 3.65f, SignAtlasLayers.SHOP_HOSPITAL_CLINIC, "Hospital Complex"),
-        SpecialBuildingMeta(KeralaBuildingMeshGenerator.MODEL_KERALA_SCHOOL, 9.2f, 5.4f, 8.4f, 3.60f, SignAtlasLayers.SIGN_GOVT_HIGH_SCHOOL, "Kerala School"),
+        SpecialBuildingMeta(KeralaBuildingMeshGenerator.MODEL_THATTUKADA_STALL, 2.8f, 2.2f, 3.2f, 1.95f, SignAtlasLayers.SHOP_KUTHIRAN_HIGHWAY_DHABA, "Thattukada Stall", signZOffset = 2.515f),
+        SpecialBuildingMeta(KeralaBuildingMeshGenerator.MODEL_MILMA_BOOTH, 1.9f, 1.8f, 3.0f, 1.80f, SignAtlasLayers.SHOP_MILMA_BOOTH, "Milma Booth", signZOffset = 1.565f),
+        SpecialBuildingMeta(KeralaBuildingMeshGenerator.MODEL_LOTTERY_FISH_STALL, 2.4f, 2.0f, 3.1f, 1.34f, SignAtlasLayers.SHOP_KERALA_LOTTERY, "Roadside Stall", signZOffset = 1.365f),
+        SpecialBuildingMeta(KeralaBuildingMeshGenerator.MODEL_LOCAL_PETROL_BUNK, 6.2f, 5.2f, 5.8f, 5.30f, SignAtlasLayers.SHOP_PETROL_BUNK_GENERIC, "Fuel Station", signZOffset = 4.665f),
+        SpecialBuildingMeta(KeralaBuildingMeshGenerator.MODEL_MARKET_HALL, 8.2f, 6.4f, 7.4f, 3.65f, SignAtlasLayers.SHOP_SAKTHAN_WHOLESALE, "Market Hall", signZOffset = 5.585f),
+        SpecialBuildingMeta(KeralaBuildingMeshGenerator.MODEL_HOSPITAL_COMPLEX, 8.6f, 6.2f, 12.2f, 3.76f, SignAtlasLayers.SHOP_HOSPITAL_CLINIC, "Hospital Complex", signZOffset = 8.465f),
+        SpecialBuildingMeta(KeralaBuildingMeshGenerator.MODEL_KERALA_SCHOOL, 9.2f, 5.4f, 8.4f, 3.35f, SignAtlasLayers.SIGN_GOVT_HIGH_SCHOOL, "Kerala School", signZOffset = 5.865f),
         SpecialBuildingMeta(KeralaBuildingMeshGenerator.MODEL_CLOCK_TOWER, 2.4f, 2.4f, 15.5f, -1f, -1, "Heritage Clock Tower"),
-        SpecialBuildingMeta(KeralaBuildingMeshGenerator.MODEL_PLANT_NURSERY_SHED, 6.4f, 4.8f, 4.4f, 2.95f, SignAtlasLayers.SHOP_MANNUTHY_NURSERY, "Plant Nursery"),
-        SpecialBuildingMeta(KeralaBuildingMeshGenerator.MODEL_TYRE_RETREAD_SHOP, 5.2f, 4.6f, 4.8f, 3.45f, SignAtlasLayers.SHOP_AUTO_TYRE, "Tyre Retread Shop"),
-        SpecialBuildingMeta(KeralaBuildingMeshGenerator.MODEL_TIMBER_SAWMILL, 7.4f, 5.6f, 5.6f, 3.85f, SignAtlasLayers.SHOP_OLLUR_TIMBER_SAW, "Timber Sawmill"),
-        SpecialBuildingMeta(KeralaBuildingMeshGenerator.MODEL_BUS_BOOKING_AGENCY, 4.8f, 3.8f, 4.2f, 3.05f, SignAtlasLayers.SIGN_BUS_PARCEL_CARGO, "Parcel & Ticket Agency"),
-        SpecialBuildingMeta(KeralaBuildingMeshGenerator.MODEL_HARBOUR_BOATHOUSE, 6.8f, 5.4f, 5.4f, 3.45f, SignAtlasLayers.SHOP_CHETTUVA_BOAT_TACKLE, "Harbour Boathouse")
+        SpecialBuildingMeta(KeralaBuildingMeshGenerator.MODEL_PLANT_NURSERY_SHED, 6.4f, 4.8f, 4.4f, 2.22f, SignAtlasLayers.SHOP_MANNUTHY_NURSERY, "Plant Nursery", signZOffset = 3.565f),
+        SpecialBuildingMeta(KeralaBuildingMeshGenerator.MODEL_TYRE_RETREAD_SHOP, 5.2f, 4.6f, 4.8f, 2.72f, SignAtlasLayers.SHOP_AUTO_TYRE, "Tyre Retread Shop", signZOffset = 2.565f),
+        SpecialBuildingMeta(KeralaBuildingMeshGenerator.MODEL_TIMBER_SAWMILL, 7.4f, 5.6f, 5.6f, 3.75f, SignAtlasLayers.SHOP_OLLUR_TIMBER_SAW, "Timber Sawmill", signZOffset = 4.225f),
+        SpecialBuildingMeta(KeralaBuildingMeshGenerator.MODEL_BUS_BOOKING_AGENCY, 4.8f, 3.8f, 4.2f, 3.58f, SignAtlasLayers.SIGN_BUS_PARCEL_CARGO, "Parcel & Ticket Agency", signZOffset = 3.315f),
+        SpecialBuildingMeta(KeralaBuildingMeshGenerator.MODEL_HARBOUR_BOATHOUSE, 6.8f, 5.4f, 5.4f, 2.82f, SignAtlasLayers.SHOP_CHETTUVA_BOAT_TACKLE, "Harbour Boathouse", signZOffset = 3.065f)
     ).associateBy { it.id }
 
     @Volatile
@@ -269,7 +276,11 @@ internal object KeralaScenerySeededPlacer {
             }
         }
 
-        fun isOccClear(cx: Float, cz: Float, radius: Float, allowCanopyOverlap: Boolean = false): Boolean {
+        fun isOccClear(
+            cx: Float, cz: Float, radius: Float,
+            allowCanopyOverlap: Boolean = false,
+            checkBuildings: Boolean = true
+        ): Boolean {
             val gx0 = floor((cx - radius - 8f) * INV_OCC_CELL).toInt()
             val gx1 = floor((cx + radius + 8f) * INV_OCC_CELL).toInt()
             val gz0 = floor((cz - radius - 8f) * INV_OCC_CELL).toInt()
@@ -279,6 +290,7 @@ internal object KeralaScenerySeededPlacer {
                     val bucket = occGrid[occKey(gx, gz)] ?: continue
                     for (i in 0 until bucket.size) {
                         val fp = bucket[i]
+                        if (!checkBuildings && fp.isBuilding) continue
                         val minDist = if (allowCanopyOverlap && !fp.isBuilding) {
                             (radius + fp.radius) * 0.58f
                         } else {
@@ -369,9 +381,11 @@ internal object KeralaScenerySeededPlacer {
             val cdf = FloatArray(KeralaTreeSpeciesCatalog.ALL_25_SPECIES.size)
             var sum = 0f
             for (i in KeralaTreeSpeciesCatalog.ALL_25_SPECIES.indices) {
-                sum += KeralaTreeSpeciesCatalog.weightForBiome(KeralaTreeSpeciesCatalog.ALL_25_SPECIES[i], biome)
+                val sp = KeralaTreeSpeciesCatalog.ALL_25_SPECIES[i]
+                sum += if (sp.id == "banyan") 0f else KeralaTreeSpeciesCatalog.weightForBiome(sp, biome)
                 cdf[i] = sum
             }
+            if (sum <= 0f) sum = 1f
             for (i in cdf.indices) cdf[i] /= sum
             biomeCdf[biome] = cdf
         }
@@ -420,6 +434,10 @@ internal object KeralaScenerySeededPlacer {
             val specMeta = SPECIAL_BUILDINGS[modelId]
             val hw = ((arch?.widthM?.times(0.5f)) ?: specMeta?.halfX ?: 4.0f) * overrideScale
             val hd = ((arch?.depthM?.times(0.5f)) ?: specMeta?.halfZ ?: 4.0f) * overrideScale
+            val frontage = arch?.streetFrontage == true
+            val projection = if (frontage) arch.frontageProjectionM * overrideScale else 0f
+            val collisionHw = hw + if (frontage) 0f else 0.15f
+            val rear = if (frontage) arch.rearProjectionM * overrideScale else 0f
             val footR = hypot(hw, hd) * 0.78f
             val roadClearMargin = if (allowTightSetback) 0.05f else 1.05f
 
@@ -430,13 +448,25 @@ internal object KeralaScenerySeededPlacer {
             if (worldLu.type == LandUseSegmentType.RURAL_TREE_BELT && worldLu.distToRoadM < 62.0f) {
                 return false to 0f
             }
-            if (!isBoxClearOfRoadsAndWorld(cx, cz, hw + 0.12f, hd + 0.12f, yawRad, roadClearMargin)) {
-                return false to 0f
-            }
             val c = cos(yawRad)
             val s = sin(yawRad)
-            if (!isOccClear(cx, cz, footR, allowCanopyOverlap = false)) return false to 0f
-            if (!isObbClear(cx, cz, hw + 0.15f, hd + 0.35f, c, s, marginM = 0.05f)) return false to 0f
+            val frontShift = (projection - rear) * 0.5f
+            val footprintX = cx + s * frontShift
+            val footprintZ = cz - c * frontShift
+            val footprintD = if (frontage) hd + (projection + rear) * 0.5f else hd + 0.35f
+            if (!isObbClear(footprintX, footprintZ, collisionHw, footprintD, c, s, marginM = 0.025f)) return false to 0f
+            // Exact OBB & road/sign checks protect tight plots without punching circular sign/pole voids
+            if (!frontage && !allowTightSetback && !isOccClear(cx, cz, footR * 0.72f, checkBuildings = true)) return false to 0f
+            if (frontage) {
+                if (!isBoxClearOfRoadsAndWorld(footprintX, footprintZ, collisionHw, footprintD, yawRad, roadClearMargin)) {
+                    return false to 0f
+                }
+                if (!KeralaTreeCorridorProvider.isFootprintClearOfRoadGrid(
+                        footprintX, footprintZ, collisionHw, footprintD, c, s, 0.12f, segGrid
+                    )) return false to 0f
+            } else if (!isBoxClearOfRoadsAndWorld(cx, cz, hw + 0.12f, hd + 0.12f, yawRad, roadClearMargin)) {
+                return false to 0f
+            }
 
             val baseY = KeralaGroundHeightSampler.sampleBuildingBaseY(cx, cz, hw, hd, yawRad)
             val (tR, tG, tB) = if (profile != null) {
@@ -452,56 +482,67 @@ internal object KeralaScenerySeededPlacer {
                     cx = cx, baseY = baseY, cz = cz,
                     yawRad = yawRad, scale = overrideScale,
                     tintR = tR, tintG = tG, tintB = tB,
-                    halfX = hw, halfZ = hd + 0.5f
+                    halfX = hw,
+                    halfZ = hd + if (frontage) max(projection, rear) else 0.5f
                 )
             )
             registerOcc(cx, cz, footR, isBuilding = true)
 
             val obb = ObbObstacleInput(
-                cx = cx, cz = cz,
+                cx = footprintX, cz = footprintZ,
                 cosYaw = c, sinYaw = s,
-                halfX = hw + 0.15f, halfZ = hd + 0.35f,
+                halfX = collisionHw, halfZ = footprintD,
                 material = ImpactMaterial.CONCRETE_BUILDING,
                 label = specMeta?.label ?: "Kerala Town Building"
             )
             buildingObbs.add(obb)
             registerObb(obb)
 
-            // Attach town-specific Malayalam + English shopfront fascia board
-            val fasciaY = arch?.fasciaY ?: specMeta?.fasciaY ?: -1f
+            // Attach town-specific Malayalam + English shopfront fascia board strictly outside walls, awnings & roofs
+            val fasciaY = arch?.let { it.floorHeightM - 0.075f - KeralaScenerySignBaker.STREET_FASCIA_HEIGHT_M }
+                ?: specMeta?.fasciaY ?: -1f
             val signLayer = when {
+                frontage -> arch.defaultSignLayer
                 forcedSignLayer >= 0 -> forcedSignLayer
-                profile != null && townRng.chance(0.84f) -> KeralaTownProfiles.pickWeighted(profile.shopSignLayers, townRng)
-                arch != null -> arch.defaultSignLayer
-                else -> specMeta?.defaultSignLayer ?: -1
+                else -> arch?.defaultSignLayer ?: specMeta?.defaultSignLayer ?: -1
             }
 
             if (fasciaY > 0f && signLayer >= 0) {
-                val localSignZ = -(hd + 0.24f)
+                val localSignZ = when {
+                    arch != null -> -(hd + 0.285f * overrideScale)
+                    specMeta != null -> -(specMeta.signZOffset * overrideScale)
+                    else -> -(hd + 0.38f * overrideScale)
+                }
                 val signWx = cx - localSignZ * s
                 val signWz = cz + localSignZ * c
-                val signScale = ((hw * 2f) / 7.8f).coerceIn(0.60f, 1.38f)
+                val signWidthScale = if (arch != null) {
+                    ((arch.widthM * 0.90f) / 6.2f).coerceAtMost(1.38f)
+                } else {
+                    ((hw * 2f / overrideScale) * 0.86f / 6.2f).coerceAtMost(1.38f)
+                }
+                val signScale = overrideScale
                 instances.add(
                     SceneryInstance(
-                        modelId = KeralaScenerySignBaker.shopFasciaModelId(signLayer),
+                        modelId = KeralaScenerySignBaker.streetFasciaModelId(signLayer),
                         cx = signWx, baseY = baseY + fasciaY * overrideScale, cz = signWz,
                         yawRad = yawRad, scale = signScale,
-                        halfX = 3.2f * signScale, halfZ = 0.25f
+                        halfX = 3.1f * signScale * signWidthScale, halfZ = 0.08f,
+                        staticWidthScale = signWidthScale
                     )
                 )
 
                 // Corner buildings facing two roads also carry a side-return fascia on +X local wall
-                if (isCorner && hw >= 3.5f) {
+                if (!frontage && isCorner && hw >= 3.5f) {
                     val sideSignLayer = if (profile != null) KeralaTownProfiles.pickWeighted(profile.shopSignLayers, townRng) else signLayer
                     val lx = hw + 0.24f
                     val sWx = cx + lx * c
                     val sWz = cz + lx * s
                     instances.add(
                         SceneryInstance(
-                            modelId = KeralaScenerySignBaker.shopFasciaModelId(sideSignLayer),
+                            modelId = KeralaScenerySignBaker.streetFasciaModelId(sideSignLayer),
                             cx = sWx, baseY = baseY + fasciaY * overrideScale, cz = sWz,
-                            yawRad = yawRad - (PI * 0.5).toFloat(), scale = (signScale * 0.85f).coerceIn(0.55f, 1.15f),
-                            halfX = 2.6f, halfZ = 0.25f
+                            yawRad = yawRad - (PI * 0.5).toFloat(), scale = (signScale * 0.88f).coerceIn(0.55f, 1.15f),
+                            halfX = 2.6f, halfZ = 0.08f
                         )
                     )
                 }
@@ -509,27 +550,124 @@ internal object KeralaScenerySeededPlacer {
 
             // Cinema posters on Cinema Theatre
             if (modelId == KeralaBuildingMeshGenerator.MODEL_CINEMA_THEATRE) {
-                val fzP = -(hd - 0.18f)
-                instances.add(SceneryInstance(KeralaScenerySignBaker.cinemaHoardingModelId(SignAtlasLayers.POSTER_CINEMA_ACTION), cx - 4.7f * c - fzP * s, baseY + 5.7f, cz - 4.7f * s + fzP * c, yawRad, 1.05f, halfX = 2.9f, halfZ = 0.2f))
-                instances.add(SceneryInstance(KeralaScenerySignBaker.cinemaHoardingModelId(SignAtlasLayers.POSTER_CINEMA_DRAMA), cx + 4.7f * c - fzP * s, baseY + 5.7f, cz + 4.7f * s + fzP * c, yawRad, 1.05f, halfX = 2.9f, halfZ = 0.2f))
+                val fzP = -(11.30f * overrideScale)
+                instances.add(SceneryInstance(KeralaScenerySignBaker.cinemaHoardingModelId(SignAtlasLayers.POSTER_CINEMA_ACTION), cx - 4.7f * overrideScale * c - fzP * s, baseY + 5.9f * overrideScale, cz - 4.7f * overrideScale * s + fzP * c, yawRad, 1.05f * overrideScale, halfX = 2.9f, halfZ = 0.2f))
+                instances.add(SceneryInstance(KeralaScenerySignBaker.cinemaHoardingModelId(SignAtlasLayers.POSTER_CINEMA_DRAMA), cx + 4.7f * overrideScale * c - fzP * s, baseY + 5.9f * overrideScale, cz + 4.7f * overrideScale * s + fzP * c, yawRad, 1.05f * overrideScale, halfX = 2.9f, halfZ = 0.2f))
             }
 
             // Rooftop billboard hoarding on multi-storey urban towers
-            if (arch != null && arch.hasRooftopSignFrame && townRng.chance(0.55f)) {
-                val roofPool = profile?.bannerLayers ?: listOf(SignAtlasLayers.BANNER_ONAM_OFFER, SignAtlasLayers.WALL_AD_JEWEL_SAREE)
+            if (arch != null && arch.hasRooftopSignMount) {
+                val roofPool = if (profile?.id == KeralaTownId.SWARAJ_ROUND) {
+                    SWARAJ_HOARDING_LAYERS
+                } else profile?.bannerLayers ?: listOf(SignAtlasLayers.BANNER_ONAM_OFFER, SignAtlasLayers.WALL_AD_JEWEL_SAREE)
                 val roofSignLayer = roofPool[townRng.nextInt(roofPool.size)]
-                val rfZ = -(hd - 0.15f)
+                val panelScale = (arch.widthM / 9.2f).coerceIn(0.82f, 1.18f)
+                val rfZ = (arch.upperFrontZ + arch.rooftopSignFrameFrontOffset - 0.095f * panelScale) * overrideScale
                 instances.add(
                     SceneryInstance(
                         modelId = KeralaScenerySignBaker.cinemaHoardingModelId(roofSignLayer),
-                        cx = cx - rfZ * s, baseY = baseY + arch.totalHeightM + 0.12f, cz = cz + rfZ * c,
-                        yawRad = yawRad, scale = (arch.widthM / 9.2f).coerceIn(0.82f, 1.25f),
-                        halfX = 3.0f, halfZ = 0.2f
+                        cx = cx - rfZ * s, baseY = baseY + (arch.totalHeightM + 0.05f) * overrideScale, cz = cz + rfZ * c,
+                        yawRad = yawRad, scale = panelScale * overrideScale,
+                        halfX = 2.8f * panelScale * overrideScale, halfZ = 0.10f * panelScale * overrideScale
                     )
                 )
             }
 
             return true to (hw * 2f)
+        }
+
+        fun joinStreetShopfronts(previous: SceneryInstance, shop: SceneryInstance, side: Int) {
+            val aDepth = COMMERCIAL_BY_ID.getValue(previous.modelId).depthM * previous.scale * 0.5f - 0.08f
+            val bDepth = COMMERCIAL_BY_ID.getValue(shop.modelId).depthM * shop.scale * 0.5f - 0.08f
+            val ac = cos(previous.yawRad)
+            val asn = sin(previous.yawRad)
+            val bc = cos(shop.yawRad)
+            val bs = sin(shop.yawRad)
+            if (ac * bc + asn * bs < 0.995f) return
+
+            val ax = previous.cx + side * ac * previous.halfX + asn * aDepth
+            val az = previous.cz + side * asn * previous.halfX - ac * aDepth
+            val bx = shop.cx - side * bc * shop.halfX + bs * bDepth
+            val bz = shop.cz - side * bs * shop.halfX - bc * bDepth
+            val dx = bx - ax
+            val dz = bz - az
+            val width = hypot(dx, dz)
+            val x = (ax + bx) * 0.5f
+            val z = (az + bz) * 0.5f
+            val yaw = atan2(dz, dx)
+            if (width !in 0.045f..1.3f || side * (dx * bc + dz * bs) <= 0f ||
+                !isBoxClearOfRoadsAndWorld(x, z, width * 0.5f, 0.07f, yaw, 0.4f)) return
+            instances.add(SceneryInstance(
+                KeralaPropsMeshGenerator.MODEL_STREET_PARTY_WALL, x,
+                minOf(previous.baseY, shop.baseY), z, yaw, 1f,
+                halfX = width * 0.5f, halfZ = 0.07f, staticWidthScale = width
+            ))
+        }
+
+        val compactVillageModels = listOf(
+            KeralaBuildingMeshGenerator.MODEL_RURAL_TEA_SHED,
+            KeralaBuildingMeshGenerator.MODEL_RURAL_PETTY_SHOP,
+            "bldg_shop_old_tea_1f",
+            "bldg_shop_old_grocery_1f",
+            "bldg_shop_tailor_1f",
+            "bldg_shop_barber_1f",
+            "bldg_shop_bakery_2f",
+            "bldg_shop_narrow_tea_1f",
+            "bldg_shop_narrow_lottery_1f",
+            KeralaBuildingMeshGenerator.MODEL_THATTUKADA_STALL,
+            KeralaBuildingMeshGenerator.MODEL_MILMA_BOOTH
+        )
+
+        fun tryPlaceEdgeToEdgeBuilding(
+            primaryModel: String,
+            primaryScale: Float,
+            fallbackModels: List<String>,
+            fallbackScale: Float,
+            setbackM: Float,
+            rx: Float, rz: Float, nx: Float, nz: Float, tx: Float, tz: Float,
+            outerEdgeM: Float, sOnSeg: Float, segLen: Float, curArc: Float,
+            lastEndArc: Float,
+            faceRoadYaw: Float,
+            profile: KeralaTownProfile?,
+            townRng: DeterministicRng,
+            allowTightSetback: Boolean,
+            plotSegment: LandUseSegment? = null
+        ): Triple<String?, Float, Float> {
+            // Try primary model first, then narrower fallbacks cleanly shifted edge-to-edge against lastEndArc
+            val totalTries = 1 + fallbackModels.size
+            for (idx in 0 until totalTries) {
+                val candModel = if (idx == 0) primaryModel else fallbackModels[idx - 1]
+                val candScale = if (idx == 0) primaryScale else fallbackScale
+                val arch = COMMERCIAL_BY_ID[candModel]
+                val specMeta = SPECIAL_BUILDINGS[candModel]
+                val rawW = arch?.widthM ?: (specMeta?.halfX?.times(2f) ?: 7.0f)
+                val rawD = arch?.depthM ?: (specMeta?.halfZ?.times(2f) ?: 8.0f)
+                val halfW = rawW * candScale * 0.5f
+                val rawShift = if (lastEndArc > -900f && curArc - lastEndArc < 14.0f) {
+                    (lastEndArc + halfW + 0.08f) - curArc
+                } else 0f
+                val shift = rawShift.coerceIn(-min(sOnSeg, 2.5f), max(0f, segLen - sOnSeg - 0.1f))
+                val centerArc = curArc + shift
+                if (plotSegment != null && (centerArc - halfW < plotSegment.startDistM + 0.2f ||
+                        centerArc + halfW > plotSegment.endDistM - 0.2f)) continue
+
+                val bOff = outerEdgeM + setbackM + (rawD * candScale) * 0.5f
+                val bx = rx + nx * bOff + tx * shift
+                val bz = rz + nz * bOff + tz * shift
+                val (ok, actualW) = emitBuildingByModelId(
+                    modelId = candModel,
+                    cx = bx, cz = bz,
+                    yawRad = faceRoadYaw,
+                    profile = profile,
+                    townRng = townRng,
+                    overrideScale = candScale,
+                    allowTightSetback = allowTightSetback
+                )
+                if (ok) {
+                    return Triple(candModel, centerArc + actualW * 0.5f, actualW)
+                }
+            }
+            return Triple(null, lastEndArc, 0f)
         }
 
         fun placeTreeInstance(
@@ -705,6 +843,10 @@ internal object KeralaScenerySeededPlacer {
             val sides = if (isSwarajRing) intArrayOf(1, -1) else intArrayOf(-1, 1)
             for (side in sides) {
                 var lastBuildingArc = -999f
+                var lastStreetShop: SceneryInstance? = null
+                var lastStreetShopEnd = -999f
+                var lastStreet: KeralaTownStreet? = null
+                var lastNonStreetEndArc = -999f
                 var lastSecondRowArc = -999f
                 val recentModels = ArrayDeque<String>(6)
                 var lastPoleArc = -999f
@@ -712,15 +854,20 @@ internal object KeralaScenerySeededPlacer {
                 var prevPoleY = 0f
                 var prevPoleZ = Float.NaN
                 var lastFootpathArc = -999f
+                var lastStreetFootpathEnd = -999f
                 var lastBusStopArc = -999f
                 var lastTreeBeltArc = -999f
                 var lastUnderstoryArc = -999f
                 var lastFarWallArc = -999f
                 var lastMilestoneArc = -999f
                 var lastPropArc = -999f
+                var lastRailwayTownBinArc = -999f
                 var lastPwdBoardArc = -999f
                 var lastBarrierX = Float.NaN
                 var lastBarrierZ = Float.NaN
+                var transitionBuildingSection = false
+                var transitionSectionEndArc = -999f
+                var prevSegLuType: LandUseSegmentType? = null
                 var totalArc = 0f
 
                 for (segIdx in 0 until pts.size - 1) {
@@ -750,8 +897,8 @@ internal object KeralaScenerySeededPlacer {
                     }
 
                     var s = 0f
-                    val stepM = 3.0f
                     while (s < segLen) {
+                        var stepM = 3.0f
                         val rx = p0.x + tx * s
                         val rz = p0.z + tz * s
                         val curArc = totalArc + s
@@ -765,7 +912,10 @@ internal object KeralaScenerySeededPlacer {
                             }
                         }
 
-                        val segLu = landUseMap.queryRoadEdge(road.id, curArc, side)
+                        // The placement normal above is opposite RoadFrame.right.
+                        val segLu = landUseMap.queryRoadEdge(road.id, curArc, -side)
+                        val enteredSegLuType = prevSegLuType
+                        prevSegLuType = segLu?.type
                         if (segLu?.type == LandUseSegmentType.SPECIAL) {
                             s += stepM
                             continue
@@ -790,46 +940,61 @@ internal object KeralaScenerySeededPlacer {
                         // -------------------------------------------------------------
                         if (zone == RoadsideZoneKind.TOWN_CORE && profile != null) {
                             lastBarrierX = Float.NaN
+                            val street = KeralaTownStreet.forTown(profile.id)
+                            val streetShops = street?.let { KeralaBuildingMeshGenerator.streetArchetypes.getValue(it) }
+                            if (street != null) {
+                                if (lastStreet != street) {
+                                    lastStreet = street
+                                    lastStreetShop = null
+                                    lastStreetShopEnd = -999f
+                                }
+                                // Keep the search fine so shops pack wall-to-wall without gaps.
+                                stepM = max(0.45f, lastStreetShopEnd + 0.05f - curArc)
+                            }
                             val effectiveSubArea = when {
                                 findNearestBellmouth(rx, rz, 46.0f) != null -> SubAreaZone.JUNCTION
                                 match != null -> match.subArea
                                 else -> SubAreaZone.CORE
                             }
                             val isKuthiranGhat = profile.id == KeralaTownId.KUTHIRAN
+                            if (street == null && !isKuthiranGhat) {
+                                stepM = 0.5f
+                            }
 
                             // 1) Footpaths & Slotted Drain Grates along outer town shoulder (skip continuous urban footpaths in Kuthiran ghat forest)
-                            if (!isKuthiranGhat && curArc - lastFootpathArc >= 8.0f) {
-                                val fpOff = outerEdgeM - 0.55f
+                            val footpathDue = if (street != null) {
+                                curArc >= lastStreetFootpathEnd + 3.95f
+                            } else curArc - lastFootpathArc >= 8.0f
+                            if (!isKuthiranGhat && footpathDue) {
+                                val fpOff = outerEdgeM + if (street != null) 0.0f else -0.55f
                                 val fx = rx + nx * fpOff
                                 val fz = rz + nz * fpOff
-                                if (isPointSafeFromRoadAndJunction(fx, fz, 0.25f, 2.0f)) {
+                                val pathClear = if (street != null) {
+                                    isBoxClearOfRoadsAndWorld(fx, fz, 4f, 0.95f, faceRoadYaw, 0.05f)
+                                } else isPointSafeFromRoadAndJunction(fx, fz, 0.25f, 2.0f)
+                                if (pathClear) {
                                     val fy = KeralaGroundHeightSampler.samplePropBaseY(fx, fz)
-                                    val slabModel = if (localRng.chance(0.28f)) {
+                                    val slabModel = if (street == null && localRng.chance(0.28f)) {
                                         KeralaPropsMeshGenerator.MODEL_DRAIN_COVER_GRATE
                                     } else {
                                         KeralaPropsMeshGenerator.MODEL_FOOTPATH_DRAIN_SLAB
                                     }
-                                    instances.add(SceneryInstance(slabModel, fx, fy, fz, faceRoadYaw, 1.0f, halfX = 3.8f, halfZ = 0.95f))
+                                    instances.add(SceneryInstance(slabModel, fx, fy, fz, faceRoadYaw, 1.0f, halfX = 4f, halfZ = 0.95f))
                                     lastFootpathArc = curArc
+                                    if (street != null) lastStreetFootpathEnd = curArc + 4f
                                 }
                             }
 
                             // 2) Wall-to-Wall Frontage Row varied by SubAreaZone (CORE / JUNCTION / MARKET_LANE / EDGE)
                             val minBldgStep = when {
+                                street != null -> 0f
                                 isKuthiranGhat -> 28.0f
-                                effectiveSubArea == SubAreaZone.MARKET_LANE -> 3.2f
-                                effectiveSubArea == SubAreaZone.EDGE -> 6.8f
-                                else -> 3.8f
+                                else -> 0f
                             }
-                            if (curArc - lastBuildingArc >= minBldgStep) {
-                                val sidePocketChance = when (effectiveSubArea) {
-                                    SubAreaZone.EDGE -> 0.20f
-                                    SubAreaZone.JUNCTION -> 0.14f
-                                    SubAreaZone.MARKET_LANE -> 0.05f
-                                    SubAreaZone.CORE -> 0.08f
-                                }
+                            if (street != null || curArc - lastBuildingArc >= minBldgStep) {
+                                val sidePocketChance = 0f
                                 // Narrow side-lane / laterite compound wall pocket (no random roadside tree clutter in TOWN_CORE)
-                                if (!isKuthiranGhat && localRng.chance(sidePocketChance)) {
+                                if (street == null && !isKuthiranGhat && localRng.chance(sidePocketChance)) {
                                     val wallOff = outerEdgeM + localRng.range(0.6f, 2.0f)
                                     val wx = rx + nx * wallOff; val wz = rz + nz * wallOff
                                     if (isPointSafeFromRoadAndJunction(wx, wz, 1.3f, 3.0f) && isOccClear(wx, wz, 2.2f)) {
@@ -839,14 +1004,22 @@ internal object KeralaScenerySeededPlacer {
                                     }
                                     lastBuildingArc = curArc + localRng.range(2.2f, 4.5f)
                                 } else {
-                                    var chosenModel = KeralaTownProfiles.pickWeighted(profile.buildingWeights, localRng)
-                                    for (attempt in 0 until 12) {
-                                        val isDup = chosenModel in recentModels
-                                        val st = COMMERCIAL_BY_ID[chosenModel]?.storeys ?: 2
-                                        val subAreaMismatch = (effectiveSubArea == SubAreaZone.EDGE && st >= 4 && attempt < 4) ||
-                                            (effectiveSubArea == SubAreaZone.CORE && st == 1 && profile.maxStoreys >= 4 && attempt < 3)
-                                        if (!isDup && !subAreaMismatch) break
-                                        chosenModel = KeralaTownProfiles.pickWeighted(profile.buildingWeights, localRng)
+                                    val chosenModel = if (streetShops != null) {
+                                        val start = localRng.nextInt(streetShops.size)
+                                        (streetShops.indices.asSequence()
+                                            .map { streetShops[(start + it) % streetShops.size].id }
+                                            .firstOrNull { it !in recentModels }) ?: streetShops[start].id
+                                    } else {
+                                        var model = KeralaTownProfiles.pickWeighted(profile.buildingWeights, localRng)
+                                        for (attempt in 0 until 12) {
+                                            val isDup = model in recentModels
+                                            val st = COMMERCIAL_BY_ID[model]?.storeys ?: 2
+                                            val subAreaMismatch = (effectiveSubArea == SubAreaZone.EDGE && st >= 4 && attempt < 4) ||
+                                                (effectiveSubArea == SubAreaZone.CORE && st == 1 && profile.maxStoreys >= 4 && attempt < 3)
+                                            if (!isDup && !subAreaMismatch) break
+                                            model = KeralaTownProfiles.pickWeighted(profile.buildingWeights, localRng)
+                                        }
+                                        model
                                     }
                                     val arch = COMMERCIAL_BY_ID[chosenModel]
                                     val specMeta = SPECIAL_BUILDINGS[chosenModel]
@@ -857,68 +1030,109 @@ internal object KeralaScenerySeededPlacer {
                                     } else if (rawW < profile.minPlotWidthM) {
                                         (profile.minPlotWidthM / rawW).coerceIn(1.0f, 1.25f)
                                     } else 1.0f
-                                    val plotScale = when (effectiveSubArea) {
-                                        SubAreaZone.MARKET_LANE -> (basePlotScale * localRng.range(0.86f, 0.96f)).coerceIn(0.72f, 1.15f)
-                                        SubAreaZone.CORE -> (basePlotScale * localRng.range(0.98f, 1.08f)).coerceIn(0.78f, 1.25f)
+                                    val plotScale = when {
+                                        street == KeralaTownStreet.SHORANUR -> basePlotScale.coerceIn(0.78f, 1f)
+                                        street != null -> basePlotScale.coerceIn(0.78f, 1.08f)
+                                        effectiveSubArea == SubAreaZone.MARKET_LANE -> (basePlotScale * localRng.range(0.86f, 0.96f)).coerceIn(0.72f, 1.15f)
+                                        effectiveSubArea == SubAreaZone.CORE -> (basePlotScale * localRng.range(0.98f, 1.08f)).coerceIn(0.78f, 1.25f)
                                         else -> basePlotScale
                                     }
-
+                                    val streetHalfWidth = rawW * plotScale * 0.5f
+                                    val nextPlot = street == null || curArc - streetHalfWidth >= lastStreetShopEnd + 0.04f
                                     val setback = when {
+                                        street != null -> KeralaBuildingMeshGenerator.STREET_FACADE_OFFSET_M
                                         isKuthiranGhat -> localRng.range(2.6f, 5.2f)
-                                        effectiveSubArea == SubAreaZone.MARKET_LANE -> localRng.range(0.20f, 1.15f)
-                                        effectiveSubArea == SubAreaZone.CORE -> localRng.range(0.25f, 1.55f)
-                                        effectiveSubArea == SubAreaZone.JUNCTION -> localRng.range(1.35f, 2.75f)
-                                        else -> localRng.range(1.90f, 3.95f)
+                                        effectiveSubArea == SubAreaZone.MARKET_LANE -> localRng.range(0.20f, 0.85f)
+                                        effectiveSubArea == SubAreaZone.CORE -> localRng.range(0.25f, 1.15f)
+                                        effectiveSubArea == SubAreaZone.JUNCTION -> localRng.range(0.55f, 1.55f)
+                                        else -> localRng.range(0.65f, 1.85f)
                                     }
-                                    val bOff = outerEdgeM + setback + (rawD * plotScale) * 0.5f
-                                    val bx = rx + nx * bOff
-                                    val bz = rz + nz * bOff
+                                    val bYaw = faceRoadYaw
+                                    val isCorner = false
+                                    var placedModel: String? = null
+                                    var actualW = 0f
+                                    var bOff = outerEdgeM + setback + (rawD * plotScale) * 0.5f
+                                    var bx = rx + nx * bOff
+                                    var bz = rz + nz * bOff
+                                    val instanceIndex = instances.size
 
-                                    // Corner building check near intersections: angle 45 deg toward junction so both roads are faced!
-                                    val nearBm = findNearestBellmouth(bx, bz, 30.0f)
-                                    val isCorner = nearBm != null && hypot(bx - nearBm.centerPos.x, bz - nearBm.centerPos.z) > 15.0f
-                                    val bYaw = if (isCorner && nearBm != null) {
-                                        val toJunctionYaw = atan2(nearBm.centerPos.x - bx, bz - nearBm.centerPos.z)
-                                        var delta = (toJunctionYaw - faceRoadYaw) % (2f * PI.toFloat())
-                                        if (delta > PI.toFloat()) delta -= (2f * PI.toFloat())
-                                        if (delta < -PI.toFloat()) delta += (2f * PI.toFloat())
-                                        faceRoadYaw + delta * 0.42f
+                                    if (street != null) {
+                                        val (placed, placedW) = if (nextPlot) emitBuildingByModelId(
+                                            modelId = chosenModel,
+                                            cx = bx, cz = bz,
+                                            yawRad = bYaw,
+                                            profile = profile,
+                                            townRng = localRng,
+                                            overrideScale = plotScale,
+                                            allowTightSetback = !isKuthiranGhat,
+                                            isCorner = isCorner
+                                        ) else false to 0f
+                                        if (placed) {
+                                            placedModel = chosenModel
+                                            actualW = placedW
+                                            val shop = instances[instanceIndex]
+                                            val previous = lastStreetShop
+                                            if (previous != null && curArc - streetHalfWidth - lastStreetShopEnd <= 1.3f) {
+                                                joinStreetShopfronts(previous, shop, side)
+                                            }
+                                            lastStreetShop = shop
+                                            lastStreetShopEnd = curArc + streetHalfWidth
+                                            stepM = max(stepM, actualW * 0.5f + 0.05f)
+                                        }
                                     } else {
-                                        faceRoadYaw + localRng.range(-0.03f, 0.03f)
+                                        val compactFallbacks = profile.buildingWeights
+                                            .sortedBy { COMMERCIAL_BY_ID[it.value]?.widthM ?: SPECIAL_BUILDINGS[it.value]?.halfX?.times(2f) ?: 99f }
+                                            .take(2)
+                                            .map { it.value }
+                                        val (pm, newEndArc, pw) = tryPlaceEdgeToEdgeBuilding(
+                                            primaryModel = chosenModel,
+                                            primaryScale = plotScale,
+                                            fallbackModels = if (isKuthiranGhat) emptyList() else compactFallbacks,
+                                            fallbackScale = 0.78f,
+                                            setbackM = setback,
+                                            rx = rx, rz = rz, nx = nx, nz = nz, tx = tx, tz = tz,
+                                            outerEdgeM = outerEdgeM, sOnSeg = s, segLen = segLen, curArc = curArc,
+                                            lastEndArc = if (isKuthiranGhat) -999f else lastNonStreetEndArc,
+                                            faceRoadYaw = bYaw,
+                                            profile = profile,
+                                            townRng = localRng,
+                                            allowTightSetback = !isKuthiranGhat
+                                        )
+                                        if (pm != null) {
+                                            placedModel = pm
+                                            actualW = pw
+                                            lastNonStreetEndArc = newEndArc
+                                            if (!isKuthiranGhat) {
+                                                stepM = max(0.5f, (newEndArc + 0.25f) - curArc)
+                                            }
+                                        }
                                     }
 
-                                    val (placed, actualW) = emitBuildingByModelId(
-                                        modelId = chosenModel,
-                                        cx = bx, cz = bz,
-                                        yawRad = bYaw,
-                                        profile = profile,
-                                        townRng = localRng,
-                                        overrideScale = plotScale,
-                                        allowTightSetback = !isKuthiranGhat && effectiveSubArea != SubAreaZone.EDGE,
-                                        isCorner = isCorner
-                                    )
-                                    if (placed) {
-                                        recentModels.addLast(chosenModel)
+                                    if (placedModel != null) {
+                                        recentModels.addLast(placedModel)
                                         if (recentModels.size > 5) recentModels.removeFirst()
                                         lastBuildingArc = when {
+                                            street != null -> curArc
                                             isKuthiranGhat -> curArc + localRng.range(34f, 60f)
-                                            effectiveSubArea == SubAreaZone.MARKET_LANE -> curArc + (actualW * 0.48f + localRng.range(0.15f, 0.95f)).coerceAtLeast(3.0f)
-                                            effectiveSubArea == SubAreaZone.EDGE -> curArc + (actualW * 0.66f + localRng.range(1.6f, 3.8f)).coerceAtLeast(5.2f)
-                                            else -> curArc + (actualW * 0.52f + localRng.range(0.25f, 1.6f)).coerceAtLeast(3.4f)
+                                            else -> curArc + actualW * 0.48f
                                         }
 
-                                        // Corner bollard post at corner intersections
-                                        if (isCorner) {
-                                            val bolX = rx + nx * (outerEdgeM + 0.45f)
-                                            val bolZ = rz + nz * (outerEdgeM + 0.45f)
-                                            if (isPointSafeFromRoadAndJunction(bolX, bolZ, 0.5f, 2.5f)) {
-                                                val bolY = KeralaGroundHeightSampler.samplePropBaseY(bolX, bolZ)
-                                                instances.add(SceneryInstance(KeralaPropsMeshGenerator.MODEL_CORNER_BOLLARD_POST, bolX, bolY, bolZ, faceRoadYaw, 1.0f, halfX = 0.2f, halfZ = 0.2f))
+                                        // Small bins tuck into the shop aprons along the railway-town pavement.
+                                        if (street == KeralaTownStreet.SHORANUR && curArc - lastRailwayTownBinArc >= 17f) {
+                                            val bxEdge = bx - nx * ((rawD * 0.5f + 0.67f) * plotScale) - tx * actualW * 0.27f
+                                            val bzEdge = bz - nz * ((rawD * 0.5f + 0.67f) * plotScale) - tz * actualW * 0.27f
+                                            if (isPointSafeFromRoadAndJunction(bxEdge, bzEdge, 0.35f, 1.0f)) {
+                                                instances.add(SceneryInstance(
+                                                    KeralaPropsMeshGenerator.MODEL_GARBAGE_BIN, bxEdge,
+                                                    KeralaGroundHeightSampler.samplePropBaseY(bxEdge, bzEdge), bzEdge,
+                                                    faceRoadYaw, 0.78f, halfX = 0.36f, halfZ = 0.36f
+                                                ))
+                                                lastRailwayTownBinArc = curArc
                                             }
                                         }
 
                                         // Second-row urban depth behind main road frontage (skip in forest-dominated Kuthiran)
-                                        if (!isKuthiranGhat && effectiveSubArea != SubAreaZone.EDGE && curArc - lastSecondRowArc >= 14.0f) {
+                                        if (street == null && !isKuthiranGhat && (effectiveSubArea == SubAreaZone.CORE || effectiveSubArea == SubAreaZone.MARKET_LANE) && curArc - lastSecondRowArc >= 42.0f) {
                                             val row2Model = KeralaTownProfiles.pickWeighted(profile.buildingWeights, localRng)
                                             val r2Depth = (COMMERCIAL_BY_ID[row2Model]?.depthM ?: SPECIAL_BUILDINGS[row2Model]?.halfZ?.times(2f) ?: 8.5f)
                                             val row2Off = bOff + rawD * plotScale * 0.5f + localRng.range(4.0f, 8.0f) + r2Depth * 0.5f
@@ -927,7 +1141,7 @@ internal object KeralaScenerySeededPlacer {
                                             val (ok2, _) = emitBuildingByModelId(
                                                 modelId = row2Model,
                                                 cx = r2x, cz = r2z,
-                                                yawRad = faceRoadYaw + localRng.range(-0.08f, 0.08f),
+                                                yawRad = faceRoadYaw,
                                                 profile = profile,
                                                 townRng = localRng,
                                                 overrideScale = 0.95f,
@@ -1033,7 +1247,8 @@ internal object KeralaScenerySeededPlacer {
                                 else -> 18.0f
                             }
                             if (curArc - lastPropArc >= propInterval) {
-                                val propModel = KeralaTownProfiles.pickWeighted(profile.propWeights, localRng)
+                                val propModel = if (street != null) KeralaPropsMeshGenerator.MODEL_GARBAGE_BIN
+                                else KeralaTownProfiles.pickWeighted(profile.propWeights, localRng)
                                 val propOff = outerEdgeM + localRng.range(0.55f, 1.85f)
                                 val vx = rx + nx * propOff
                                 val vz = rz + nz * propOff
@@ -1052,70 +1267,54 @@ internal object KeralaScenerySeededPlacer {
                                 }
                             }
 
-                            // 7) Planned Town Avenue Trees (spaced footpath/pocket Gulmohar, Kanikkonna, or Junction Banyan/Peepal — ZERO random roadside clutter)
-                            val treeInterval = when {
-                                effectiveSubArea == SubAreaZone.JUNCTION -> 42.0f
-                                else -> 32.0f
-                            }
-                            if (curArc - lastTreeBeltArc >= treeInterval) {
-                                val tOff = outerEdgeM + 2.35f
-                                val avenueSpec = if (effectiveSubArea == SubAreaZone.JUNCTION) {
-                                    KeralaTreeSpeciesCatalog.byId["banyan"] ?: pickSpeciesForBiome(KeralaTreeBiome.TEMPLE_SACRED_GROVE, localRng)
-                                } else {
-                                    pickSpeciesForBiome(KeralaTreeBiome.TOWN_AVENUE, localRng)
-                                }
-                                if (placeTreeInstance(avenueSpec, rx + nx * tOff, rz + nz * tOff, localRng.range(0.86f, 1.04f), registerCollider = true, roadClearMargin = 2.0f, allowCanopyOverlap = false, localRng = localRng)) {
-                                    lastTreeBeltArc = curArc
-                                }
-                            }
                         }
 
                         // -------------------------------------------------------------
-                        // B. VILLAGE RIBBON (`TOWN_TRANSITION`: 2-8 m setbacks, dense trees between homes)
+                        // B. NON-TOWN INTERCHANGE (`VILLAGE` = Pure Compact Building Section; `TOWN_EDGE` = Pure Tree Section in KeralaTreeCorridorProvider)
                         // -------------------------------------------------------------
                         else if (zone == RoadsideZoneKind.TOWN_TRANSITION) {
                             val villageRng = localRng
-                            if (curArc - lastBuildingArc >= 18.0f) {
-                                val setback = villageRng.range(2.2f, 7.8f) // Strict 2-8m setback!
-                                val roll = villageRng.nextFloat()
-                                val bModel = when {
-                                    roll < 0.44f -> when (villageRng.nextInt(4)) {
-                                        0 -> KeralaBuildingMeshGenerator.MODEL_HOMESTEAD_V0
-                                        1 -> KeralaBuildingMeshGenerator.MODEL_HOMESTEAD_V1
-                                        2 -> KeralaBuildingMeshGenerator.MODEL_HOMESTEAD_V2
-                                        else -> KeralaBuildingMeshGenerator.MODEL_HOMESTEAD_V3
-                                    }
-                                    roll < 0.58f -> if (villageRng.chance(0.5f)) KeralaBuildingMeshGenerator.MODEL_GULF_HOUSE_V0 else KeralaBuildingMeshGenerator.MODEL_GULF_HOUSE_V1
-                                    roll < 0.72f -> if (villageRng.chance(0.5f)) KeralaBuildingMeshGenerator.MODEL_RURAL_TEA_SHED else KeralaBuildingMeshGenerator.MODEL_MILMA_BOOTH
-                                    else -> {
-                                        val cand = if (profile != null) KeralaTownProfiles.pickWeighted(profile.buildingWeights, villageRng) else "bldg_shop_old_grocery_1f"
-                                        val st = COMMERCIAL_BY_ID[cand]?.storeys ?: 2
-                                        if (st <= 2) cand else "bldg_shop_old_tea_1f"
-                                    }
+                            if (segLu?.type == LandUseSegmentType.VILLAGE) {
+                                stepM = 0.5f
+                                val bModel = if (profile != null && villageRng.chance(0.55f)) {
+                                    val cand = KeralaTownProfiles.pickWeighted(profile.buildingWeights, villageRng)
+                                    val st = COMMERCIAL_BY_ID[cand]?.storeys ?: 2
+                                    if (st <= 2 && cand != KeralaBuildingMeshGenerator.MODEL_KERALA_TEMPLE &&
+                                        cand != KeralaBuildingMeshGenerator.MODEL_KERALA_CHURCH &&
+                                        cand != KeralaBuildingMeshGenerator.MODEL_KERALA_MOSQUE
+                                    ) cand else compactVillageModels[villageRng.nextInt(compactVillageModels.size)]
+                                } else {
+                                    compactVillageModels[villageRng.nextInt(compactVillageModels.size)]
                                 }
-                                val rawD = COMMERCIAL_BY_ID[bModel]?.depthM ?: (SPECIAL_BUILDINGS[bModel]?.halfZ?.times(2f) ?: 8.5f)
-                                val bOff = outerEdgeM + setback + rawD * 0.5f
-                                val hx = rx + nx * bOff
-                                val hz = rz + nz * bOff
-                                val (ok, _) = emitBuildingByModelId(
-                                    modelId = bModel,
-                                    cx = hx, cz = hz,
-                                    yawRad = faceRoadYaw + villageRng.range(-0.10f, 0.10f),
+                                val compactFallbacks = listOf(
+                                    "bldg_shop_narrow_tea_1f",
+                                    "bldg_shop_narrow_lottery_1f",
+                                    KeralaBuildingMeshGenerator.MODEL_MILMA_BOOTH
+                                )
+                                val setback = villageRng.range(0.30f, 0.85f)
+                                val (pm, newEndArc, pw) = tryPlaceEdgeToEdgeBuilding(
+                                    primaryModel = bModel,
+                                    primaryScale = 0.92f,
+                                    fallbackModels = compactFallbacks,
+                                    fallbackScale = 0.85f,
+                                    setbackM = setback,
+                                    rx = rx, rz = rz, nx = nx, nz = nz, tx = tx, tz = tz,
+                                    outerEdgeM = outerEdgeM, sOnSeg = s, segLen = segLen, curArc = curArc,
+                                    lastEndArc = if (enteredSegLuType == LandUseSegmentType.VILLAGE) lastNonStreetEndArc else -999f,
+                                    faceRoadYaw = faceRoadYaw,
                                     profile = profile,
                                     townRng = villageRng,
-                                    allowTightSetback = false
+                                    allowTightSetback = true,
+                                    plotSegment = segLu
                                 )
-                                if (ok) {
-                                    // Compound wall & gate along village frontage
-                                    val wallOff = outerEdgeM + 1.45f
-                                    val wx = rx + nx * wallOff; val wz = rz + nz * wallOff
-                                    if (isPointSafeFromRoadAndJunction(wx, wz, 1.3f, 3.5f) && isOccClear(wx, wz, 2.3f)) {
-                                        val wy = KeralaGroundHeightSampler.samplePropBaseY(wx, wz)
-                                        instances.add(SceneryInstance(KeralaPropsMeshGenerator.MODEL_COMPOUND_WALL_GATE, wx, wy, wz, faceRoadYaw, 1.0f, halfX = 3.25f, halfZ = 0.4f))
-                                        registerOcc(wx, wz, 2.2f, isBuilding = false)
-                                    }
-                                    lastBuildingArc = curArc
+                                if (pm != null) {
+                                    lastNonStreetEndArc = newEndArc
+                                    lastBuildingArc = curArc + pw * 0.48f
+                                    stepM = max(0.5f, (newEndArc + 0.2f) - curArc)
                                 }
+                            } else {
+                                // TOWN_EDGE trees are placed at full multi-row stacked density by KeralaTreeCorridorProvider
+                                stepM = 4.0f
                             }
 
                             // Village KSEB poles + overhead wires
@@ -1136,37 +1335,6 @@ internal object KeralaScenerySeededPlacer {
                                     prevPoleX = px; prevPoleY = py; prevPoleZ = pz
                                     lastPoleArc = curArc
                                 }
-                            }
-
-                            // Dense village trees between homes & along rear groves
-                            if (curArc - lastTreeBeltArc >= 4.8f) {
-                                val dists = floatArrayOf(outerEdgeM + villageRng.range(1.6f, 4.4f), outerEdgeM + villageRng.range(7.2f, 16.0f), outerEdgeM + villageRng.range(18f, 34f))
-                                for ((bandIdx, dOff) in dists.withIndex()) {
-                                    val txp = rx + nx * dOff + tx * villageRng.range(-1.5f, 1.5f)
-                                    val tzp = rz + nz * dOff + tz * villageRng.range(-1.5f, 1.5f)
-                                    placeTreeInstance(pickSpeciesForBiome(biome, villageRng), txp, tzp, villageRng.range(0.88f, 1.16f), registerCollider = (bandIdx == 0), roadClearMargin = 1.45f, localRng = villageRng)
-                                }
-                                lastTreeBeltArc = curArc
-                            }
-
-                            if (curArc - lastUnderstoryArc >= 4.0f) {
-                                for (u in 0 until 2) {
-                                    val uOff = outerEdgeM + villageRng.range(1.3f, 4.2f)
-                                    val ux = rx + nx * uOff + tx * villageRng.range(-1.4f, 1.4f)
-                                    val uz = rz + nz * uOff + tz * villageRng.range(-1.4f, 1.4f)
-                                    if (isPointSafeFromRoadAndJunction(ux, uz, 1.05f, 3.0f) && isPointClearOfBuildingObbGrid(ux, uz, 1.55f)) {
-                                        val uy = KeralaGroundHeightSampler.sampleGroundY(ux, uz)
-                                        val uModel = when (villageRng.nextInt(5)) {
-                                            0 -> KeralaTreeMeshGenerator.MODEL_BANANA_CLUMP
-                                            1 -> KeralaTreeMeshGenerator.MODEL_ROADSIDE_SHRUB
-                                            2 -> KeralaTreeMeshGenerator.MODEL_FERN_CLUSTER
-                                            3 -> KeralaTreeMeshGenerator.MODEL_TALL_GRASS
-                                            else -> KeralaTreeMeshGenerator.MODEL_FALLEN_LEAVES
-                                        }
-                                        instances.add(SceneryInstance(uModel, ux, uy, uz, villageRng.range(0f, 6.28f), villageRng.range(0.88f, 1.18f), halfX = 1.6f, halfZ = 1.6f))
-                                    }
-                                }
-                                lastUnderstoryArc = curArc
                             }
                         }
 

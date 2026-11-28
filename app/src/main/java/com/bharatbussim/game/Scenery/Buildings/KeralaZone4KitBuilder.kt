@@ -161,7 +161,10 @@ internal object KeralaZone4KitBuilder {
             val rightClear = isRoadClear(px + f.tangent.x * endSpan, pz + f.tangent.z * endSpan, depthClear)
             val clearR = (maxOf(halfX, halfZ) * scale).coerceAtLeast(3.0f)
             if (!isRoadClear(px, pz, depthClear) || !leftClear || !rightClear || !isClearOfZone4Preserved(px, pz, depthClear)) return false
-            val yaw = atan2(-f.right.x * side, -f.right.z * side)
+            val faceX = -f.right.x * side
+            val faceZ = -f.right.z * side
+            val signYaw = atan2(faceX, -faceZ)
+            val yaw = atan2(-faceX, faceZ)
             val cosY = cos(yaw); val sinY = sin(yaw)
             val hx = halfX * scale; val hz = halfZ * scale
             if (registerBox) {
@@ -187,9 +190,18 @@ internal object KeralaZone4KitBuilder {
             }
             registerOcc(px, pz, clearR, true)
             if (signLayer >= 0) {
-                val sx = px - f.right.x * side * (halfZ * scale + 0.35f)
-                val sz = pz - f.right.z * side * (halfZ * scale + 0.35f)
-                outInstances.add(SceneryInstance(KeralaScenerySignBaker.shopFasciaModelId(signLayer), sx, baseY + signY, sz, yaw, 0.94f))
+                val (frontExtent, clearSignY) = when (modelId) {
+                    MODEL_WKY_MARKET_ARCADE -> 5.15f to 2.60f
+                    MODEL_WKY_BAKERY_COOLBAR -> 5.05f to 2.50f
+                    MODEL_WKY_THATTUKADA -> 2.95f to 2.10f
+                    MODEL_WKY_MILMA_BOOTH -> 2.40f to 1.90f
+                    MODEL_SRR_JUNCTION_LODGE -> 4.95f to 3.05f
+                    else -> halfZ to signY
+                }
+                val sx = px + faceX * (frontExtent * scale + 0.25f)
+                val sz = pz + faceZ * (frontExtent * scale + 0.25f)
+                val wScale = ((halfX * 2f * scale * 0.88f) / 6.2f).coerceIn(0.45f, 1.35f)
+                outInstances.add(SceneryInstance(KeralaScenerySignBaker.streetFasciaModelId(signLayer), sx, baseY + clearSignY * scale, sz, signYaw, scale, staticWidthScale = wScale))
             }
             return true
         }
@@ -517,7 +529,7 @@ internal object KeralaZone4KitBuilder {
         val shopMat = SceneryMatFlags.packMat(BuildingAtlasLayers.SHUTTER_SHOP_OPEN_INTERIOR, SceneryMatFlags.OPAQUE_MATTE)
         val winMat = SceneryMatFlags.packMat(BuildingAtlasLayers.WIN_OCHRE_SHUTTER_WOOD, SceneryMatFlags.OPAQUE_MATTE)
         val tileMat = SceneryMatFlags.packMat(BuildingAtlasLayers.ROOF_MANGALORE_CLAY_TILE, SceneryMatFlags.ROUGH_RELIEF)
-        val awningMat = SceneryMatFlags.packMat(BuildingAtlasLayers.AWNING_CORRUGATED_BLUE_RUST, SceneryMatFlags.GLOSSY_METAL)
+        val awningMat = SceneryMatFlags.packMat(BuildingAtlasLayers.AWNING_CORRUGATED_BLUE_RUST, SceneryMatFlags.ROUGH_RELIEF)
         val plinthMat = SceneryMatFlags.packMat(BuildingAtlasLayers.FOOTPATH_TILE_DRAIN_SLAB, SceneryMatFlags.ROUGH_RELIEF)
         val produceMat = SceneryMatFlags.packMat(BuildingAtlasLayers.GOODS_COCONUT_BANANA_VEG, SceneryMatFlags.OPAQUE_MATTE)
 
@@ -544,7 +556,7 @@ internal object KeralaZone4KitBuilder {
         val winMat = SceneryMatFlags.packMat(BuildingAtlasLayers.WIN_CREAM_GRILLE, SceneryMatFlags.OPAQUE_MATTE)
         val stallMat = SceneryMatFlags.packMat(BuildingAtlasLayers.MARKET_STALL_COUNTER, SceneryMatFlags.OPAQUE_MATTE)
         val tileMat = SceneryMatFlags.packMat(BuildingAtlasLayers.ROOF_MANGALORE_CLAY_TILE, SceneryMatFlags.ROUGH_RELIEF)
-        val awningMat = SceneryMatFlags.packMat(BuildingAtlasLayers.AWNING_CORRUGATED_BLUE_RUST, SceneryMatFlags.GLOSSY_METAL)
+        val awningMat = SceneryMatFlags.packMat(BuildingAtlasLayers.AWNING_CORRUGATED_BLUE_RUST, SceneryMatFlags.ROUGH_RELIEF)
 
         mb.addTexturedBox(-5.1f, -0.2f, -4.1f, 5.1f, 0.32f, 4.2f, wallMat)
         mb.addTexturedBox(-5.0f, 0.32f, -4.0f, 5.0f, 3.70f, 3.8f, matFront = glassMat, matBack = glassMat, matLeft = wallMat, matRight = wallMat, matTop = wallMat, uScaleFront = 2f)
@@ -563,7 +575,7 @@ internal object KeralaZone4KitBuilder {
         val mb = SceneryMeshBuilder(160, 128)
         val teaMat = SceneryMatFlags.packMat(BuildingAtlasLayers.GOODS_TEA_CABINET_SACKS, SceneryMatFlags.OPAQUE_MATTE)
         val counterMat = SceneryMatFlags.packMat(BuildingAtlasLayers.MARKET_STALL_COUNTER, SceneryMatFlags.OPAQUE_MATTE)
-        val roofMat = SceneryMatFlags.packMat(BuildingAtlasLayers.ROOF_CORRUGATED_TIN, SceneryMatFlags.GLOSSY_METAL)
+        val roofMat = SceneryMatFlags.packMat(BuildingAtlasLayers.ROOF_CORRUGATED_TIN, SceneryMatFlags.ROUGH_RELIEF)
         val poleMat = SceneryMatFlags.packMat(BuildingAtlasLayers.METAL_RUSTED_IRON_POLE, SceneryMatFlags.GLOSSY_METAL)
         val woodMat = SceneryMatFlags.packMat(BuildingAtlasLayers.TIMBER_LOG_STACK, SceneryMatFlags.ROUGH_RELIEF)
 
@@ -589,7 +601,7 @@ internal object KeralaZone4KitBuilder {
     private fun buildWkyMilmaBooth(): SceneryModelAsset {
         val mb = SceneryMeshBuilder(120, 96)
         val milmaMat = SceneryMatFlags.packMat(BuildingAtlasLayers.MILMA_BOOTH_BLUE_WHITE, SceneryMatFlags.GLOSSY_METAL)
-        val roofMat = SceneryMatFlags.packMat(BuildingAtlasLayers.BUSSTAND_BLUE_CORRUGATED_SHED, SceneryMatFlags.GLOSSY_METAL)
+        val roofMat = SceneryMatFlags.packMat(BuildingAtlasLayers.BUSSTAND_BLUE_CORRUGATED_SHED, SceneryMatFlags.ROUGH_RELIEF)
         val plinthMat = SceneryMatFlags.packMat(BuildingAtlasLayers.FOOTPATH_TILE_DRAIN_SLAB, SceneryMatFlags.ROUGH_RELIEF)
 
         // Compact iconic Kerala Milma blue-and-white roadside dairy booth
@@ -606,7 +618,7 @@ internal object KeralaZone4KitBuilder {
     private fun buildWkyAutoStandBay(): SceneryModelAsset {
         val mb = SceneryMeshBuilder(220, 180)
         val autoMat = SceneryMatFlags.packMat(BuildingAtlasLayers.VEHICLE_AUTO_YELLOW_BLACK, SceneryMatFlags.GLOSSY_METAL)
-        val roofMat = SceneryMatFlags.packMat(BuildingAtlasLayers.BUSSTAND_BLUE_CORRUGATED_SHED, SceneryMatFlags.GLOSSY_METAL)
+        val roofMat = SceneryMatFlags.packMat(BuildingAtlasLayers.BUSSTAND_BLUE_CORRUGATED_SHED, SceneryMatFlags.ROUGH_RELIEF)
         val poleMat = SceneryMatFlags.packMat(BuildingAtlasLayers.METAL_RUSTED_IRON_POLE, SceneryMatFlags.GLOSSY_METAL)
         val kerbMat = SceneryMatFlags.packMat(BuildingAtlasLayers.FOOTPATH_TILE_DRAIN_SLAB, SceneryMatFlags.ROUGH_RELIEF)
 
@@ -631,7 +643,7 @@ internal object KeralaZone4KitBuilder {
     private fun buildWkyBusStopShelter(): SceneryModelAsset {
         val mb = SceneryMeshBuilder(160, 128)
         val kerbMat = SceneryMatFlags.packMat(BuildingAtlasLayers.RAILWAY_PLATFORM_GRANITE_TACTILE, SceneryMatFlags.ROUGH_RELIEF)
-        val roofMat = SceneryMatFlags.packMat(BuildingAtlasLayers.BUSSTAND_BLUE_CORRUGATED_SHED, SceneryMatFlags.GLOSSY_METAL)
+        val roofMat = SceneryMatFlags.packMat(BuildingAtlasLayers.BUSSTAND_BLUE_CORRUGATED_SHED, SceneryMatFlags.ROUGH_RELIEF)
         val poleMat = SceneryMatFlags.packMat(BuildingAtlasLayers.TRUSS_SPACEFRAME_STEEL, SceneryMatFlags.GLOSSY_METAL)
         val backMat = SceneryMatFlags.packMat(BuildingAtlasLayers.WALL_CREAM_WEATHERED, SceneryMatFlags.ROUGH_RELIEF)
 

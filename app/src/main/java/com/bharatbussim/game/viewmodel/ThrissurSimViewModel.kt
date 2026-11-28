@@ -23,7 +23,9 @@ import com.bharatbussim.game.model.TransmissionGear
 import com.bharatbussim.game.model.Vec3
 import com.bharatbussim.game.model.WiperSpeedMode
 import com.bharatbussim.game.scenery.GraphicsQualityPreset
+import com.bharatbussim.game.scenery.KeralaRoadLandUseMap
 import com.bharatbussim.game.scenery.KeralaScenerySeededPlacer
+import com.bharatbussim.game.scenery.KeralaTownStreet
 import com.bharatbussim.game.scenery.KeralaTreeCorridorProvider
 import com.bharatbussim.game.scenery.KeralaWorldSceneryProvider
 import com.bharatbussim.game.scenery.RenderPerformanceTelemetry
@@ -3605,7 +3607,22 @@ class ThrissurSimViewModel : ViewModel() {
         val sakthanBay = createSakthanBaySpawn()
         val vadakkeBay = createVadakkeBaySpawn()
         val stationBay = createStationBaySpawn()
-        val spec = when (landmarkId) {
+        val town = KeralaTownStreet.entries.firstOrNull { it.mapId == landmarkId }
+        val spec = if (town != null) {
+            val road = s.roads.firstOrNull { it.id == town.roadId } ?: return
+            val placement = KeralaScenerySeededPlacer.ensureArchitectureAndPropsBuilt(s.roads)
+            val frame = town.spawnFrame(road, KeralaRoadLandUseMap.buildOrGet(s.roads), placement.instances) ?: return
+            val laneOffset = town.laneOffset(road, frame)
+            val x = frame.pos.x + frame.right.x * laneOffset
+            val z = frame.pos.z + frame.right.z * laneOffset
+            LandmarkSpawn(
+                road.id,
+                Vec3(x, ShoranurRailwaySystem.computeRoadSurfaceY(x, z), z),
+                atan2(frame.tangent.x, frame.tangent.z),
+                "${town.mapName} Town • ${road.name}",
+                "${town.mapName} • ${town.mapDescription}"
+            )
+        } else when (landmarkId) {
             "SAKTHAN_STAND" -> LandmarkSpawn(
                 roadId = "ROAD_SAKTHAN_TO_SWARAJ",
                 pos = sakthanBay.first,
@@ -3831,13 +3848,6 @@ class ThrissurSimViewModel : ViewModel() {
                 headingRad = 0f,
                 streetLabel = "Wadakkanchery Railway Overbridge (ROB) • SH 22",
                 banner = "Wadakkanchery ROB • Crossing Over 2-Track Southern Railway Corridor (WAG-9 7-Coach Trains)"
-            )
-            "WADAKKANCHERY_TOWN" -> LandmarkSpawn(
-                roadId = "ROAD_THRISSUR_TO_SHORANUR",
-                pos = Vec3(89.4f, 0.06f, 1860.0f),
-                headingRad = 0f,
-                streetLabel = "Wadakkanchery Town • SH 22",
-                banner = "Wadakkanchery Town • Authentic Kerala Roadside Shops, Chayakada, Textiles & Hotel"
             )
             "SHORANUR_TERMINAL" -> {
                 val bayNum = 3

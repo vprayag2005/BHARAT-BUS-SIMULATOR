@@ -247,14 +247,20 @@ internal object Zone2Nh544KuthiranRenderer {
      * (Mannuthy Interchange, Kuthiran Mountain/Tunnel Corridor, Peechi Check-Post & Peechi Dam).
      */
     fun isPointClearOfZone2Structures(px: Float, pz: Float): Boolean {
-        // Mannuthy 4-Way Interchange & Landscaped Quadrant Islands
-        if (px in 985f..1130f && pz in 55f..355f) return false
-        // Kuthiran Approach Cuttings, Twin Tunnel Mountain Massif & East Portal Approach
-        if (px in 1940f..3340f && pz in 1000f..1280f) return false
+        // Mannuthy 4-Way Interchange quadrant islands only (keep surrounding Mannuthy roadsides open for continuous shops!)
+        if (hypot(px - 1012.0f, pz - 238.0f) < 7.5f ||
+            hypot(px - 1088.0f, pz - 258.0f) < 7.5f ||
+            hypot(px - 1008.0f, pz - 146.0f) < 7.5f ||
+            hypot(px - 1096.0f, pz - 150.0f) < 7.5f
+        ) return false
+        // Kuthiran Twin Tunnel Mountain Massif (portals + rock wing-walls X = 2136..3138; keep highway approaches dense with trees!)
+        if (px in 2136f..3138f && pz in 1045f..1235f) return false
         // Peechi Wildlife Check-Post
-        if (hypot(px - PEECHI_CHECKPOST_X, pz - PEECHI_CHECKPOST_Z) < 28f) return false
+        if (hypot(px - PEECHI_CHECKPOST_X, pz - PEECHI_CHECKPOST_Z) < 22f) return false
         // Peechi Dam Walled Bus Terminal Compound, Masonry Dam Wall & Reservoir Lake
-        if (px in 3365f..3980f && pz in -200f..460f) return false
+        if (px in (PEECHI_COMPOUND_WEST_X - 4f)..(PEECHI_COMPOUND_EAST_X + 4f) &&
+            pz in (PEECHI_COMPOUND_SOUTH_Z - 4f)..(PEECHI_COMPOUND_NORTH_Z + 4f)) return false
+        if (px in (PEECHI_DAM_WALL_WEST_X - 12f)..3980f && pz in -200f..460f) return false
         return true
     }
 

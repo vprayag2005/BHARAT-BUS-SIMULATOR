@@ -16,9 +16,11 @@ import org.junit.Test
 import java.io.File
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.min
+import kotlin.math.sin
 
 /**
  * Comprehensive verification suite for Block A (Town Distinctness across all 14 Thrissur towns),
@@ -41,11 +43,10 @@ class KeralaTownDistinctnessTest {
     @Test
     fun libraryContracts_66Buildings_29Props_64Signs_zeroBlankOrGibberishText() {
         val buildings = KeralaBuildingMeshGenerator.buildAllBuildingModels()
-        assertTrue("Expected >= 40 buildings, got ${buildings.size}", buildings.size >= 40)
-        assertEquals(100, buildings.size)
+        assertTrue("Expected the original building library plus town street shops", buildings.size > 100)
 
         val props = KeralaPropsMeshGenerator.buildAllPropModels()
-        assertEquals(29, props.size)
+        assertEquals(30, props.size)
 
         val signs = KeralaScenerySignBaker.buildAllSignModels()
         assertTrue("Expected rich sign model library, got ${signs.size}", signs.size >= 60)
@@ -65,6 +66,121 @@ class KeralaTownDistinctnessTest {
                 "Sign layer $layer must not use generic 'test' placeholder: ${meta.displayText}",
                 Regex("""\btest\b""").containsMatchIn(lower)
             )
+        }
+    }
+
+    @Test
+    fun developedTownRowsFitTheirPlotsAndStayClearOfRoadsAndTrees() {
+        val roads = loadRealThrissurRoads()
+        val landUse = KeralaRoadLandUseMap.buildOrGet(roads)
+        val bundle = KeralaWorldSceneryProvider.buildContent(roads)
+        val grid = KeralaTreeCorridorProvider.buildRoadSegmentGrid(roads)
+        val shops = KeralaBuildingMeshGenerator.streetArchetypes.values.flatten().associateBy { it.id }
+
+        for (shop in shops.values) {
+            val mesh = bundle.assets.getValue(shop.id).lod0
+            for (i in 0 until mesh.vertexCount) {
+                val x = mesh.vertices[i * 10]
+                val z = mesh.vertices[i * 10 + 2]
+                assertTrue("${shop.id} extends past the party wall: x=$x", abs(x) <= shop.widthM * 0.5f + 0.001f)
+                assertTrue(
+                    "${shop.id} extends past its awning or rear roof: z=$z",
+                    z in (-shop.depthM * 0.5f - shop.frontageProjectionM - 0.001f)..
+                        (shop.depthM * 0.5f + shop.rearProjectionM + 0.001f)
+                )
+            }
+        }
+
+        val townTrees = bundle.instances.filter { it.modelId.startsWith("tree_") && landUse.isDevelopedStreetAt(it.cx, it.cz) }
+        val buildings = bundle.instances.filter { it.modelId in shops }
+        val colliders = KeralaWorldSceneryProvider.getBuildingColliders(roads)
+        for (building in buildings) {
+            val shop = shops.getValue(building.modelId)
+            val c = cos(building.yawRad)
+            val s = sin(building.yawRad)
+            val shift = (shop.frontageProjectionM - shop.rearProjectionM) * building.scale * 0.5f
+            val x = building.cx + s * shift
+            val z = building.cz - c * shift
+            val collider = colliders.first { abs(it.cx - x) < 0.002f && abs(it.cz - z) < 0.002f }
+            assertTrue(
+                "${building.modelId} footprint crosses a road shoulder",
+                KeralaTreeCorridorProvider.isFootprintClearOfRoadGrid(
+                    x, z, collider.halfX, collider.halfZ, c, s, 0.10f, grid
+                )
+            )
+            for (tree in townTrees) {
+                val crown = maxOf(tree.halfX, tree.halfZ)
+                assertFalse("Tree canopy overlaps ${shop.id}",
+                    KeralaGroundHeightSampler.isPointInsideExpandedObb(tree.cx, tree.cz, collider, 0f) ||
+                        kotlin.math.hypot(
+                            (abs((tree.cx - x) * c + (tree.cz - z) * s) - collider.halfX).coerceAtLeast(0f),
+                            (abs(-(tree.cx - x) * s + (tree.cz - z) * c) - collider.halfZ).coerceAtLeast(0f)
+                        ) < crown)
+            }
+            for (other in colliders) {
+                if (other === collider || hypot(x - other.cx, z - other.cz) > 32f) continue
+                assertFalse(
+                    "${building.modelId} overlaps ${other.label}",
+                    KeralaGroundHeightSampler.obbsOverlap2D(
+                        x, z, c, s, collider.halfX, collider.halfZ,
+                        other.cx, other.cz, other.cosYaw, other.sinYaw, other.halfX, other.halfZ
+                    )
+                )
+            }
+        }
+        assertTrue(
+            "Expected joined street frontages",
+            bundle.instances.count { it.modelId == KeralaPropsMeshGenerator.MODEL_STREET_PARTY_WALL } >= 30
+        )
+        assertFalse(bundle.instances.any {
+            it.modelId.startsWith("flora_far_") &&
+                landUse.isDevelopedStreetAt(it.cx, it.cz)
+        })
+    }
+
+    @Test
+    fun eightTownJumpsReachDistinctSignedShopRowsOnThePlayableRoads() {
+        val roads = loadRealThrissurRoads()
+        val landUse = KeralaRoadLandUseMap.buildOrGet(roads)
+        val placement = KeralaScenerySeededPlacer.ensureArchitectureAndPropsBuilt(roads).instances
+        val signAssets = KeralaScenerySignBaker.buildAllSignModels()
+        val streets = KeralaTownStreet.entries
+        assertEquals(8, streets.map { it.mapId }.toSet().size)
+        val allIds = HashSet<String>()
+        for (street in streets) {
+            val models = KeralaBuildingMeshGenerator.streetArchetypes.getValue(street).associateBy { it.id }
+            assertTrue("${street.mapName} needs at least six shop silhouettes", models.size >= 6)
+            for ((id, model) in models) {
+                assertTrue("$id appears in two towns", allIds.add(id))
+                assertTrue("$id exceeds the low-rise limit", model.storeys <= 4)
+                assertTrue("$id is missing its fascia", KeralaScenerySignBaker.streetFasciaModelId(model.defaultSignLayer) in signAssets)
+            }
+
+            val road = roads.single { it.id == street.roadId }
+            val frame = street.spawnFrame(road, landUse, placement) ?: error("No ground-level town spawn for ${street.mapName}")
+            assertTrue(street.laneOffset(road, frame) in (-frame.halfWidthM + 0.95f)..0f)
+            val buildings = placement.withIndex().filter { (_, instance) ->
+                instance.modelId in models && hypot(instance.cx - frame.pos.x, instance.cz - frame.pos.z) < 150f
+            }
+            assertTrue("${street.mapName} spawn must reach a row of shopfronts; found ${buildings.size}", buildings.size >= 4)
+            assertTrue("${street.mapName} needs varied shops around the spawn", buildings.map { it.value.modelId }.toSet().size >= 3)
+            val ahead = buildings.count { (_, building) ->
+                val dx = building.cx - frame.pos.x
+                val dz = building.cz - frame.pos.z
+                val forward = dx * frame.tangent.x + dz * frame.tangent.z
+                val lateral = dx * frame.right.x + dz * frame.right.z
+                forward in 12f..100f && abs(lateral) <= forward * 0.85f
+            }
+            assertTrue("${street.mapName} needs at least two shops visible ahead of the spawn", ahead >= 2)
+            for ((index, building) in buildings) {
+                val model = models.getValue(building.modelId)
+                val sign = placement[index + 1]
+                assertEquals(KeralaScenerySignBaker.streetFasciaModelId(model.defaultSignLayer), sign.modelId)
+                val dx = sign.cx - building.cx
+                val dz = sign.cz - building.cz
+                assertTrue(dx * sin(building.yawRad) - dz * cos(building.yawRad) > model.depthM * building.scale * 0.5f)
+                assertTrue(sign.baseY > building.baseY + (model.floorHeightM - 0.98f) * building.scale)
+            }
         }
     }
 

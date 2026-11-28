@@ -115,11 +115,11 @@ class KeralaSceneryPass2VerificationTest {
     }
 
     @Test
-    fun all66UniqueWeatheredKeralaBuildingsBuildWith3DReliefAndLightweightLod1() {
+    fun weatheredKeralaBuildingsBuildWith3DReliefAndLightweightLod1() {
         val buildings = KeralaBuildingMeshGenerator.buildAllBuildingModels()
-        assertEquals(100, buildings.size)
 
-        val commercialIds = KeralaBuildingMeshGenerator.COMMERCIAL_ARCHETYPES.map { it.id }.toSet()
+        val commercialIds = KeralaBuildingMeshGenerator.allCommercialArchetypes.map { it.id }.toSet()
+        assertEquals(commercialIds.size + 26, buildings.size)
         var commercialChecked = 0
         for ((id, asset) in buildings) {
             assertTrue("Building ID $id must start with bldg_", id.startsWith("bldg_"))
@@ -139,13 +139,13 @@ class KeralaSceneryPass2VerificationTest {
                 )
             }
         }
-        assertEquals(74, commercialChecked)
+        assertEquals(commercialIds.size, commercialChecked)
     }
 
     @Test
     fun allStreetPropsBuildValidlyWithTightCullDistances() {
         val props = KeralaPropsMeshGenerator.buildAllPropModels()
-        assertEquals(29, props.size)
+        assertEquals(30, props.size)
         for ((id, asset) in props) {
             assertValidLod("$id.lod0", asset.lod0)
             assertTrue("$id maxDrawDist should be <= 360m", asset.maxDrawDist <= 360f)

@@ -21,6 +21,7 @@ internal object KeralaPropsMeshGenerator {
     const val MODEL_KSEB_TRANSFORMER = "prop_kseb_transformer"
     const val MODEL_OVERHEAD_WIRE_SPAN = "prop_overhead_wire_span"
     const val MODEL_BUS_STOP_SHELTER = "prop_bus_stop_shelter"
+    const val MODEL_STREET_PARTY_WALL = "prop_street_party_wall"
     const val MODEL_FOOTPATH_DRAIN_SLAB = "prop_footpath_drain_slab"
     const val MODEL_COMPOUND_WALL_GATE = "prop_compound_wall_gate"
     const val MODEL_MILESTONE_STONE = "prop_milestone_stone"
@@ -59,6 +60,7 @@ internal object KeralaPropsMeshGenerator {
         out[MODEL_KSEB_TRANSFORMER] = buildKsebTransformer()
         out[MODEL_OVERHEAD_WIRE_SPAN] = buildOverheadWireSpan()
         out[MODEL_BUS_STOP_SHELTER] = buildBusStopShelter()
+        out[MODEL_STREET_PARTY_WALL] = buildStreetPartyWall()
         out[MODEL_FOOTPATH_DRAIN_SLAB] = buildFootpathDrainSlab()
         out[MODEL_COMPOUND_WALL_GATE] = buildCompoundWallGate()
         out[MODEL_MILESTONE_STONE] = buildMilestoneStone()
@@ -130,7 +132,7 @@ internal object KeralaPropsMeshGenerator {
     private fun buildKsebTransformer(): SceneryModelAsset {
         val mb = SceneryMeshBuilder(160, 140)
         val poleMat = SceneryMatFlags.packMat(BuildingAtlasLayers.METAL_RUSTED_IRON_POLE, SceneryMatFlags.ROUGH_RELIEF)
-        val bodyMat = SceneryMatFlags.packMat(BuildingAtlasLayers.AWNING_CORRUGATED_BLUE_RUST, SceneryMatFlags.GLOSSY_METAL)
+        val bodyMat = SceneryMatFlags.packMat(BuildingAtlasLayers.AWNING_CORRUGATED_BLUE_RUST, SceneryMatFlags.ROUGH_RELIEF)
         val concreteMat = SceneryMatFlags.packMat(BuildingAtlasLayers.WALL_EXPOSED_CONCRETE_GREY, SceneryMatFlags.ROUGH_RELIEF)
         val insMat = SceneryMatFlags.packMat(BuildingAtlasLayers.TANK_SINTEX_WHITE_SOLAR, SceneryMatFlags.GLOSSY_METAL)
 
@@ -212,7 +214,7 @@ internal object KeralaPropsMeshGenerator {
     private fun buildBusStopShelter(): SceneryModelAsset {
         val mb = SceneryMeshBuilder(140, 120)
         val wallMat = SceneryMatFlags.packMat(BuildingAtlasLayers.WALL_CREAM_WEATHERED, SceneryMatFlags.ROUGH_RELIEF)
-        val roofMat = SceneryMatFlags.packMat(BuildingAtlasLayers.AWNING_CORRUGATED_BLUE_RUST, SceneryMatFlags.GLOSSY_METAL)
+        val roofMat = SceneryMatFlags.packMat(BuildingAtlasLayers.AWNING_CORRUGATED_BLUE_RUST, SceneryMatFlags.ROUGH_RELIEF)
         val ironMat = SceneryMatFlags.packMat(BuildingAtlasLayers.METAL_RUSTED_IRON_POLE, SceneryMatFlags.GLOSSY_METAL)
         val tileMat = SceneryMatFlags.packMat(BuildingAtlasLayers.FOOTPATH_TILE_DRAIN_SLAB, SceneryMatFlags.OPAQUE_MATTE)
 
@@ -243,6 +245,17 @@ internal object KeralaPropsMeshGenerator {
     /**
      * Modular 8.0m town footpath paved slab + covered roadside drainage channel & kerbstones.
      */
+    private fun buildStreetPartyWall(): SceneryModelAsset {
+        val wall = SceneryMeshBuilder(20, 10)
+        val plaster = SceneryMatFlags.packMat(BuildingAtlasLayers.WALL_EXPOSED_CONCRETE_GREY, SceneryMatFlags.ROUGH_RELIEF)
+        wall.addTexturedBox(-0.5f, -0.30f, -0.07f, 0.5f, 3.25f, 0.07f, plaster)
+        val sharedWall = wall.build()
+        return SceneryModelAsset(
+            MODEL_STREET_PARTY_WALL, SceneryAtlasGroup.BUILDINGS_AND_PROPS, 0.5f, 0.07f, 3.25f,
+            sharedWall, sharedWall, lod0MaxDist = 55f, lod1MaxDist = 160f, maxDrawDist = 360f
+        )
+    }
+
     private fun buildFootpathDrainSlab(): SceneryModelAsset {
         val mb = SceneryMeshBuilder(48, 36)
         val fpMat = SceneryMatFlags.packMat(BuildingAtlasLayers.FOOTPATH_TILE_DRAIN_SLAB, SceneryMatFlags.ROUGH_RELIEF)

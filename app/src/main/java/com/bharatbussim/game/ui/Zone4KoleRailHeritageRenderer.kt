@@ -248,17 +248,14 @@ internal object Zone4KoleRailHeritageRenderer {
      * - Bharathappuzha sandy riverbed & Dual Bridges (Modern + 1902 Cochin Bridge)
      */
     fun isPointClearOfZone4Structures(px: Float, pz: Float): Boolean {
-        // 1. Enamavu Sluice Regulator Bridge + Lake/Sea backwater channels
-        if (px in -1755f..-1535f && pz in -210f..360f) return false
-        // 2. SH 75 Kole Wetlands flanking canals & flooded paddy zone immediately beside embankment
-        if (px in -1840f..-1110f && pz in 55f..195f) return false
-        // 3. Muthuvara Level Crossing track corridor (Z = 610 ± 18m) & SH 69 crossing zone
-        if (px in -970f..-150f && pz in 590f..630f) return false
-        if (px in -590f..-530f && pz in 565f..655f) return false
-        // 4. Guruvayur Temple East Nada Square, Rudratheertham Pond & Sawtooth Bus Terminal
-        if (px in -2795f..-2535f && pz in 1222f..1342f) return false
-        // 5. Bharathappuzha Dual Bridges & Broad Sandy Nila Riverbed (Z = 2620..2960)
-        if (px in 44f..340f && pz in 2620f..2960f) return false
+        // 1. Enamavu Sluice Regulator Bridge & water channel only (keep SH 75 Kole roadside shoulders lush with palms/vegetation!)
+        if (px in -1750f..-1540f && pz in -40f..265f) return false
+        // 2. Muthuvara Level Crossing track corridor (Z = 610 ± 16m)
+        if (px in -615f..-505f && pz in 582f..638f) return false
+        // 3. Guruvayur Temple East Nada Square, Rudratheertham Pond & Sawtooth Bus Terminal
+        if (px in -2755f..-2575f && pz in 1236f..1328f) return false
+        // 4. Bharathappuzha Dual Bridges & Sandy Nila Riverbed (Z = 2650..2930)
+        if (px in 64f..220f && pz in 2650f..2930f) return false
         return true
     }
 

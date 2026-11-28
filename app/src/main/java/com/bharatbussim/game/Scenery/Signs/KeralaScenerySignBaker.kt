@@ -194,9 +194,16 @@ internal object KeralaScenerySignBaker {
     private const val TEX_H = 256
     private const val OUTPUT_W = 1024
     private const val OUTPUT_H = 512
+    private const val GL_TEXTURE_MAX_ANISOTROPY_EXT = 0x84FE
+    private const val GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT = 0x84FF
+    private const val SIGN_PAINT_FLAGS =
+        Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG or Paint.LINEAR_TEXT_FLAG
 
     // Signboard 3D Model IDs (rendered with SIGNS_AND_POSTERS texture array)
     fun shopFasciaModelId(layer: Int): String = "sign_fascia_L$layer"
+    const val STREET_FASCIA_PREFIX = "sign_fascia_street_L"
+    fun streetFasciaModelId(layer: Int): String = "$STREET_FASCIA_PREFIX$layer"
+    const val STREET_FASCIA_HEIGHT_M = 0.76f
     fun hangingBannerModelId(layer: Int): String = "sign_banner_L$layer"
     fun freestandingBoardModelId(layer: Int): String = "sign_board_L$layer"
     fun cinemaHoardingModelId(layer: Int): String = "sign_hoarding_L$layer"
@@ -857,23 +864,25 @@ internal object KeralaScenerySignBaker {
 
         // Authentic Indian Railways Yellow-Black Platform Station Nameboard (TCR)
         drawScaled {
-            val p = Paint(Paint.ANTI_ALIAS_FLAG)
+            val p = Paint(SIGN_PAINT_FLAGS)
             p.color = 0xFFF2BE22.toInt()
             canvas.drawRect(0f, 0f, TEX_W.toFloat(), TEX_H.toFloat(), p)
             p.style = Paint.Style.STROKE
-            p.strokeWidth = 10f
+            p.strokeWidth = 8f
             p.color = 0xFF1A1A1A.toInt()
             canvas.drawRect(10f, 10f, TEX_W - 10f, TEX_H - 10f, p)
             p.style = Paint.Style.FILL
             p.textAlign = Paint.Align.CENTER
             p.typeface = malFont
-            p.textSize = 44f
-            drawAutoFitText(canvas, "തൃശ്ശൂർ  •  तृश्शूर", TEX_W * 0.5f, 82f, TEX_W - 44f, p)
+            p.isFakeBoldText = true
+            p.textSize = 46f
+            drawAutoFitText(canvas, "തൃശ്ശൂർ  •  तृश्शूर", TEX_W * 0.5f, 82f, TEX_W - 44f, p, withShadow = false)
+            p.isFakeBoldText = false
             p.typeface = boldEngFont
-            p.textSize = 62f
-            drawAutoFitText(canvas, "THRISSUR (TCR)", TEX_W * 0.5f, 162f, TEX_W - 44f, p)
-            p.textSize = 24f
-            canvas.drawText("SOUTHERN RAILWAY • ELEVATION 24 M ABOVE MSL", TEX_W * 0.5f, 218f, p)
+            p.textSize = 64f
+            drawAutoFitText(canvas, "THRISSUR (TCR)", TEX_W * 0.5f, 162f, TEX_W - 44f, p, withShadow = false)
+            p.textSize = 23f
+            drawAutoFitText(canvas, "SOUTHERN RAILWAY • ELEVATION 24 M ABOVE MSL", TEX_W * 0.5f, 218f, TEX_W - 44f, p, withShadow = false)
             addSignWeathering(canvas, 7070L)
         }
         uploadLayer(SignAtlasLayers.Z1_SIGN_THRISSUR_CENTRAL)
@@ -1392,6 +1401,15 @@ internal object KeralaScenerySignBaker {
         GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D_ARRAY, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
         GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D_ARRAY, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
         GLES30.glGenerateMipmap(GLES30.GL_TEXTURE_2D_ARRAY)
+        val anisoBuf = FloatArray(1)
+        GLES30.glGetFloatv(GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT, anisoBuf, 0)
+        if (GLES30.glGetError() == GLES30.GL_NO_ERROR && anisoBuf[0] > 1.0f) {
+            GLES30.glTexParameterf(
+                GLES30.GL_TEXTURE_2D_ARRAY,
+                GL_TEXTURE_MAX_ANISOTROPY_EXT,
+                anisoBuf[0].coerceAtMost(8.0f)
+            )
+        }
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D_ARRAY, 0)
         return texId
     }
@@ -1403,70 +1421,88 @@ internal object KeralaScenerySignBaker {
         boldEngFont: Typeface,
         cleanEngFont: Typeface
     ) {
-        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        val p = Paint(SIGN_PAINT_FLAGS)
+        val isLightText = Color.luminance(spec.textCol) > 0.45f
+        val shadowCol = if (isLightText) Color.argb(185, 4, 8, 14) else Color.argb(110, 255, 248, 225)
+
         // Rich gradient background
         p.shader = LinearGradient(0f, 0f, 0f, TEX_H.toFloat(), spec.bgTop, spec.bgBottom, Shader.TileMode.CLAMP)
         canvas.drawRect(0f, 0f, TEX_W.toFloat(), TEX_H.toFloat(), p)
         p.shader = null
 
-        // Decorative border & metallic fascia frame
+        // Premium outer metallic/accent frame and subtle top LED light strip
         p.style = Paint.Style.STROKE
-        p.strokeWidth = 10f
+        p.strokeWidth = 3.5f
         p.color = spec.borderCol
-        canvas.drawRect(8f, 8f, TEX_W - 8f, TEX_H - 8f, p)
-        p.strokeWidth = 3f
-        canvas.drawRect(18f, 18f, TEX_W - 18f, TEX_H - 18f, p)
+        canvas.drawRoundRect(5f, 5f, TEX_W - 5f, 203f, 6f, 6f, p)
+        p.strokeWidth = 1.2f
+        p.color = Color.argb(120, 255, 255, 255)
+        canvas.drawRoundRect(9f, 9f, TEX_W - 9f, 199f, 4f, 4f, p)
 
         p.style = Paint.Style.FILL
+        p.color = 0xFFFFF0C8.toInt()
+        canvas.drawRoundRect(22f, 11f, TEX_W - 22f, 15.5f, 2f, 2f, p)
         p.textAlign = Paint.Align.CENTER
 
         if (spec.malayalamDominant) {
-            // Malayalam-dominant regional signage layout
-            p.color = Color.argb(68, 0, 0, 0)
-            canvas.drawRect(20f, 20f, TEX_W - 20f, 114f, p)
+            // Malayalam-dominant regional signage layout with crisp dark header backing
+            p.color = Color.argb(105, 4, 8, 16)
+            canvas.drawRoundRect(16f, 19f, TEX_W - 16f, 116f, 4f, 4f, p)
+            p.color = Color.argb(160, Color.red(spec.borderCol), Color.green(spec.borderCol), Color.blue(spec.borderCol))
+            canvas.drawRect(24f, 115f, TEX_W - 24f, 117f, p)
+
             p.typeface = malFont
-            p.color = spec.accentCol
-            p.textSize = 40f
-            drawAutoFitText(canvas, spec.malayalamLine, TEX_W * 0.5f, 82f, TEX_W - 48f, p)
+            p.isFakeBoldText = true
+            p.color = if (isLightText) 0xFFFFF0C2.toInt() else spec.textCol
+            p.textSize = 62f
+            drawAutoFitText(canvas, spec.malayalamLine, TEX_W * 0.5f, 91f, TEX_W - 34f, p, withShadow = true, shadowCol = shadowCol)
+            p.isFakeBoldText = false
 
             p.typeface = boldEngFont
             p.color = spec.textCol
-            p.textSize = 38f
-            drawAutoFitText(canvas, spec.englishTitle, TEX_W * 0.5f, 152f, TEX_W - 54f, p)
+            p.textSize = 64f
+            drawAutoFitText(canvas, spec.englishTitle, TEX_W * 0.5f, 174f, TEX_W - 34f, p, withShadow = true, shadowCol = shadowCol)
         } else {
             // Top Malayalam banner band + bold English commercial header
-            p.color = Color.argb(60, 0, 0, 0)
-            canvas.drawRect(20f, 20f, TEX_W - 20f, 86f, p)
+            p.color = Color.argb(98, 4, 8, 16)
+            canvas.drawRoundRect(16f, 19f, TEX_W - 16f, 102f, 4f, 4f, p)
+            p.color = Color.argb(160, Color.red(spec.borderCol), Color.green(spec.borderCol), Color.blue(spec.borderCol))
+            canvas.drawRect(24f, 101f, TEX_W - 24f, 103f, p)
 
             p.typeface = malFont
-            p.color = spec.accentCol
-            p.textSize = 29f
-            drawAutoFitText(canvas, spec.malayalamLine, TEX_W * 0.5f, 64f, TEX_W - 56f, p)
+            p.isFakeBoldText = true
+            p.color = if (isLightText) 0xFFFFF0C2.toInt() else spec.textCol
+            p.textSize = 54f
+            drawAutoFitText(canvas, spec.malayalamLine, TEX_W * 0.5f, 78f, TEX_W - 34f, p, withShadow = true, shadowCol = shadowCol)
+            p.isFakeBoldText = false
 
             p.typeface = boldEngFont
             p.color = spec.textCol
-            p.textSize = 50f
-            drawAutoFitText(canvas, spec.englishTitle, TEX_W * 0.5f, 146f, TEX_W - 52f, p)
+            p.textSize = 74f
+            drawAutoFitText(canvas, spec.englishTitle, TEX_W * 0.5f, 174f, TEX_W - 34f, p, withShadow = true, shadowCol = shadowCol)
         }
 
         // Subtitle strip
         p.typeface = cleanEngFont
-        p.color = spec.accentCol
-        p.textSize = 22f
-        drawAutoFitText(canvas, spec.subtitle, TEX_W * 0.5f, 192f, TEX_W - 54f, p)
+        p.isFakeBoldText = true
+        p.color = if (isLightText) spec.accentCol else spec.textCol
+        p.textSize = 19f
+        drawAutoFitText(canvas, spec.subtitle, TEX_W * 0.5f, 196f, TEX_W - 44f, p, withShadow = true, shadowCol = shadowCol)
+        p.isFakeBoldText = false
 
         // Bottom phone & local town badge bar
-        p.color = Color.argb(95, 0, 0, 0)
-        canvas.drawRect(20f, 206f, TEX_W - 20f, TEX_H - 20f, p)
+        p.color = Color.argb(145, 4, 8, 14)
+        canvas.drawRect(16f, 206f, TEX_W - 16f, TEX_H - 16f, p)
+        p.typeface = cleanEngFont
+        p.isFakeBoldText = true
         p.color = Color.WHITE
         p.textSize = 20f
         p.textAlign = Paint.Align.LEFT
-        canvas.drawText(spec.townBadge, 34f, 232f, p)
+        drawAutoFitTextLeft(canvas, spec.townBadge, 28f, 233f, (TEX_W - 56f) * 0.58f, p, withShadow = false)
         p.textAlign = Paint.Align.RIGHT
-        p.color = spec.accentCol
-        canvas.drawText(spec.phone, TEX_W - 34f, 232f, p)
-
-        addSignWeathering(canvas, spec.layer * 7919L)
+        p.color = if (isLightText) spec.accentCol else 0xFFFFE066.toInt()
+        canvas.drawText(spec.phone, TEX_W - 28f, 233f, p)
+        p.isFakeBoldText = false
     }
 
     private fun drawCinemaPoster(
@@ -1539,7 +1575,7 @@ internal object KeralaScenerySignBaker {
         engLine: String,
         subLine: String
     ) {
-        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        val p = Paint(SIGN_PAINT_FLAGS)
         p.color = bgCol
         canvas.drawRect(0f, 0f, TEX_W.toFloat(), TEX_H.toFloat(), p)
         p.color = stripeCol
@@ -1548,18 +1584,21 @@ internal object KeralaScenerySignBaker {
 
         p.textAlign = Paint.Align.CENTER
         p.typeface = malFont
+        p.isFakeBoldText = true
         p.color = stripeCol
-        p.textSize = 34f
-        drawAutoFitText(canvas, malLine, TEX_W * 0.5f, 102f, TEX_W - 44f, p)
+        p.textSize = 36f
+        drawAutoFitText(canvas, malLine, TEX_W * 0.5f, 102f, TEX_W - 40f, p, withShadow = false)
+        p.isFakeBoldText = false
 
         p.typeface = boldEngFont
-        p.color = 0xFF1F1B16.toInt()
-        p.textSize = 44f
-        drawAutoFitText(canvas, engLine, TEX_W * 0.5f, 166f, TEX_W - 44f, p)
+        p.color = 0xFF14110E.toInt()
+        p.textSize = 46f
+        drawAutoFitText(canvas, engLine, TEX_W * 0.5f, 166f, TEX_W - 40f, p, withShadow = false)
 
         p.color = Color.WHITE
+        p.isFakeBoldText = true
         p.textSize = 20f
-        drawAutoFitText(canvas, subLine, TEX_W * 0.5f, TEX_H - 11f, TEX_W - 40f, p)
+        drawAutoFitText(canvas, subLine, TEX_W * 0.5f, TEX_H - 11f, TEX_W - 36f, p, withShadow = false)
         addSignWeathering(canvas, stripeCol.toLong() * 31L)
     }
 
@@ -1573,31 +1612,33 @@ internal object KeralaScenerySignBaker {
         engLine: String,
         subLine: String
     ) {
-        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        val p = Paint(SIGN_PAINT_FLAGS)
         p.shader = LinearGradient(0f, 0f, TEX_W.toFloat(), TEX_H.toFloat(), bgA, bgB, Shader.TileMode.CLAMP)
         canvas.drawRect(0f, 0f, TEX_W.toFloat(), TEX_H.toFloat(), p)
         p.shader = null
 
         p.style = Paint.Style.STROKE
-        p.strokeWidth = 8f
+        p.strokeWidth = 7f
         p.color = 0xFFFFE169.toInt()
         canvas.drawRect(10f, 10f, TEX_W - 10f, TEX_H - 10f, p)
 
         p.style = Paint.Style.FILL
         p.textAlign = Paint.Align.CENTER
         p.typeface = malFont
-        p.color = 0xFFFFF08A.toInt()
-        p.textSize = 36f
-        drawAutoFitText(canvas, malLine, TEX_W * 0.5f, 82f, TEX_W - 48f, p)
+        p.isFakeBoldText = true
+        p.color = 0xFFFFF49C.toInt()
+        p.textSize = 38f
+        drawAutoFitText(canvas, malLine, TEX_W * 0.5f, 82f, TEX_W - 44f, p)
+        p.isFakeBoldText = false
 
         p.typeface = boldEngFont
         p.color = Color.WHITE
-        p.textSize = 42f
-        drawAutoFitText(canvas, engLine, TEX_W * 0.5f, 152f, TEX_W - 48f, p)
+        p.textSize = 44f
+        drawAutoFitText(canvas, engLine, TEX_W * 0.5f, 152f, TEX_W - 44f, p)
 
-        p.color = 0xFFFFE599.toInt()
+        p.color = 0xFFFFEBAA.toInt()
         p.textSize = 22f
-        drawAutoFitText(canvas, subLine, TEX_W * 0.5f, 212f, TEX_W - 48f, p)
+        drawAutoFitText(canvas, subLine, TEX_W * 0.5f, 212f, TEX_W - 44f, p)
         addSignWeathering(canvas, bgA.toLong() xor bgB.toLong())
     }
 
@@ -1610,7 +1651,7 @@ internal object KeralaScenerySignBaker {
         engRoute: String,
         stops: String
     ) {
-        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        val p = Paint(SIGN_PAINT_FLAGS)
         p.color = if (isKsrtc) 0xFFB81E1E.toInt() else 0xFF16528A.toInt()
         canvas.drawRect(0f, 0f, TEX_W.toFloat(), TEX_H.toFloat(), p)
         p.color = if (isKsrtc) 0xFFF2C830.toInt() else 0xFFFFFFFF.toInt()
@@ -1618,19 +1659,21 @@ internal object KeralaScenerySignBaker {
 
         p.textAlign = Paint.Align.CENTER
         p.typeface = boldEngFont
-        p.color = if (isKsrtc) 0xFF7A0D0D.toInt() else 0xFF0E355E.toInt()
-        p.textSize = 38f
-        drawAutoFitText(canvas, engRoute, TEX_W * 0.5f, 47f, TEX_W - 36f, p)
+        p.color = if (isKsrtc) 0xFF6B0909.toInt() else 0xFF0A2E54.toInt()
+        p.textSize = 39f
+        drawAutoFitText(canvas, engRoute, TEX_W * 0.5f, 47f, TEX_W - 34f, p, withShadow = false)
 
         p.typeface = malFont
+        p.isFakeBoldText = true
         p.color = Color.WHITE
-        p.textSize = 30f
-        drawAutoFitText(canvas, malRoute, TEX_W * 0.5f, 134f, TEX_W - 36f, p)
+        p.textSize = 32f
+        drawAutoFitText(canvas, malRoute, TEX_W * 0.5f, 134f, TEX_W - 34f, p)
+        p.isFakeBoldText = false
 
         p.typeface = boldEngFont
-        p.color = 0xFFFFEB99.toInt()
-        p.textSize = 24f
-        drawAutoFitText(canvas, stops, TEX_W * 0.5f, 206f, TEX_W - 36f, p)
+        p.color = 0xFFFFEEAA.toInt()
+        p.textSize = 25f
+        drawAutoFitText(canvas, stops, TEX_W * 0.5f, 206f, TEX_W - 34f, p)
 
         addSignWeathering(canvas, if (isKsrtc) 101L else 202L)
     }
@@ -1644,19 +1687,19 @@ internal object KeralaScenerySignBaker {
         row2Mal: String, row2Eng: String,
         row3Mal: String, row3Eng: String
     ) {
-        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        val p = Paint(SIGN_PAINT_FLAGS)
         p.color = bgCol
         canvas.drawRect(0f, 0f, TEX_W.toFloat(), TEX_H.toFloat(), p)
 
         p.style = Paint.Style.STROKE
-        p.strokeWidth = 10f
+        p.strokeWidth = 7f
         p.color = Color.WHITE
-        canvas.drawRoundRect(RectF(10f, 10f, TEX_W - 10f, TEX_H - 10f), 14f, 14f, p)
+        canvas.drawRoundRect(RectF(9f, 9f, TEX_W - 9f, TEX_H - 9f), 12f, 12f, p)
 
         p.style = Paint.Style.FILL
-        p.color = Color.argb(90, 255, 255, 255)
-        canvas.drawRect(24f, 90f, TEX_W - 24f, 93f, p)
-        canvas.drawRect(24f, 168f, TEX_W - 24f, 171f, p)
+        p.color = Color.argb(120, 255, 255, 255)
+        canvas.drawRect(22f, 90f, TEX_W - 22f, 92.5f, p)
+        canvas.drawRect(22f, 168f, TEX_W - 22f, 170.5f, p)
 
         val rows = listOf(
             Triple(row1Mal, row1Eng, 50f),
@@ -1666,52 +1709,88 @@ internal object KeralaScenerySignBaker {
         p.textAlign = Paint.Align.LEFT
         for ((mal, eng, yMid) in rows) {
             p.typeface = malFont
-            p.color = 0xFFFFF2B2.toInt()
-            p.textSize = 24f
-            drawAutoFitTextLeft(canvas, mal, 32f, yMid - 4f, TEX_W - 64f, p)
+            p.isFakeBoldText = true
+            p.color = 0xFFFFF4B8.toInt()
+            p.textSize = 25f
+            drawAutoFitTextLeft(canvas, mal, 28f, yMid - 4f, TEX_W - 56f, p)
+            p.isFakeBoldText = false
             p.typeface = boldEngFont
             p.color = Color.WHITE
-            p.textSize = 28f
-            drawAutoFitTextLeft(canvas, eng, 32f, yMid + 28f, TEX_W - 64f, p)
+            p.textSize = 29f
+            drawAutoFitTextLeft(canvas, eng, 28f, yMid + 29f, TEX_W - 56f, p)
         }
         addSignWeathering(canvas, bgCol.toLong() + 909L)
     }
 
-    private fun drawAutoFitText(canvas: Canvas, text: String, cx: Float, y: Float, maxW: Float, paint: Paint) {
+    private fun fitTextToWidth(text: String, maxW: Float, paint: Paint) {
+        paint.textScaleX = 1.0f
+        var scaleX = 1.0f
+        while (scaleX > 0.82f && paint.measureText(text) > maxW) {
+            scaleX -= 0.04f
+            paint.textScaleX = scaleX
+        }
         var sz = paint.textSize
-        while (sz > 12f && paint.measureText(text) > maxW) {
-            sz -= 2f
+        while (sz > 14f && paint.measureText(text) > maxW) {
+            sz -= 1.5f
             paint.textSize = sz
         }
-        canvas.drawText(text, cx, y, paint)
     }
 
-    private fun drawAutoFitTextLeft(canvas: Canvas, text: String, x: Float, y: Float, maxW: Float, paint: Paint) {
-        var sz = paint.textSize
-        while (sz > 12f && paint.measureText(text) > maxW) {
-            sz -= 2f
-            paint.textSize = sz
+    private fun drawTextWithCrispShadow(
+        canvas: Canvas,
+        text: String,
+        x: Float,
+        y: Float,
+        paint: Paint,
+        withShadow: Boolean,
+        shadowCol: Int
+    ) {
+        if (withShadow) {
+            val origCol = paint.color
+            paint.color = shadowCol
+            canvas.drawText(text, x + 1.5f, y + 2.0f, paint)
+            paint.color = origCol
         }
         canvas.drawText(text, x, y, paint)
     }
 
+    private fun drawAutoFitText(
+        canvas: Canvas,
+        text: String,
+        cx: Float,
+        y: Float,
+        maxW: Float,
+        paint: Paint,
+        withShadow: Boolean = true,
+        shadowCol: Int = Color.argb(175, 4, 8, 14)
+    ) {
+        fitTextToWidth(text, maxW, paint)
+        drawTextWithCrispShadow(canvas, text, cx, y, paint, withShadow, shadowCol)
+        paint.textScaleX = 1.0f
+    }
+
+    private fun drawAutoFitTextLeft(
+        canvas: Canvas,
+        text: String,
+        x: Float,
+        y: Float,
+        maxW: Float,
+        paint: Paint,
+        withShadow: Boolean = true,
+        shadowCol: Int = Color.argb(175, 4, 8, 14)
+    ) {
+        fitTextToWidth(text, maxW, paint)
+        drawTextWithCrispShadow(canvas, text, x, y, paint, withShadow, shadowCol)
+        paint.textScaleX = 1.0f
+    }
+
     private fun addSignWeathering(canvas: Canvas, seed: Long) {
-        val rng = DeterministicRng(seed)
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
-        // Subtle monsoon rain streaks & dusty bottom edge so signs feel real in Thrissur
-        for (i in 0 until 26) {
-            val sx = rng.range(10f, TEX_W - 10f)
-            val sy = rng.range(0f, 35f)
-            val len = rng.range(30f, 150f)
-            p.color = Color.argb(rng.nextInt(26) + 10, 32, 30, 22)
-            p.strokeWidth = rng.range(1.5f, 4.5f)
-            canvas.drawLine(sx, sy, sx + rng.range(-4f, 4f), sy + len, p)
-        }
-        // Corner rust bolt dots
+        // Clean corner mounting bolts only (avoid streaking across sign text)
         p.style = Paint.Style.FILL
-        p.color = Color.argb(145, 72, 42, 24)
-        for ((bx, by) in listOf(16f to 16f, TEX_W - 16f to 16f, 16f to TEX_H - 16f, TEX_W - 16f to TEX_H - 16f)) {
-            canvas.drawCircle(bx, by, 5.5f, p)
+        p.color = Color.argb(145, 58, 38, 24)
+        for ((bx, by) in listOf(15f to 15f, TEX_W - 15f to 15f, 15f to TEX_H - 15f, TEX_W - 15f to TEX_H - 15f)) {
+            canvas.drawCircle(bx, by, 4.5f, p)
         }
     }
 
@@ -1768,6 +1847,22 @@ internal object KeralaScenerySignBaker {
                 halfX = 3.2f, halfZ = 0.25f, heightY = 1.4f,
                 lod0 = lod0, lod1 = lod0,
                 lod0MaxDist = 140f, lod1MaxDist = 260f, maxDrawDist = 300f
+            )
+
+            val streetMat = SceneryMatFlags.packMat(layer, SceneryMatFlags.EMISSIVE_SIGN)
+            val fascia = SceneryMeshBuilder(24, 12)
+            fascia.addTexturedBox(
+                -3.1f, 0f, -0.07f, 3.1f, STREET_FASCIA_HEIGHT_M, 0.07f,
+                streetMat, aoBottom = 1f
+            )
+            val streetMesh = fascia.build()
+            val streetId = streetFasciaModelId(layer)
+            out[streetId] = SceneryModelAsset(
+                id = streetId,
+                atlasGroup = SceneryAtlasGroup.SIGNS_AND_POSTERS,
+                halfX = 3.1f, halfZ = 0.07f, heightY = STREET_FASCIA_HEIGHT_M,
+                lod0 = streetMesh, lod1 = streetMesh,
+                lod0MaxDist = 145f, lod1MaxDist = 245f, maxDrawDist = 280f
             )
         }
 

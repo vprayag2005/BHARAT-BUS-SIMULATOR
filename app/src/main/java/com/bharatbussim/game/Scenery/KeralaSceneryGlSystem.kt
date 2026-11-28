@@ -89,6 +89,7 @@ uniform float uMaxDrawDist;
 uniform float uDrawLodTier;
 uniform float uDrawIsImpostor;
 uniform float uUseStaticTint;
+uniform float uDrawMergedStatic;
 
 out vec2 vUv;
 out mediump vec3 vNormalW;
@@ -105,7 +106,8 @@ flat out mediump float vLodTier;
 void main() {
     vec3 instRel = aInstPos - uCamEye;
     float instDistSq = dot(instRel, instRel);
-    if (instDistSq > uMaxDrawDist * uMaxDrawDist) {
+    // Merged vertices are already in world space. Their instance origin is always zero.
+    if (uDrawMergedStatic < 0.5 && instDistSq > uMaxDrawDist * uMaxDrawDist) {
         gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
         vUv = vec2(0.0);
         vNormalW = vec3(0.0, 1.0, 0.0);
@@ -761,6 +763,7 @@ void main() {
         var uSolidDebugMode = -1
         var uDrawIsTree = -1
         var uUseStaticTint = -1
+        var uDrawMergedStatic = -1
 
         fun bindFrom(prog: Int) {
             uCamEye = GLES30.glGetUniformLocation(prog, "uCamEye")
@@ -788,6 +791,7 @@ void main() {
             uSolidDebugMode = GLES30.glGetUniformLocation(prog, "uSolidDebugMode")
             uDrawIsTree = GLES30.glGetUniformLocation(prog, "uDrawIsTree")
             uUseStaticTint = GLES30.glGetUniformLocation(prog, "uUseStaticTint")
+            uDrawMergedStatic = GLES30.glGetUniformLocation(prog, "uDrawMergedStatic")
         }
     }
 
@@ -1540,7 +1544,7 @@ void main() {
 
             var si = 0
             for (v in 0 until vCount) {
-                val lx = srcV[si++] * sc
+                val lx = srcV[si++] * sc * ins.staticWidthScale
                 val ly = srcV[si++] * sc
                 val lz = srcV[si++] * sc
                 val nx = srcV[si++]
@@ -2210,6 +2214,7 @@ void main() {
         if (opaqueUniforms.uDrawLodTier >= 0) GLES30.glUniform1f(opaqueUniforms.uDrawLodTier, 0.0f)
 
         // 1A. Merged static buildings & signs
+        GLES30.glUniform1f(opaqueUniforms.uDrawMergedStatic, 1.0f)
         var boundAtlasOrd = -1
         for (gIdx in 0 until atlasGroups.size) {
             val group = atlasGroups[gIdx]
@@ -2255,6 +2260,7 @@ void main() {
                 }
             }
         }
+        GLES30.glUniform1f(opaqueUniforms.uDrawMergedStatic, 0.0f)
         if (opaqueUniforms.uUseStaticTint >= 0) GLES30.glUniform1f(opaqueUniforms.uUseStaticTint, 0.0f)
 
         // 1B. Coalesced instanced opaque sub-ranges (rocks/logs + LOD0..LOD2 tree trunks with 1K ETC2 Bark PBR;

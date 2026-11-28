@@ -5,6 +5,7 @@ import com.bharatbussim.game.model.ImpactMaterial
 import com.bharatbussim.game.model.RoadFrame
 import com.bharatbussim.game.model.ThrissurOsmRoad
 import com.bharatbussim.game.model.ThrissurRoadRepository
+import com.bharatbussim.game.model.Vec3
 import com.bharatbussim.game.scenery.trees.KeralaTreeBiome
 import com.bharatbussim.game.scenery.trees.KeralaTreeMeshGenerator
 import com.bharatbussim.game.scenery.trees.KeralaTreeSpeciesCatalog
@@ -123,7 +124,7 @@ internal object KeralaTreeCorridorProvider : SceneryContentProvider {
         "mahogany" to 7, "ashoka" to 6, "neem" to 6
     )
     private val PALETTE_TEMPLE_JUNCTION = arrayOf(
-        "banyan" to 26, "peepal" to 24, "ashoka" to 14, "red_sandalwood" to 12,
+        "rain_tree" to 26, "peepal" to 24, "ashoka" to 14, "red_sandalwood" to 12,
         "champak" to 10, "alstonia" to 7, "golden_shower" to 7
     )
     private val PALETTE_HIGHWAY = arrayOf(
@@ -278,6 +279,7 @@ internal object KeralaTreeCorridorProvider : SceneryContentProvider {
             val lu = landUseMap.queryWorldPoint(x, z)
             if (lu.type == LandUseSegmentType.SPECIAL) return false
             if (!allowInTownFeatureAnchor && lu.type == LandUseSegmentType.TOWN_CORE) return false
+            if (lu.type == LandUseSegmentType.VILLAGE && lu.distToRoadM < 22f) return false
 
             val spec = KeralaTreeSpeciesCatalog.byId[speciesId] ?: return false
             // Row 0 strictly 0.5–2.0 m outside shoulder; enforce trunk radius + 0.25 m buffer from shoulder
@@ -286,7 +288,7 @@ internal object KeralaTreeCorridorProvider : SceneryContentProvider {
 
             // Dense continuous roadside corridor: never leave gaps wider than one crown diameter
             val minTrunkSep = when (rowIdx) {
-                0 -> max(1.72f, spec.trunkRadiusM * 2.05f)
+                0 -> max(1.44f, spec.trunkRadiusM * 1.80f)
                 1 -> max(3.60f, spec.trunkRadiusM * 3.4f)
                 2 -> max(4.80f, spec.trunkRadiusM * 4.0f)
                 else -> max(6.60f, spec.trunkRadiusM * 4.6f)
@@ -409,43 +411,40 @@ internal object KeralaTreeCorridorProvider : SceneryContentProvider {
                     val segLu = landUseMap.queryRoadEdge(road.id, sDist, sideInt)?.type ?: LandUseSegmentType.RURAL_TREE_BELT
                     val skipFrontCorridor = isTownRoad ||
                         segLu == LandUseSegmentType.TOWN_CORE ||
-                        segLu == LandUseSegmentType.TOWN_EDGE ||
-                        segLu == LandUseSegmentType.SPECIAL ||
-                        isInsideTownCore(f.pos.x, f.pos.z)
+                        segLu == LandUseSegmentType.VILLAGE ||
+                        segLu == LandUseSegmentType.SPECIAL
                     val step = when {
                         skipFrontCorridor -> rng.range(10.0f, 14.0f)
                         isKuthiranGhatRoad -> rng.range(2.2f, 3.2f)
-                        else -> rng.range(1.75f, 2.55f)
+                        isZone2DenseFrustumRoad -> rng.range(1.75f, 2.55f)
+                        else -> rng.range(1.40f, 1.85f)
                     }
                     if (!isElevated && !skipFrontCorridor) {
-                        val edgeCovered = if (side < 0f) f.leftEdgeCovered else f.rightEdgeCovered
-                        if (!edgeCovered) {
-                            val outX = f.right.x * side
-                            val outZ = f.right.z * side
-                            val shoulderOuter = computeOuterShoulderOffsetM(road, f)
-                            val organicWave = (sin(sDist * 0.048f + wavePhase) * 0.5f + 0.5f) * 1.45f
-                            val offFromShoulder = (0.60f + organicWave + rng.range(0.0f, 1.35f)).coerceIn(0.60f, 3.35f)
-                            val distFromCenter = shoulderOuter + offFromShoulder
-                            val tx = f.pos.x + outX * distFromCenter
-                            val tz = f.pos.z + outZ * distFromCenter
-                            val biome = classifyBiome(road, tx, tz, inTownCore = false)
-                            var species = pickSpeciesForBiome(biome, rowIdx = 0, rng = rng)
-                            if (species == prevRow0Species) {
-                                species = pickSpeciesForBiome(biome, rowIdx = 0, rng = rng)
-                            }
-                            if (tryAddTree(tx, tz, species, biome, rowIdx = 0, outX = outX, outZ = outZ, rng = rng)) {
-                                prevRow0Species = species
-                                emitUnderstoryCluster(
-                                    tx = tx, tz = tz, outX = outX, outZ = outZ,
-                                    biome = biome, rng = rng,
-                                    isClear = { ux, uz ->
-                                        val uLu = landUseMap.queryWorldPoint(ux, uz).type
-                                        uLu != LandUseSegmentType.TOWN_CORE && uLu != LandUseSegmentType.SPECIAL &&
-                                            isClearOfRoadsAndStructures(ux, uz, 0.28f)
-                                    },
-                                    out = instances
-                                ).also { understoryCount += it }
-                            }
+                        val outX = f.right.x * side
+                        val outZ = f.right.z * side
+                        val shoulderOuter = computeOuterShoulderOffsetM(road, f)
+                        val organicWave = (sin(sDist * 0.048f + wavePhase) * 0.5f + 0.5f) * 1.45f
+                        val offFromShoulder = (0.60f + organicWave + rng.range(0.0f, 1.35f)).coerceIn(0.60f, 3.35f)
+                        val distFromCenter = shoulderOuter + offFromShoulder
+                        val tx = f.pos.x + outX * distFromCenter
+                        val tz = f.pos.z + outZ * distFromCenter
+                        val biome = classifyBiome(road, tx, tz, inTownCore = false)
+                        var species = pickSpeciesForBiome(biome, rowIdx = 0, rng = rng)
+                        if (species == prevRow0Species) {
+                            species = pickSpeciesForBiome(biome, rowIdx = 0, rng = rng)
+                        }
+                        if (tryAddTree(tx, tz, species, biome, rowIdx = 0, outX = outX, outZ = outZ, rng = rng)) {
+                            prevRow0Species = species
+                            emitUnderstoryCluster(
+                                tx = tx, tz = tz, outX = outX, outZ = outZ,
+                                biome = biome, rng = rng,
+                                isClear = { ux, uz ->
+                                    val uLu = landUseMap.queryWorldPoint(ux, uz).type
+                                    uLu != LandUseSegmentType.TOWN_CORE && uLu != LandUseSegmentType.SPECIAL &&
+                                        isClearOfRoadsAndStructures(ux, uz, 0.28f)
+                                },
+                                out = instances
+                            ).also { understoryCount += it }
                         }
                     }
                     clumpRemaining--
@@ -454,11 +453,10 @@ internal object KeralaTreeCorridorProvider : SceneryContentProvider {
                         val clearDist = sDist + rng.range(1.6f, 2.8f)
                         if (clearDist < totalLen - 2.0f) {
                             val cf = sampleFrameAtDist(frames, clearDist)
-                            val edgeCov = if (side < 0f) cf.leftEdgeCovered else cf.rightEdgeCovered
                             val cLu = landUseMap.queryRoadEdge(road.id, clearDist, sideInt)?.type
-                            if (cf.pos.y <= 0.25f && !edgeCov &&
-                                cLu != LandUseSegmentType.TOWN_CORE && cLu != LandUseSegmentType.TOWN_EDGE && cLu != LandUseSegmentType.SPECIAL &&
-                                !isInsideTownCore(cf.pos.x, cf.pos.z)
+                            if (cf.pos.y <= 0.25f &&
+                                cLu != LandUseSegmentType.TOWN_CORE && cLu != LandUseSegmentType.VILLAGE && cLu != LandUseSegmentType.SPECIAL &&
+                                !(cLu == null && isInsideTownCore(cf.pos.x, cf.pos.z))
                             ) {
                                 val outX = cf.right.x * side
                                 val outZ = cf.right.z * side
@@ -493,11 +491,10 @@ internal object KeralaTreeCorridorProvider : SceneryContentProvider {
                 var gDist = grassRng.range(2.0f, 6.5f)
                 while (gDist < totalLen - 2.0f) {
                     val gf = sampleFrameAtDist(frames, gDist)
-                    val edgeCov = if (side < 0f) gf.leftEdgeCovered else gf.rightEdgeCovered
                     val gLu = landUseMap.queryRoadEdge(road.id, gDist, sideInt)?.type
-                    if (gf.pos.y <= 0.25f && !edgeCov &&
-                        gLu != LandUseSegmentType.TOWN_CORE && gLu != LandUseSegmentType.TOWN_EDGE && gLu != LandUseSegmentType.SPECIAL &&
-                        !isInsideTownCore(gf.pos.x, gf.pos.z)
+                    if (gf.pos.y <= 0.25f &&
+                        gLu != LandUseSegmentType.TOWN_CORE && gLu != LandUseSegmentType.VILLAGE && gLu != LandUseSegmentType.SPECIAL &&
+                        !(gLu == null && isInsideTownCore(gf.pos.x, gf.pos.z))
                     ) {
                         val outX = gf.right.x * side
                         val outZ = gf.right.z * side
@@ -531,9 +528,9 @@ internal object KeralaTreeCorridorProvider : SceneryContentProvider {
                     val f = sampleFrameAtDist(frames, sDist)
                     val segLu = landUseMap.queryRoadEdge(road.id, sDist, sideInt)?.type
                     val skipRow1 = segLu == LandUseSegmentType.TOWN_CORE ||
-                        segLu == LandUseSegmentType.TOWN_EDGE ||
+                        segLu == LandUseSegmentType.VILLAGE ||
                         segLu == LandUseSegmentType.SPECIAL ||
-                        isInsideTownCore(f.pos.x, f.pos.z)
+                        (segLu == null && isInsideTownCore(f.pos.x, f.pos.z))
                     val step = when {
                         skipRow1 -> rng.range(12.0f, 16.5f)
                         isKuthiranGhatRoad -> rng.range(4.0f, 5.6f)
@@ -566,7 +563,7 @@ internal object KeralaTreeCorridorProvider : SceneryContentProvider {
                                     0 -> KeralaTreeMeshGenerator.MODEL_BANANA_CLUMP
                                     1 -> KeralaTreeMeshGenerator.MODEL_FERN_CLUSTER
                                     2 -> KeralaTreeMeshGenerator.MODEL_ROADSIDE_SHRUB
-                                    3 -> KeralaTreeMeshGenerator.MODEL_CREEPER_VINE
+                                    3 -> KeralaTreeMeshGenerator.MODEL_TALL_GRASS
                                     4 -> KeralaTreeMeshGenerator.MODEL_FALLEN_LOG
                                     else -> KeralaTreeMeshGenerator.MODEL_LATERITE_ROCK
                                 }
@@ -595,9 +592,9 @@ internal object KeralaTreeCorridorProvider : SceneryContentProvider {
                     val f = sampleFrameAtDist(frames, sDist)
                     val segLu = landUseMap.queryRoadEdge(road.id, sDist, sideInt)?.type
                     val skipRow2 = segLu == LandUseSegmentType.TOWN_CORE ||
-                        segLu == LandUseSegmentType.TOWN_EDGE ||
+                        segLu == LandUseSegmentType.VILLAGE ||
                         segLu == LandUseSegmentType.SPECIAL ||
-                        isInsideTownCore(f.pos.x, f.pos.z)
+                        (segLu == null && isInsideTownCore(f.pos.x, f.pos.z))
                     val step = if (isKuthiranGhatRoad) rng.range(5.4f, 7.4f) else rng.range(4.3f, 6.0f)
                     if (!skipRow2) {
                         val outX = f.right.x * side
@@ -629,8 +626,7 @@ internal object KeralaTreeCorridorProvider : SceneryContentProvider {
                         val segLu = landUseMap.queryRoadEdge(road.id, sDist, sideInt)?.type
                         val skipDeep = segLu == LandUseSegmentType.TOWN_CORE ||
                             segLu == LandUseSegmentType.SPECIAL ||
-                            (segLu == LandUseSegmentType.TOWN_EDGE && rowIdx == 3) ||
-                            isInsideTownCore(f.pos.x, f.pos.z)
+                            (segLu == null && isInsideTownCore(f.pos.x, f.pos.z))
                         val step = rng.range(b[2], b[3]) * when {
                             isKuthiranGhatRoad -> 1.12f
                             isZone2DenseFrustumRoad -> 1.0f
@@ -669,8 +665,17 @@ internal object KeralaTreeCorridorProvider : SceneryContentProvider {
                                     tryAddTree(tx + f.tangent.x * 7.5f, tz + f.tangent.z * 7.5f, bundSpecies, biome, rowIdx, outX, outZ, rng)
                                 }
                             } else {
-                                val species = pickSpeciesForBiome(biome, rowIdx = rowIdx, rng = rng)
+                                val species = if (rowIdx >= 6 && rng.chance(0.08f)) {
+                                    "banyan"
+                                } else {
+                                    pickSpeciesForBiome(biome, rowIdx = rowIdx, rng = rng)
+                                }
                                 tryAddTree(tx, tz, species, biome, rowIdx = rowIdx, outX = outX, outZ = outZ, rng = rng)
+                                if (rowIdx >= 6 && rng.chance(0.04f) && isClearOfRoadsAndStructures(tx, tz, 0.5f)) {
+                                    val cy = KeralaGroundHeightSampler.sampleGroundY(tx, tz)
+                                    instances.add(SceneryInstance(KeralaTreeMeshGenerator.MODEL_CREEPER_VINE, tx, cy, tz, rng.range(0f, 6.28f), 1.0f))
+                                    understoryCount++
+                                }
                             }
                         }
                         sDist += step
@@ -736,12 +741,12 @@ internal object KeralaTreeCorridorProvider : SceneryContentProvider {
                 val tx = ax + cos(ang) * dist
                 val tz = az + sin(ang) * dist
                 val sp = when (k % 6) {
-                    0 -> "banyan"
+                    0 -> "rain_tree"
                     1 -> "peepal"
                     2 -> "ashoka"
                     3 -> "golden_shower"
                     4 -> "gulmohar"
-                    else -> "rain_tree"
+                    else -> "mango"
                 }
                 tryAddTree(
                     tx, tz, sp, KeralaTreeBiome.TEMPLE_SACRED_GROVE,
@@ -823,7 +828,7 @@ internal object KeralaTreeCorridorProvider : SceneryContentProvider {
                 roll < 0.24f -> KeralaTreeMeshGenerator.MODEL_FERN_CLUSTER
                 roll < 0.48f -> KeralaTreeMeshGenerator.MODEL_ROADSIDE_SHRUB
                 roll < 0.68f -> KeralaTreeMeshGenerator.MODEL_TALL_GRASS
-                roll < 0.80f -> KeralaTreeMeshGenerator.MODEL_CREEPER_VINE
+                roll < 0.80f -> KeralaTreeMeshGenerator.MODEL_FERN_CLUSTER
                 roll < 0.89f -> if (biome == KeralaTreeBiome.MIDLAND_HOMESTEAD || biome == KeralaTreeBiome.RIVER_PADDY || biome == KeralaTreeBiome.COASTAL_BACKWATER) {
                     KeralaTreeMeshGenerator.MODEL_BANANA_CLUMP
                 } else {
@@ -920,9 +925,12 @@ internal object KeralaTreeCorridorProvider : SceneryContentProvider {
             KeralaTreeBiome.HIGHWAY_CORRIDOR -> PALETTE_HIGHWAY
             KeralaTreeBiome.RIVER_PADDY -> PALETTE_RIVER_PADDY
         }
-        // Keep colossal Banyan/Peepal/Rain Tree slightly rarer in tight Row 0 so trunks don't crowd shoulders
+        // Never place aerial-root Banyan close to roads in rows 0..5
         val chosen = pickWeighted(palette, rng)
-        if (rowIdx == 0 && (chosen == "banyan" || chosen == "peepal") && rng.chance(0.55f)) {
+        if (chosen == "banyan") {
+            return if (biome == KeralaTreeBiome.TEMPLE_SACRED_GROVE) "peepal" else "rain_tree"
+        }
+        if (rowIdx == 0 && chosen == "peepal" && rng.chance(0.55f)) {
             return if (biome == KeralaTreeBiome.TEMPLE_SACRED_GROVE) "ashoka" else "mahogany"
         }
         return chosen
@@ -1007,6 +1015,60 @@ internal object KeralaTreeCorridorProvider : SceneryContentProvider {
         return true
     }
 
+    /** Tests the full rectangle against road and service-lane shoulders. */
+    internal fun isFootprintClearOfRoadGrid(
+        x: Float, z: Float, halfX: Float, halfZ: Float,
+        cosYaw: Float, sinYaw: Float, marginM: Float,
+        grid: HashMap<Long, ArrayList<RoadClearSeg>>
+    ): Boolean {
+        val reachX = halfX * abs(cosYaw) + halfZ * abs(sinYaw)
+        val reachZ = halfX * abs(sinYaw) + halfZ * abs(cosYaw)
+        val gx0 = floor((x - reachX) * INV_SEG_CELL).toInt()
+        val gx1 = floor((x + reachX) * INV_SEG_CELL).toInt()
+        val gz0 = floor((z - reachZ) * INV_SEG_CELL).toInt()
+        val gz1 = floor((z + reachZ) * INV_SEG_CELL).toInt()
+        for (gx in gx0..gx1) {
+            for (gz in gz0..gz1) {
+                val segments = grid[packCell(gx, gz)] ?: continue
+                for (seg in segments) {
+                    val sx = seg.x0 - x
+                    val sz = seg.z0 - z
+                    val ax = sx * cosYaw + sz * sinYaw
+                    val az = -sx * sinYaw + sz * cosYaw
+                    val dx = seg.dx * cosYaw + seg.dz * sinYaw
+                    val dz = -seg.dx * sinYaw + seg.dz * cosYaw
+                    val bx = ax + dx
+                    val bz = az + dz
+                    val radius = seg.outerShoulderR + marginM
+                    if (min(ax, bx) >= halfX + radius || max(ax, bx) <= -halfX - radius ||
+                        min(az, bz) >= halfZ + radius || max(az, bz) <= -halfZ - radius) continue
+                    val lineOffset = abs(ax * dz - az * dx)
+                    val rectProjection = halfX * abs(dz) + halfZ * abs(dx)
+                    if (lineOffset >= rectProjection + radius * kotlin.math.sqrt(seg.lenSq)) continue
+                    if (min(ax, bx) <= halfX && max(ax, bx) >= -halfX &&
+                        min(az, bz) <= halfZ && max(az, bz) >= -halfZ && lineOffset <= rectProjection) return false
+                    val r2 = radius * radius
+                    val axGap = (abs(ax) - halfX).coerceAtLeast(0f)
+                    val azGap = (abs(az) - halfZ).coerceAtLeast(0f)
+                    val bxGap = (abs(bx) - halfX).coerceAtLeast(0f)
+                    val bzGap = (abs(bz) - halfZ).coerceAtLeast(0f)
+                    if (axGap * axGap + azGap * azGap < r2 || bxGap * bxGap + bzGap * bzGap < r2) return false
+                    for (sideX in -1..1 step 2) {
+                        for (sideZ in -1..1 step 2) {
+                            val cx = sideX * halfX - ax
+                            val cz = sideZ * halfZ - az
+                            val t = ((cx * dx + cz * dz) / seg.lenSq).coerceIn(0f, 1f)
+                            val ex = cx - t * dx
+                            val ez = cz - t * dz
+                            if (ex * ex + ez * ez < r2) return false
+                        }
+                    }
+                }
+            }
+        }
+        return true
+    }
+
     internal fun isClearOfJunctions(
         x: Float,
         z: Float,
@@ -1069,7 +1131,7 @@ internal object KeralaTreeCorridorProvider : SceneryContentProvider {
         if (x in -34.0f..44.0f && z in -212.0f..-136.0f) return false      // Sakthan bus stand
         if (x in -130.0f..-58.0f && z in -230.0f..-52.0f) return false     // Thrissur Railway apron
         if (x in -68.0f..-4.0f && z in 196.0f..252.0f) return false        // Vadakke bus stand
-        if (x in 72.0f..138.0f && z in 1508.0f..1958.0f) return false      // Wadakkanchery ROB
+        if (x in 78f..106f && z in 1510f..1855f) return false      // Wadakkanchery ROB
         if (x in 114.0f..208.0f && z in 3004.0f..3146.0f) return false     // Shoranur bus terminal
         if (x in -6.0f..82.0f && z in 3154.0f..3322.0f) return false       // Shoranur Junction Railway Station
 
@@ -1138,14 +1200,33 @@ internal object KeralaTreeCorridorProvider : SceneryContentProvider {
         treeGrid.getOrPut(key) { ArrayList(6) }.add(TreePoint(x, z, r))
     }
 
-    private fun sampleFrameAtDist(frames: List<RoadFrame>, targetDist: Float): RoadFrame {
+    private fun frameIndexAtDist(frames: List<RoadFrame>, targetDist: Float): Int {
         var lo = 0
         var hi = frames.size - 1
         while (lo < hi) {
             val mid = (lo + hi) ushr 1
             if (frames[mid].cumulativeDist < targetDist) lo = mid + 1 else hi = mid
         }
-        return frames[lo]
+        return lo
+    }
+
+    private fun sampleFrameAtDist(frames: List<RoadFrame>, targetDist: Float): RoadFrame =
+        frames[frameIndexAtDist(frames, targetDist)]
+
+    internal fun interpolateFrameAtDist(frames: List<RoadFrame>, targetDist: Float): RoadFrame {
+        val index = frameIndexAtDist(frames, targetDist)
+        val end = frames[index]
+        if (index == 0 || targetDist >= end.cumulativeDist) return end
+        val start = frames[index - 1]
+        val fraction = (targetDist - start.cumulativeDist) / (end.cumulativeDist - start.cumulativeDist)
+        val tangent = (start.tangent + (end.tangent - start.tangent) * fraction).normalizedXZ()
+        return end.copy(
+            pos = start.pos + (end.pos - start.pos) * fraction,
+            tangent = tangent,
+            right = Vec3(tangent.z, 0f, -tangent.x),
+            cumulativeDist = targetDist,
+            halfWidthM = start.halfWidthM + (end.halfWidthM - start.halfWidthM) * fraction
+        )
     }
 
     private fun packCell(gx: Int, gz: Int): Long =

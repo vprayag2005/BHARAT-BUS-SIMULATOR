@@ -141,7 +141,11 @@ internal object KeralaZone3KitBuilder {
             if (!isClearOfFuel(px, pz, 48f)) return
             val faceX = -f.right.x * sideSign
             val faceZ = -f.right.z * sideSign
-            val yaw = atan2(faceX, faceZ)
+            val signYaw = atan2(faceX, -faceZ)
+            val isPlusZFront = modelId == MODEL_OLLUR_BAKERY_ARCADE ||
+                modelId == MODEL_PALIYEKKARA_HIGHWAY_HOTEL ||
+                modelId == MODEL_CHALAKUDY_TIMBER_YARD
+            val yaw = if (isPlusZFront) atan2(-faceX, faceZ) else signYaw
             val cosY = cos(yaw); val sinY = sin(yaw)
             val hx = halfX * scale; val hz = halfZ * scale
             for (k in outObbs.indices) {
@@ -154,8 +158,15 @@ internal object KeralaZone3KitBuilder {
             outInstances.add(SceneryInstance(modelId, px, baseY, pz, yaw, scale))
             addSolidObb(px, pz, hx, hz, yaw, label)
             if (signLayer >= 0) {
-                val sx = px + faceX * (halfZ * scale + 0.35f)
-                val sz = pz + faceZ * (halfZ * scale + 0.35f)
+                val (frontExtent, clearSignY) = when (modelId) {
+                    MODEL_OLLUR_BAKERY_ARCADE -> 4.715f to 3.21f
+                    MODEL_PALIYEKKARA_HIGHWAY_HOTEL -> 5.715f to 3.54f
+                    MODEL_CHALAKUDY_TIMBER_YARD -> 3.165f to 3.64f
+                    MODEL_NH544_SHOWROOM -> 5.215f to 3.72f
+                    else -> (halfZ + 0.35f) to signHeightY
+                }
+                val sx = px + faceX * (frontExtent * scale)
+                val sz = pz + faceZ * (frontExtent * scale)
                 val signModel = when (signLayer) {
                     SignAtlasLayers.Z3_SIGN_OLLUR_CHURCH_TOWN,
                     SignAtlasLayers.Z3_SIGN_PALIYEKKARA_TOLL_ADMIN,
@@ -165,10 +176,19 @@ internal object KeralaZone3KitBuilder {
                         KeralaScenerySignBaker.freestandingBoardModelId(signLayer)
                     SignAtlasLayers.Z3_SIGN_CHALAKUDY_BUS_BAY ->
                         KeralaScenerySignBaker.busStopBoardModelId(signLayer)
-                    else -> KeralaScenerySignBaker.shopFasciaModelId(signLayer)
+                    else -> KeralaScenerySignBaker.streetFasciaModelId(signLayer)
                 }
-                val sy = if (signModel.startsWith("sign_board_")) KeralaGroundHeightSampler.samplePropBaseY(sx, sz) else baseY + signHeightY
-                outInstances.add(SceneryInstance(signModel, sx, sy, sz, yaw, 1.0f))
+                val isFreestanding = signModel.startsWith("sign_board_")
+                val sy = if (isFreestanding) KeralaGroundHeightSampler.samplePropBaseY(sx, sz) else baseY + clearSignY * scale
+                val wScale = if (signModel.startsWith(KeralaScenerySignBaker.STREET_FASCIA_PREFIX)) {
+                    ((halfX * 2f * 0.88f) / 6.2f).coerceAtMost(1.35f)
+                } else 1.0f
+                val panelScale = if (isFreestanding) 1.0f else scale
+                val panelHalfWidth = if (signModel.startsWith(KeralaScenerySignBaker.STREET_FASCIA_PREFIX)) 3.1f * wScale * panelScale else 1f
+                outInstances.add(SceneryInstance(
+                    signModel, sx, sy, sz, signYaw, panelScale,
+                    halfX = panelHalfWidth, staticWidthScale = wScale
+                ))
             }
         }
 
@@ -196,13 +216,17 @@ internal object KeralaZone3KitBuilder {
                 val px = f.pos.x + f.right.x * side * (f.halfWidthM + 7.2f)
                 val pz = f.pos.z + f.right.z * side * (f.halfWidthM + 7.2f)
                 if (!isRoadClear(px, pz, 5.2f)) continue
-                val yaw = atan2(-f.right.x * side, -f.right.z * side)
+                val signYaw = atan2(-f.right.x * side, f.right.z * side)
+                val yaw = atan2(f.right.x * side, -f.right.z * side)
                 val py = KeralaGroundHeightSampler.sampleBuildingBaseY(px, pz, 6.0f, 4.4f, yaw)
                 outInstances.add(SceneryInstance(MODEL_OLLUR_BAKERY_ARCADE, px, py, pz, yaw, 1.0f))
                 addSolidObb(px, pz, 6.0f, 4.4f, yaw, "Ollur Bakery Arcade")
-                val sx = px - f.right.x * side * 4.7f
-                val sz = pz - f.right.z * side * 4.7f
-                outInstances.add(SceneryInstance(KeralaScenerySignBaker.shopFasciaModelId(SignAtlasLayers.Z3_SIGN_OLLUR_BAKERY), sx, py + 3.85f, sz, yaw, 1.0f))
+                val sx = px - f.right.x * side * 4.715f
+                val sz = pz - f.right.z * side * 4.715f
+                outInstances.add(SceneryInstance(
+                    KeralaScenerySignBaker.streetFasciaModelId(SignAtlasLayers.Z3_SIGN_OLLUR_BAKERY),
+                    sx, py + 3.21f, sz, signYaw, 1.0f, halfX = 4.185f, staticWidthScale = 1.35f
+                ))
             }
         }
         // Ollur NH 544 town edge bakeries & showrooms approaching Ollur ROB
@@ -333,26 +357,26 @@ internal object KeralaZone3KitBuilder {
         val bayX = Zone3Nh544SouthRenderer.CHALAKUDY_TERM_X + 28.5f
         val bayZ = Zone3Nh544SouthRenderer.CHALAKUDY_TERM_Z
         if (isRoadClear(bayX, bayZ, 9.0f)) {
-            val bayY = KeralaGroundHeightSampler.sampleBuildingBaseY(bayX, bayZ, 4.5f, 22.0f, -PI.toFloat() * 0.5f)
-            outInstances.add(SceneryInstance(MODEL_CHALAKUDY_BUS_BAY, bayX, bayY, bayZ, -PI.toFloat() * 0.5f, 1.0f))
-            addSolidObb(bayX + 2.2f, bayZ, 4.2f, 22.0f, 0.0f, "Chalakudy South Bus Bay")
+            val bayY = KeralaGroundHeightSampler.sampleBuildingBaseY(bayX, bayZ, 4.5f, 22.0f, PI.toFloat() * 0.5f)
+            outInstances.add(SceneryInstance(MODEL_CHALAKUDY_BUS_BAY, bayX, bayY, bayZ, PI.toFloat() * 0.5f, 1.0f))
+            addSolidObb(bayX, bayZ, 4.5f, 22.0f, 0.0f, "Chalakudy South Bus Bay")
             outInstances.add(
                 SceneryInstance(
                     KeralaScenerySignBaker.cinemaHoardingModelId(SignAtlasLayers.Z3_SIGN_CHALAKUDY_BUS_BAY),
-                    bayX - 3.6f, bayY + 4.45f, bayZ, -PI.toFloat() * 0.5f, 1.35f
+                    bayX - 4.95f, bayY + 4.35f, bayZ, -PI.toFloat() * 0.5f, 1.35f
                 )
             )
             // Bus bay side KSRTC/Private route boards
             outInstances.add(
                 SceneryInstance(
                     KeralaScenerySignBaker.busStopBoardModelId(SignAtlasLayers.Z3_SIGN_CHALAKUDY_BUS_BAY),
-                    bayX - 3.5f, bayY + 3.65f, bayZ + 14.0f, -PI.toFloat() * 0.5f, 1.05f
+                    bayX - 4.95f, bayY + 3.25f, bayZ + 14.0f, -PI.toFloat() * 0.5f, 1.05f
                 )
             )
             outInstances.add(
                 SceneryInstance(
                     KeralaScenerySignBaker.busStopBoardModelId(SignAtlasLayers.Z3_SIGN_CHALAKUDY_BUS_BAY),
-                    bayX - 3.5f, bayY + 3.65f, bayZ - 14.0f, -PI.toFloat() * 0.5f, 1.05f
+                    bayX - 4.95f, bayY + 3.25f, bayZ - 14.0f, -PI.toFloat() * 0.5f, 1.05f
                 )
             )
         }
@@ -509,7 +533,11 @@ internal object KeralaZone3KitBuilder {
             val yaw = atan2(-f.tangent.x - f.right.x * side * 0.45f, -f.tangent.z - f.right.z * side * 0.45f)
             val hy = KeralaGroundHeightSampler.samplePropBaseY(hx, hzPos)
             outInstances.add(SceneryInstance(MODEL_NH544_FLEX_HOARDING, hx, hy, hzPos, yaw, 1.0f))
-            outInstances.add(SceneryInstance(KeralaScenerySignBaker.cinemaHoardingModelId(signLayer), hx, hy + 5.25f, hzPos, yaw, 1.25f))
+            val panelOffset = 0.34f
+            outInstances.add(SceneryInstance(
+                KeralaScenerySignBaker.cinemaHoardingModelId(signLayer),
+                hx + sin(yaw) * panelOffset, hy + 5.25f, hzPos - cos(yaw) * panelOffset, yaw, 1.25f
+            ))
             outCircles.add(CircleObstacleInput(hx, hzPos, 1.1f, ImpactMaterial.METAL_SIGN_POLE, "NH 544 Hoarding Pylon"))
             registerOcc(hx, hzPos, 3.0f, true)
         }
@@ -624,14 +652,14 @@ internal object KeralaZone3KitBuilder {
         mb.addTexturedBox(4.2f, 8.75f, -3.6f, 8.0f, 11.2f, 0.2f, concreteMat)
         mb.addCurvedTube(floatArrayOf(6.1f, 6.1f), floatArrayOf(11.2f, 16.4f), floatArrayOf(-1.7f, -1.7f), floatArrayOf(0.14f, 0.06f), 6, steelMat, capTop = true)
         mb.addCurvedTube(floatArrayOf(-5.5f, -5.5f), floatArrayOf(8.75f, 10.3f), floatArrayOf(-2.0f, -2.0f), floatArrayOf(0.85f, 0.85f), 10, tankMat, capTop = true)
-        mb.addTexturedBox(-8.7f, 8.65f, -5.2f, 8.7f, 8.80f, 4.4f, roofMat, uScaleTop = 5f, vScaleTop = 3f)
+        mb.addTexturedBox(-8.7f, 8.76f, -5.2f, 8.7f, 8.84f, 4.4f, roofMat, uScaleTop = 5f, vScaleTop = 3f)
         val lod0 = mb.build()
         return SceneryModelAsset(MODEL_PALIYEKKARA_TOLL_OFFICE, SceneryAtlasGroup.BUILDINGS_AND_PROPS, 9.4f, 7.2f, 16.6f, lod0, lod0, lod0, lod0MaxDist = 160f, lod1MaxDist = 360f, maxDrawDist = 620f)
     }
 
     private fun buildPaliyekkaraServiceCanopy(): SceneryModelAsset {
         val mb = SceneryMeshBuilder(170, 140)
-        val shedMat = SceneryMatFlags.packMat(BuildingAtlasLayers.BUSSTAND_BLUE_CORRUGATED_SHED, SceneryMatFlags.GLOSSY_METAL)
+        val shedMat = SceneryMatFlags.packMat(BuildingAtlasLayers.BUSSTAND_BLUE_CORRUGATED_SHED, SceneryMatFlags.ROUGH_RELIEF)
         val steelMat = SceneryMatFlags.packMat(BuildingAtlasLayers.RAILWAY_OHE_GALVANISED_STEEL, SceneryMatFlags.GLOSSY_METAL)
         val wallMat = SceneryMatFlags.packMat(BuildingAtlasLayers.WALL_CREAM_WEATHERED, SceneryMatFlags.ROUGH_RELIEF)
         val shopMat = SceneryMatFlags.packMat(BuildingAtlasLayers.GOODS_TEA_CABINET_SACKS, SceneryMatFlags.ROUGH_RELIEF)
@@ -762,7 +790,7 @@ internal object KeralaZone3KitBuilder {
         val mb = SceneryMeshBuilder(220, 180)
         val logMat = SceneryMatFlags.packMat(BuildingAtlasLayers.TIMBER_LOG_STACK, SceneryMatFlags.ROUGH_RELIEF)
         val latMat = SceneryMatFlags.packMat(BuildingAtlasLayers.WALL_LATERITE_TERRACOTTA, SceneryMatFlags.ROUGH_RELIEF)
-        val tinMat = SceneryMatFlags.packMat(BuildingAtlasLayers.ROOF_CORRUGATED_TIN, SceneryMatFlags.GLOSSY_METAL)
+        val tinMat = SceneryMatFlags.packMat(BuildingAtlasLayers.ROOF_CORRUGATED_TIN, SceneryMatFlags.ROUGH_RELIEF)
         val poleMat = SceneryMatFlags.packMat(BuildingAtlasLayers.METAL_RUSTED_IRON_POLE, SceneryMatFlags.GLOSSY_METAL)
         // Laterite compound plinth + open sawmill shed + towering stacked Nilambur teak & rosewood log piles!
         mb.addTexturedBox(-8.4f, -0.2f, -5.6f, 8.4f, 0.35f, 5.6f, latMat, uScaleFront = 6f)
@@ -771,6 +799,7 @@ internal object KeralaZone3KitBuilder {
             mb.addTexturedBox(px - 0.14f, 0.35f, -4.6f, px + 0.14f, 4.45f, -4.3f, poleMat)
             mb.addTexturedBox(px - 0.14f, 0.35f, 2.8f, px + 0.14f, 4.45f, 3.1f, poleMat)
         }
+        mb.addTexturedBox(-4.25f, 3.64f, 2.82f, 4.25f, 4.42f, 3.1f, poleMat)
         addGableRoof(mb, 0f, 4.40f, -0.75f, 8.6f, 4.45f, 1.65f, tinMat)
         // Massive stacked timber log bays
         mb.addTexturedBox(-7.4f, 0.35f, -3.8f, -1.2f, 2.45f, 1.8f, logMat, uScaleFront = 3f, uScaleSide = 3f, uScaleTop = 3f)

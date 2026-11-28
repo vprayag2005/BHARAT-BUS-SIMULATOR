@@ -107,7 +107,9 @@ internal data class SceneryInstance(
     val halfX: Float = 1f,
     val halfZ: Float = 1f,
     val leanX: Float = 0f,
-    val leanZ: Float = 0f
+    val leanZ: Float = 0f,
+    // Applied to rectangular panels when their vertices are merged into a static chunk.
+    val staticWidthScale: Float = 1f
 )
 
 /**
@@ -410,7 +412,7 @@ internal class SceneryMeshBuilder(
         val ring = IntArray((stacks + 1) * (slices + 1))
         for (i in 0..stacks) {
             val phi = (i.toFloat() / stacks.toFloat()) * PI.toFloat()
-            val sp = sin(phi)
+            val sp = if (i == 0 || i == stacks) 0f else sin(phi)
             val cp = cos(phi)
             val ao = (aoBase + 0.22f * ((cp + 1f) * 0.5f)).coerceIn(0.45f, 1.0f)
             val vCoord = if (vTile > 1.01f) {
@@ -440,8 +442,9 @@ internal class SceneryMeshBuilder(
                 val b = ring[i * (slices + 1) + j + 1]
                 val c = ring[(i + 1) * (slices + 1) + j + 1]
                 val d = ring[(i + 1) * (slices + 1) + j]
-                addTriangle(a, b, c)
-                addTriangle(a, c, d)
+                // Every slice shares the same vertex position at each pole.
+                if (i != 0) addTriangle(a, b, c)
+                if (i != stacks - 1) addTriangle(a, c, d)
             }
         }
     }

@@ -185,15 +185,26 @@ internal object KeralaZone5KitBuilder {
             val rightClear = isRoadClear(px + f.tangent.x * endSpan, pz + f.tangent.z * endSpan, depthClear)
             val clearR = (maxOf(halfX, halfZ) * scale).coerceAtLeast(3.2f)
             if (!isRoadClear(px, pz, depthClear) || !leftClear || !rightClear || !isClearOfZone5Preserved(px, pz, depthClear)) return false
-            val yaw = atan2(-f.right.x * side, -f.right.z * side)
+            val faceX = -f.right.x * side
+            val faceZ = -f.right.z * side
+            val signYaw = atan2(faceX, -faceZ)
+            val yaw = atan2(-faceX, faceZ)
             val baseY = KeralaGroundHeightSampler.sampleBuildingBaseY(px, pz, halfX * scale, halfZ * scale, yaw)
             outInstances.add(SceneryInstance(modelId, px, baseY, pz, yaw, scale))
             addSolidObb(px, pz, halfX * scale, halfZ * scale, yaw, label)
             registerOcc(px, pz, clearR, true)
             if (signLayer >= 0) {
-                val sx = px - f.right.x * side * (halfZ * scale + 0.36f)
-                val sz = pz - f.right.z * side * (halfZ * scale + 0.36f)
-                outInstances.add(SceneryInstance(KeralaScenerySignBaker.shopFasciaModelId(signLayer), sx, baseY + signY, sz, yaw, 0.96f))
+                val (frontExtent, clearSignY) = when (modelId) {
+                    MODEL_GVR_PILGRIM_LODGE -> 5.45f to 3.25f
+                    MODEL_GVR_PRASADAM_FLOWER_STALL -> 3.40f to 2.28f
+                    MODEL_GVR_SILK_GOLD_SHOWROOM -> 5.25f to 3.25f
+                    MODEL_CVK_FISH_MARKET_HALL -> 5.05f to 3.20f
+                    else -> halfZ to signY
+                }
+                val sx = px + faceX * (frontExtent * scale + 0.25f)
+                val sz = pz + faceZ * (frontExtent * scale + 0.25f)
+                val wScale = ((halfX * 2f * scale * 0.88f) / 6.2f).coerceIn(0.45f, 1.35f)
+                outInstances.add(SceneryInstance(KeralaScenerySignBaker.streetFasciaModelId(signLayer), sx, baseY + clearSignY * scale, sz, signYaw, scale, staticWidthScale = wScale))
             }
             return true
         }
@@ -246,7 +257,7 @@ internal object KeralaZone5KitBuilder {
 
         // Sacred Banyan, Peepal & Coconut palms framing Guruvayur Rudratheertham pond & temple precinct
         val gvrSacredTrees = listOf(
-            Triple(-2638f, 1310f, "banyan"), Triple(-2570f, 1310f, "peepal"),
+            Triple(-2638f, 1310f, "peepal"), Triple(-2570f, 1310f, "peepal"),
             Triple(-2602f, 1336f, "coconut_palm"), Triple(-2586f, 1338f, "coconut_palm"),
             Triple(-2640f, 1244f, "peepal"), Triple(-2568f, 1244f, "coconut_palm")
         )
@@ -525,7 +536,7 @@ internal object KeralaZone5KitBuilder {
         val mb = SceneryMeshBuilder(220, 180)
         val platMat = SceneryMatFlags.packMat(BuildingAtlasLayers.RAILWAY_PLATFORM_GRANITE_TACTILE, SceneryMatFlags.ROUGH_RELIEF)
         val trussMat = SceneryMatFlags.packMat(BuildingAtlasLayers.TRUSS_SPACEFRAME_STEEL, SceneryMatFlags.GLOSSY_METAL)
-        val roofMat = SceneryMatFlags.packMat(BuildingAtlasLayers.BUSSTAND_BLUE_CORRUGATED_SHED, SceneryMatFlags.GLOSSY_METAL)
+        val roofMat = SceneryMatFlags.packMat(BuildingAtlasLayers.BUSSTAND_BLUE_CORRUGATED_SHED, SceneryMatFlags.ROUGH_RELIEF)
         val wallMat = SceneryMatFlags.packMat(BuildingAtlasLayers.WALL_CREAM_WEATHERED, SceneryMatFlags.ROUGH_RELIEF)
 
         // Wide Guruvayur pilgrimage bus terminal concourse platform + blue sawtooth roof + ticket kiosk
@@ -610,7 +621,7 @@ internal object KeralaZone5KitBuilder {
     private fun buildCvkFishMarketHall(): SceneryModelAsset {
         val mb = SceneryMeshBuilder(220, 180)
         val fishWallMat = SceneryMatFlags.packMat(BuildingAtlasLayers.COASTAL_FISH_MARKET_TILES, SceneryMatFlags.GLOSSY_METAL)
-        val roofMat = SceneryMatFlags.packMat(BuildingAtlasLayers.BUSSTAND_BLUE_CORRUGATED_SHED, SceneryMatFlags.GLOSSY_METAL)
+        val roofMat = SceneryMatFlags.packMat(BuildingAtlasLayers.BUSSTAND_BLUE_CORRUGATED_SHED, SceneryMatFlags.ROUGH_RELIEF)
         val plinthMat = SceneryMatFlags.packMat(BuildingAtlasLayers.FOOTPATH_TILE_DRAIN_SLAB, SceneryMatFlags.ROUGH_RELIEF)
         val poleMat = SceneryMatFlags.packMat(BuildingAtlasLayers.TRUSS_SPACEFRAME_STEEL, SceneryMatFlags.GLOSSY_METAL)
 
@@ -751,7 +762,7 @@ internal object KeralaZone5KitBuilder {
     private fun buildNtkTollAdminRestBay(): SceneryModelAsset {
         val mb = SceneryMeshBuilder(220, 180)
         val acpMat = SceneryMatFlags.packMat(BuildingAtlasLayers.NH544_TOLL_ADMIN_BLUE_ACP, SceneryMatFlags.GLOSSY_METAL)
-        val roofMat = SceneryMatFlags.packMat(BuildingAtlasLayers.BUSSTAND_BLUE_CORRUGATED_SHED, SceneryMatFlags.GLOSSY_METAL)
+        val roofMat = SceneryMatFlags.packMat(BuildingAtlasLayers.BUSSTAND_BLUE_CORRUGATED_SHED, SceneryMatFlags.ROUGH_RELIEF)
         val plinthMat = SceneryMatFlags.packMat(BuildingAtlasLayers.FOOTPATH_TILE_DRAIN_SLAB, SceneryMatFlags.ROUGH_RELIEF)
         val trussMat = SceneryMatFlags.packMat(BuildingAtlasLayers.TRUSS_SPACEFRAME_STEEL, SceneryMatFlags.GLOSSY_METAL)
 

@@ -10,6 +10,7 @@ import com.bharatbussim.game.model.ThrissurTrafficSystem
 import com.bharatbussim.game.model.TrafficSignalAspect
 import com.bharatbussim.game.model.Vec3
 import com.bharatbussim.game.scenery.buildings.BuildingAtlasLayers
+import com.bharatbussim.game.scenery.buildings.KeralaBuildingMeshGenerator
 import com.bharatbussim.game.scenery.buildings.KeralaZone3KitBuilder
 import com.bharatbussim.game.scenery.buildings.KeralaZone4KitBuilder
 import com.bharatbussim.game.scenery.props.KeralaPropsMeshGenerator
@@ -99,6 +100,112 @@ class KeralaFinalFullWorldAuditTest {
 
             roadGrid = RoadGraphChunkGrid(chunkSizeM = 100f)
             roadGrid.rebuildFromRoads(roads, corridorPaddingCells = KeralaSceneryGlSystem.CORRIDOR_PADDING_CELLS)
+        }
+    }
+
+    @Test
+    fun everyBuildableVergeHasATreeOrBuildingOnItsOwnSide() {
+        val grid = KeralaTreeCorridorProvider.buildRoadSegmentGrid(roads)
+        val signs = KeralaTreeCorridorProvider.buildSignClearanceCircles(roads)
+        val junctions = ThrissurRoadRepository.getJunctionBellmouths()
+        val gores = ThrissurRoadRepository.getMergeGores()
+        val ends = ThrissurRoadRepository.getRoadEndCaps()
+        val obstacles = KeralaWorldSceneryProvider.getBuildingColliders(roads)
+        val missing = mutableListOf<String>()
+        var protected = 0
+        var samples = 0
+        for (road in roads) {
+            if (road.id.endsWith("_TUBE") || road.frames.size < 2) continue
+            for (side in listOf(-1, 1)) {
+                var station = 2f
+                while (station < road.frames.last().cumulativeDist) {
+                    val f = KeralaTreeCorridorProvider.interpolateFrameAtDist(road.frames, station)
+                    station += 4f
+                    samples++
+                    val nx = f.right.x * side
+                    val nz = f.right.z * side
+                    val edge = KeralaTreeCorridorProvider.computeOuterShoulderOffsetM(road, f)
+                    val gx = floor(f.pos.x / 100f).toInt()
+                    val gz = floor(f.pos.z / 100f).toInt()
+                    val nearby = (-1..1).flatMap { dx -> (-1..1).flatMap { dz ->
+                        chunkMap[packChunk(gx + dx, gz + dz)].orEmpty()
+                    } }
+                    fun coveredTo(maxDepth: Float) = nearby.any { i ->
+                        val tree = i.modelId.startsWith("tree_")
+                        if (!tree && !i.modelId.startsWith("bldg_")) return@any false
+                        val dx = i.cx - f.pos.x
+                        val dz = i.cz - f.pos.z
+                        val depth = nx * dx + nz * dz - edge
+                        val extent = if (tree) 0f else hypot(i.halfX, i.halfZ)
+                        depth >= -3f - extent && depth <= maxDepth + extent && depth + edge > 0f &&
+                            abs(dx * nz - dz * nx) <= 10f + extent
+                    }
+                    if (coveredTo(16f)) continue
+                    fun openAt(offset: Float): Boolean {
+                        val x = f.pos.x + nx * (edge + offset)
+                        val z = f.pos.z + nz * (edge + offset)
+                        return KeralaTreeCorridorProvider.isClearOfPreservedLandmarks(x, z, false) &&
+                            !KeralaGroundHeightSampler.isOverBridgeEmbankmentOrWater(x, z, 2.5f) &&
+                            KeralaTreeCorridorProvider.isClearOfRoadGrid(x, z, 5f, grid) &&
+                            isPointClearOfAllRoads(x, z, roads, 0.25f) &&
+                            KeralaTreeCorridorProvider.isClearOfSigns(x, z, signs) &&
+                            KeralaTreeCorridorProvider.isClearOfJunctions(x, z, 2.5f, junctions, gores, ends) &&
+                            obstacles.none { o -> KeralaGroundHeightSampler.isPointInsideExpandedObb(x, z, o, 5f) } &&
+                            nearby.none { i ->
+                                (i.modelId.startsWith("z") || i.modelId.startsWith("prop_") || i.modelId.startsWith("sign_")) &&
+                                    hypot(i.cx - x, i.cz - z) < hypot(i.halfX, i.halfZ) + 5f
+                            }
+                    }
+                    if (!openAt(6f) && !openAt(12f) && coveredTo(48f)) continue
+                    if (listOf(6f, 12f, 21f, 35f, 44f).any(::openAt)) missing.add("${road.id} side $side at ${f.cumulativeDist.toInt()}m") else protected++
+                }
+            }
+        }
+        println("Verge audit: $samples samples, $protected protected, ${missing.size} open gaps")
+        assertTrue("Open roadside gaps: ${missing.take(25)}", missing.isEmpty())
+    }
+
+    @Test
+    fun commercialFasciasAndSwarajHoardingsAlignWithTheirMounts() {
+        val archetypes = KeralaBuildingMeshGenerator.allCommercialArchetypes.associateBy { it.id }
+        val shops = bundle.instances.filter { it.modelId in archetypes }
+        val fascias = bundle.instances.filter { it.modelId.startsWith(KeralaScenerySignBaker.STREET_FASCIA_PREFIX) }
+        val roundHoardingIds = setOf(
+            SignAtlasLayers.Z1_HOARDING_SWARAJ_SILKS, SignAtlasLayers.Z1_HOARDING_SWARAJ_GOLD,
+            SignAtlasLayers.BANNER_POORAM_FESTIVAL, SignAtlasLayers.BANNER_ONAM_OFFER
+        ).map(KeralaScenerySignBaker::cinemaHoardingModelId).toSet()
+        val roundHoardings = bundle.instances.filter {
+            it.modelId in roundHoardingIds && hypot(it.cx - 3.1f, it.cz - 18f) in 66f..122f
+        }
+        var checkedShops = 0
+        for (shop in shops) {
+            val arch = archetypes.getValue(shop.modelId)
+            val mountOffset = (arch.depthM * 0.5f + 0.285f) * shop.scale
+            val x = shop.cx + sin(shop.yawRad) * mountOffset
+            val z = shop.cz - cos(shop.yawRad) * mountOffset
+            val y = shop.baseY + (arch.floorHeightM - 0.075f - KeralaScenerySignBaker.STREET_FASCIA_HEIGHT_M) * shop.scale
+            val fascia = fascias.firstOrNull {
+                abs(it.cx - x) < 0.01f && abs(it.cz - z) < 0.01f && abs(it.baseY - y) < 0.01f &&
+                    abs(it.yawRad - shop.yawRad) < 0.001f
+            }
+            requireNotNull(fascia) { "Missing attached fascia for ${shop.modelId} at (${shop.cx}, ${shop.cz})" }
+            assertTrue("Missing fascia asset ${fascia.modelId}", fascia.modelId in bundle.assets)
+            assertTrue("Fascia extends past ${shop.modelId}", fascia.halfX <= shop.halfX)
+            checkedShops++
+        }
+        assertTrue("Expected generated commercial shops", checkedShops > 100)
+        assertTrue("Expected attached hoardings around Swaraj Round", roundHoardings.isNotEmpty())
+        for (sign in roundHoardings) {
+            assertTrue("Unattached hoarding ${sign.modelId} at (${sign.cx}, ${sign.cz})", shops.any { shop ->
+                val arch = archetypes.getValue(shop.modelId)
+                val dx = sign.cx - shop.cx
+                val dz = sign.cz - shop.cz
+                arch.hasRooftopSignMount && abs(sign.yawRad - shop.yawRad) < 0.001f &&
+                    abs(dx * cos(shop.yawRad) + dz * sin(shop.yawRad)) < 0.01f &&
+                    abs(-dx * sin(shop.yawRad) + dz * cos(shop.yawRad) + 0.095f * sign.scale -
+                        (arch.upperFrontZ + arch.rooftopSignFrameFrontOffset) * shop.scale) < 0.01f &&
+                    abs(sign.baseY - shop.baseY - (arch.totalHeightM + 0.05f) * shop.scale) < 0.01f
+            })
         }
     }
 
@@ -516,20 +623,26 @@ class KeralaFinalFullWorldAuditTest {
             return false
         }
 
+        var totalSideSamples = 0
+        var emptySideSamples = 0
+        var worstSideRun = 0
+        var worstSideRoad = ""
+
         for (road in roads) {
             if (road.id.contains("KUTHIRAN_LEFT_TUBE") || road.id.contains("KUTHIRAN_RIGHT_TUBE")) continue
             if (road.id.contains("TERMINAL") || road.id.contains("STATION") || road.id.contains("SAKTHAN_STAND") || road.id.contains("VADAKKE")) continue
             var lastSampleDist = -100f
             var curEmptyRun = 0
+            val sideRuns = intArrayOf(0, 0)
             for (f in road.frames) {
                 if (f.cumulativeDist - lastSampleDist < 25f) continue
                 lastSampleDist = f.cumulativeDist
                 val y = ShoranurRailwaySystem.computeRoadSurfaceY(f.pos.x, f.pos.z)
                 // Skip elevated bridge decks/ramps, toll plazas, and Kuthiran tunnel portals
-                if (y > 0.55f) { curEmptyRun = 0; continue }
-                if (f.pos.x in 2050f..3220f && f.pos.z in 1020f..1220f) { curEmptyRun = 0; continue }
-                if (abs(f.pos.x - Zone3Nh544SouthRenderer.TOLL_CENTER_X) < 75f && abs(f.pos.z - Zone3Nh544SouthRenderer.TOLL_CENTER_Z) < 120f) { curEmptyRun = 0; continue }
-                if (abs(f.pos.x - Zone5Nh66CoastalRenderer.NATTIKA_CENTER_X) < 75f && abs(f.pos.z - Zone5Nh66CoastalRenderer.NATTIKA_CENTER_Z) < 120f) { curEmptyRun = 0; continue }
+                if (y > 0.55f) { curEmptyRun = 0; sideRuns[0] = 0; sideRuns[1] = 0; continue }
+                if (f.pos.x in 2130f..3150f && f.pos.z in 1035f..1245f) { curEmptyRun = 0; sideRuns[0] = 0; sideRuns[1] = 0; continue }
+                if (abs(f.pos.x - Zone3Nh544SouthRenderer.TOLL_CENTER_X) < 75f && abs(f.pos.z - Zone3Nh544SouthRenderer.TOLL_CENTER_Z) < 120f) { curEmptyRun = 0; sideRuns[0] = 0; sideRuns[1] = 0; continue }
+                if (abs(f.pos.x - Zone5Nh66CoastalRenderer.NATTIKA_CENTER_X) < 75f && abs(f.pos.z - Zone5Nh66CoastalRenderer.NATTIKA_CENTER_Z) < 120f) { curEmptyRun = 0; sideRuns[0] = 0; sideRuns[1] = 0; continue }
 
                 totalRoadSamples++
                 val searchR = (f.halfWidthM + 36f).coerceAtLeast(42f)
@@ -543,17 +656,45 @@ class KeralaFinalFullWorldAuditTest {
                 } else {
                     curEmptyRun = 0
                 }
+
+                // Independent left (-1) and right (+1) side roadside probe
+                for (sIdx in 0..1) {
+                    val side = if (sIdx == 0) -1f else 1f
+                    if (road.id == "ROAD_SWARAJ_ROUND" && side < 0f) continue // inner Maidan
+                    val probeX = f.pos.x + f.right.x * side * (f.halfWidthM + 10.5f)
+                    val probeZ = f.pos.z + f.right.z * side * (f.halfWidthM + 10.5f)
+                    if (!ThrissurFuelStationSystem.isPointClearOfFuelStations(probeX, probeZ, 8.0f) ||
+                        ShoranurRailwaySystem.isNearRailwayTrack(probeX, probeZ, 9.0f) ||
+                        !isPointClearOfAllRoads(probeX, probeZ, roads, 0.5f)
+                    ) {
+                        sideRuns[sIdx] = 0
+                        continue
+                    }
+                    totalSideSamples++
+                    if (!hasNearbyScenery(probeX, probeZ, 26f)) {
+                        emptySideSamples++
+                        sideRuns[sIdx]++
+                        if (sideRuns[sIdx] > worstSideRun) {
+                            worstSideRun = sideRuns[sIdx]
+                            worstSideRoad = "${road.id}[side=${side.toInt()}] at (%.0f, %.0f)".format(Locale.US, probeX, probeZ)
+                        }
+                    } else {
+                        sideRuns[sIdx] = 0
+                    }
+                }
             }
         }
 
         val facingPct = if (frontageTotal > 0) (frontageFacingRoad * 100f / frontageTotal) else 100f
         val coveragePct = if (totalRoadSamples > 0) ((totalRoadSamples - emptyStretchSamples) * 100f / totalRoadSamples) else 100f
+        val sideCoveragePct = if (totalSideSamples > 0) ((totalSideSamples - emptySideSamples) * 100f / totalSideSamples) else 100f
         println(
             String.format(
                 Locale.US,
-                "Goal1RoadDriveAudit: instances=%d | terrainMis=%d | float/sink=%d | bridgeOver=%d | bldgPropIntr=%d | treeIntr=%d | treeInBldg=%d | ruralBldg=%d | bldgObbOverlap=%d | facingRoad=%.1f%% (%d/%d) | roadsideCover=%.2f%% (empty=%d/%d, maxRun=%d %s)",
+                "Goal1RoadDriveAudit: instances=%d | terrainMis=%d | float/sink=%d | bridgeOver=%d | bldgPropIntr=%d | treeIntr=%d | treeInBldg=%d | ruralBldg=%d | bldgObbOverlap=%d | facingRoad=%.1f%% (%d/%d) | roadsideCover=%.2f%% (empty=%d/%d, maxRun=%d %s) | perSideCover=%.2f%% (empty=%d/%d, maxRun=%d %s)",
                 instances.size, terrainCorridorMismatches, floatingCount, bridgeOverhangCount, roadIntrusionBldgProp, roadIntrusionTree, treeInsideBuilding,
-                ruralBuildingViolations, overlappingBuildingObbs, facingPct, frontageFacingRoad, frontageTotal, coveragePct, emptyStretchSamples, totalRoadSamples, worstEmptyRun, worstEmptyRoad
+                ruralBuildingViolations, overlappingBuildingObbs, facingPct, frontageFacingRoad, frontageTotal, coveragePct, emptyStretchSamples, totalRoadSamples, worstEmptyRun, worstEmptyRoad,
+                sideCoveragePct, emptySideSamples, totalSideSamples, worstSideRun, worstSideRoad
             )
         )
         val allSamples = terrainSamples + overlapSamples + floatSamples + bridgeSamples + intrSamples + ruralSamples + treeInBldgSamples
@@ -571,6 +712,7 @@ class KeralaFinalFullWorldAuditTest {
         assertEquals("Zero overlapping building OBBs", 0, overlappingBuildingObbs)
         assertTrue("Roadside town frontage facing nearest road ($facingPct%) must be >= 90%", facingPct >= 90.0f)
         assertTrue("End-to-end roadside scenery coverage ($coveragePct%) must be >= 98.5% (maxRun=$worstEmptyRun)", coveragePct >= 98.5f && worstEmptyRun <= 3)
+        assertTrue("Per-side roadside scenery coverage ($sideCoveragePct%) must be >= 96.0% (maxRun=$worstSideRun $worstSideRoad)", sideCoveragePct >= 96.0f && worstSideRun <= 4)
     }
 
     @Test

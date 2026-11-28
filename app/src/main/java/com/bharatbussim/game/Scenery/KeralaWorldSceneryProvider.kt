@@ -1,8 +1,10 @@
 package com.bharatbussim.game.scenery
 
 import com.bharatbussim.game.model.CircleObstacleInput
+import com.bharatbussim.game.model.ImpactMaterial
 import com.bharatbussim.game.model.ObbObstacleInput
 import com.bharatbussim.game.model.ThrissurOsmRoad
+import com.bharatbussim.game.model.ThrissurRoadRepository
 import com.bharatbussim.game.scenery.buildings.KeralaBuildingMeshGenerator
 import com.bharatbussim.game.scenery.buildings.KeralaZone1KitBuilder
 import com.bharatbussim.game.scenery.buildings.KeralaZone2KitBuilder
@@ -12,6 +14,7 @@ import com.bharatbussim.game.scenery.buildings.KeralaZone5KitBuilder
 import com.bharatbussim.game.scenery.props.KeralaPropsMeshGenerator
 import com.bharatbussim.game.scenery.signs.KeralaScenerySignBaker
 import com.bharatbussim.game.scenery.trees.KeralaTreeMeshGenerator
+import com.bharatbussim.game.scenery.trees.KeralaTreeSpeciesCatalog
 import com.bharatbussim.game.ui.isPointClearOfAllRoads
 import kotlin.math.abs
 import kotlin.math.cos
@@ -38,12 +41,16 @@ internal object KeralaWorldSceneryProvider : SceneryContentProvider {
     private const val INV_BLDG_CELL = 1.0f / BLDG_CELL_M
 
     @Volatile
-    private var cachedBundle: SceneryContentBundle? = null
-    @Volatile
-    private var cachedRoadsHash: Int = 0
+    private var cachedWorld: WorldPlacement? = null
 
     @Volatile
     private var cachedAssets: Map<String, SceneryModelAsset>? = null
+
+    private data class WorldPlacement(
+        val roads: List<ThrissurOsmRoad>,
+        val bundle: SceneryContentBundle,
+        val colliders: List<CircleObstacleInput>
+    )
 
     private data class BuildingMask(
         val cx: Float,
@@ -52,7 +59,7 @@ internal object KeralaWorldSceneryProvider : SceneryContentProvider {
         val halfZ: Float,
         val cosYaw: Float,
         val sinYaw: Float,
-        val clearRadiusSq: Float
+        val treesOnly: Boolean = false
     )
 
     fun getAllModelAssets(): Map<String, SceneryModelAsset> {
@@ -74,23 +81,21 @@ internal object KeralaWorldSceneryProvider : SceneryContentProvider {
         }
     }
 
-    override fun buildContent(roads: List<ThrissurOsmRoad>): SceneryContentBundle {
-        val hash = System.identityHashCode(roads) xor roads.size
-        cachedBundle?.let { if (cachedRoadsHash == hash) return it }
+    override fun buildContent(roads: List<ThrissurOsmRoad>): SceneryContentBundle = resolveWorld(roads).bundle
 
+    private fun resolveWorld(roads: List<ThrissurOsmRoad>): WorldPlacement {
+        cachedWorld?.let { if (it.roads === roads) return it }
         synchronized(this) {
-            cachedBundle?.let { if (cachedRoadsHash == hash) return it }
+            cachedWorld?.let { if (it.roads === roads) return it }
 
             val allAssets = getAllModelAssets()
             if (roads.isEmpty()) {
-                val empty = SceneryContentBundle(allAssets, emptyList())
-                cachedBundle = empty
-                cachedRoadsHash = hash
-                return empty
+                return WorldPlacement(roads, SceneryContentBundle(allAssets, emptyList()), emptyList())
             }
 
             val townPlacement = KeralaScenerySeededPlacer.ensureArchitectureAndPropsBuilt(roads)
             val treeCorridor = KeralaTreeCorridorProvider.buildContent(roads)
+            val landUse = KeralaRoadLandUseMap.buildOrGet(roads)
 
             // Build spatial mask from all placed buildings & obbs + road segment grid so ZERO trees
             // (including Zone 1..5 kit trees & corridor foliage) ever clip into buildings or intrude on roads!
@@ -100,15 +105,24 @@ internal object KeralaWorldSceneryProvider : SceneryContentProvider {
             val combined = ArrayList<SceneryInstance>(
                 townPlacement.instances.size + treeCorridor.instances.size
             )
+            fun crownClearance(inst: SceneryInstance): Float {
+                val asset = allAssets.getValue(inst.modelId)
+                val lean = hypot(inst.leanX, inst.leanZ) * asset.heightY
+                return max(2.2f, (max(asset.halfX, asset.halfZ) + lean) * inst.scale + 0.35f)
+            }
+
             for (i in 0 until townPlacement.instances.size) {
                 val inst = townPlacement.instances[i]
                 val inInnerMaidan = hypot(inst.cx - 3.1f, inst.cz - 18.0f) < 56f
-                if (inst.modelId.startsWith("tree_") && inst.baseY <= 10.0f) {
-                    // Ground/foothill tree placed by town or zone kits: enforce 1.52m+ building & road clearance (allow Aalthara planters inside Maidan)!
-                    val bldgMargin = if (inInnerMaidan) 0.15f else 1.55f
-                    if (!isClearOfBuildingMasks(inst.cx, inst.cz, bldgMargin, maskGrid)) continue
-                    if (!isPointClearOfAllRoads(inst.cx, inst.cz, roads, 0.25f)) continue
-                    if (!KeralaTreeCorridorProvider.isClearOfRoadGrid(inst.cx, inst.cz, 0.15f, roadSegGrid)) continue
+                if (inst.modelId.startsWith("tree_") || inst.modelId.startsWith("flora_far_")) {
+                    if (landUse.isDevelopedStreetAt(inst.cx, inst.cz)) continue
+                }
+                if (inst.modelId.startsWith("tree_")) {
+                    val bldgMargin = if (inInnerMaidan) 0.15f else crownClearance(inst)
+                    if (!isClearOfBuildingMasks(inst.cx, inst.cz, bldgMargin, maskGrid, isTree = true)) continue
+                    if (inst.baseY <= 10f &&
+                        (!isPointClearOfAllRoads(inst.cx, inst.cz, roads, 0.25f) ||
+                            !KeralaTreeCorridorProvider.isClearOfRoadGrid(inst.cx, inst.cz, 0.15f, roadSegGrid))) continue
                 } else if (inst.modelId.startsWith("flora_") && !inst.modelId.startsWith("flora_far_") && inst.baseY <= 10.0f) {
                     val clutterMargin = if (inInnerMaidan) 0.15f else 1.52f
                     if (!isClearOfBuildingMasks(inst.cx, inst.cz, clutterMargin, maskGrid)) continue
@@ -118,22 +132,31 @@ internal object KeralaWorldSceneryProvider : SceneryContentProvider {
 
             for (i in 0 until treeCorridor.instances.size) {
                 val inst = treeCorridor.instances[i]
+                val isTree = inst.modelId.startsWith("tree_")
                 val isFarBackdrop = inst.modelId.startsWith("flora_far_")
+                if ((isTree || isFarBackdrop) && landUse.isDevelopedStreetAt(inst.cx, inst.cz)) continue
                 if (isFarBackdrop) {
                     combined.add(inst)
                     continue
                 }
-                val isTree = inst.modelId.startsWith("tree_")
-                val clearanceM = if (isTree) 2.2f else 1.52f
-                if (isClearOfBuildingMasks(inst.cx, inst.cz, clearanceM, maskGrid)) {
+                val clearanceM = if (isTree) crownClearance(inst) else 1.52f
+                if (isClearOfBuildingMasks(inst.cx, inst.cz, clearanceM, maskGrid, isTree = isTree)) {
                     combined.add(inst)
                 }
             }
 
-            val bundle = SceneryContentBundle(allAssets, combined)
-            cachedBundle = bundle
-            cachedRoadsHash = hash
-            return bundle
+            val treeLocations = HashSet<Pair<Float, Float>>()
+            for (inst in combined) {
+                if (inst.modelId.startsWith("tree_")) treeLocations.add(inst.cx to inst.cz)
+            }
+            val colliders = ArrayList<CircleObstacleInput>()
+            for (obstacle in townPlacement.treeCircles + KeralaTreeCorridorProvider.getTreeTrunkColliders(roads)) {
+                if (obstacle.material != ImpactMaterial.TREE_WOOD ||
+                    obstacle.cx to obstacle.cz in treeLocations) colliders.add(obstacle)
+            }
+            fillRoadsideGaps(roads, maskGrid, roadSegGrid, allAssets, combined, colliders)
+
+            return WorldPlacement(roads, SceneryContentBundle(allAssets, combined), colliders).also { cachedWorld = it }
         }
     }
 
@@ -142,32 +165,103 @@ internal object KeralaWorldSceneryProvider : SceneryContentProvider {
         return KeralaScenerySeededPlacer.ensureArchitectureAndPropsBuilt(roads).buildingObbs
     }
 
-    fun getPropAndTreeColliders(roads: List<ThrissurOsmRoad>): List<CircleObstacleInput> {
-        if (roads.isEmpty()) return emptyList()
-        val townPlacement = KeralaScenerySeededPlacer.ensureArchitectureAndPropsBuilt(roads)
-        val maskGrid = buildBuildingMaskGrid(townPlacement.buildingObbs, townPlacement.instances)
-        val roadSegGrid = KeralaTreeCorridorProvider.buildRoadSegmentGrid(roads)
-        val corridorTrunks = KeralaTreeCorridorProvider.getTreeTrunkColliders(roads)
+    fun getPropAndTreeColliders(roads: List<ThrissurOsmRoad>): List<CircleObstacleInput> =
+        if (roads.isEmpty()) emptyList() else resolveWorld(roads).colliders
 
-        val out = ArrayList<CircleObstacleInput>(townPlacement.treeCircles.size + corridorTrunks.size)
-        for (i in 0 until townPlacement.treeCircles.size) {
-            val c = townPlacement.treeCircles[i]
-            if (c.material == com.bharatbussim.game.model.ImpactMaterial.TREE_WOOD) {
-                val inInnerMaidan = hypot(c.cx - 3.1f, c.cz - 18.0f) < 56f
-                val bldgMargin = if (inInnerMaidan) 0.15f else 1.55f
-                if (!isClearOfBuildingMasks(c.cx, c.cz, bldgMargin, maskGrid)) continue
-                if (!isPointClearOfAllRoads(c.cx, c.cz, roads, 0.25f)) continue
-                if (!KeralaTreeCorridorProvider.isClearOfRoadGrid(c.cx, c.cz, 0.15f, roadSegGrid)) continue
-            }
-            out.add(c)
+    private fun fillRoadsideGaps(
+        roads: List<ThrissurOsmRoad>,
+        buildingMasks: HashMap<Long, ArrayList<BuildingMask>>,
+        roadGrid: HashMap<Long, ArrayList<KeralaTreeCorridorProvider.RoadClearSeg>>,
+        assets: Map<String, SceneryModelAsset>,
+        instances: MutableList<SceneryInstance>,
+        colliders: MutableList<CircleObstacleInput>
+    ) {
+        val frontages = instances.filter { it.modelId.startsWith("bldg_") }.map {
+            ObbObstacleInput(it.cx, it.cz, cos(it.yawRad), sin(it.yawRad), it.halfX, it.halfZ,
+                ImpactMaterial.CONCRETE_BUILDING, it.modelId)
         }
-        for (i in 0 until corridorTrunks.size) {
-            val c = corridorTrunks[i]
-            if (isClearOfBuildingMasks(c.cx, c.cz, 1.8f, maskGrid)) {
-                out.add(c)
+        val frontageGrid = buildBuildingMaskGrid(frontages, emptyList())
+        val signs = KeralaTreeCorridorProvider.buildSignClearanceCircles(roads)
+        val junctions = ThrissurRoadRepository.getJunctionBellmouths()
+        val mergeGores = ThrissurRoadRepository.getMergeGores()
+        val endCaps = ThrissurRoadRepository.getRoadEndCaps()
+        val treeGrid = HashMap<Long, MutableList<SceneryInstance>>()
+        fun registerTree(tree: SceneryInstance) {
+            val gx = floor(tree.cx * INV_BLDG_CELL).toInt()
+            val gz = floor(tree.cz * INV_BLDG_CELL).toInt()
+            treeGrid.getOrPut(packCell(gx, gz)) { ArrayList() }.add(tree)
+        }
+        for (tree in instances) {
+            if (tree.modelId.startsWith("tree_")) registerTree(tree)
+        }
+
+        fun hasTreeOnVerge(x: Float, z: Float, nx: Float, nz: Float): Boolean {
+            val gx = floor(x * INV_BLDG_CELL).toInt()
+            val gz = floor(z * INV_BLDG_CELL).toInt()
+            for (cx in (gx - 1)..(gx + 1)) {
+                for (cz in (gz - 1)..(gz + 1)) {
+                    val trees = treeGrid[packCell(cx, cz)] ?: continue
+                    for (tree in trees) {
+                        val dx = tree.cx - x
+                        val dz = tree.cz - z
+                        if (dx * nx + dz * nz in -3.5f..4f && abs(dx * nz - dz * nx) <= 6.5f) return true
+                    }
+                }
+            }
+            return false
+        }
+
+        val speciesIds = listOf("coconut_palm", "jackfruit", "mango", "neem")
+        val setbacks = floatArrayOf(4f, 6f, 9f, 12f, 16f, 21f, 27f, 35f, 44f, 58f, 76f)
+        for (road in roads) {
+            if (road.frames.size < 2 || road.id.endsWith("_TUBE")) continue
+            val rng = DeterministicRng(road.id.hashCode().toLong() xor 28193L)
+            val end = road.frames.last().cumulativeDist
+            for (side in intArrayOf(-1, 1)) {
+                var distance = 0f
+                while (distance < end + 2f) {
+                    val f = KeralaTreeCorridorProvider.interpolateFrameAtDist(road.frames, distance.coerceAtMost(end))
+                    distance += 2f
+                    val nx = f.right.x * side
+                    val nz = f.right.z * side
+                    val shoulder = KeralaTreeCorridorProvider.computeOuterShoulderOffsetM(road, f)
+                    val probeX = f.pos.x + nx * (shoulder + 6f)
+                    val probeZ = f.pos.z + nz * (shoulder + 6f)
+                    if (hasTreeOnVerge(probeX, probeZ, nx, nz) ||
+                        !isClearOfBuildingMasks(probeX, probeZ, 5f, frontageGrid)) continue
+
+                    val species = KeralaTreeSpeciesCatalog.byId.getValue(speciesIds[rng.nextInt(speciesIds.size)])
+                    val model = KeralaTreeSpeciesCatalog.modelId(species.id, rng.nextInt(KeralaTreeSpeciesCatalog.VARIANTS_PER_SPECIES))
+                    val preferredScale = rng.range(0.84f, 1.06f)
+                    val asset = assets.getValue(model)
+                    val radius = max(asset.halfX, asset.halfZ)
+                    for (setback in setbacks) {
+                        val x = f.pos.x + nx * (shoulder + setback)
+                        val z = f.pos.z + nz * (shoulder + setback)
+                        if (hasTreeOnVerge(x, z, nx, nz)) break
+                        val scale = if (setback <= 12f) minOf(preferredScale, 4.4f / radius) else preferredScale
+                        val crown = radius * scale
+                        if (!isClearOfBuildingMasks(x, z, crown + 0.5f, buildingMasks, isTree = true) ||
+                            !KeralaTreeCorridorProvider.isClearOfRoadGrid(x, z, crown + 0.25f, roadGrid) ||
+                            !isPointClearOfAllRoads(x, z, roads, 0.25f) ||
+                            !KeralaTreeCorridorProvider.isClearOfJunctions(x, z, 2.5f, junctions, mergeGores, endCaps) ||
+                            !KeralaTreeCorridorProvider.isClearOfSigns(x, z, signs) ||
+                            !KeralaTreeCorridorProvider.isClearOfPreservedLandmarks(x, z, allowPaddyZone = false) ||
+                            KeralaGroundHeightSampler.isOverBridgeEmbankmentOrWater(x, z, 2.5f)) continue
+
+                        val tree = SceneryInstance(
+                            model, x, KeralaGroundHeightSampler.sampleTreeBaseY(x, z), z, rng.range(0f, 6.283185f),
+                            scale, species.leafTintR, species.leafTintG, species.leafTintB, crown, crown
+                        )
+                        instances.add(tree)
+                        registerTree(tree)
+                        colliders.add(CircleObstacleInput(x, z, (species.trunkRadiusM * scale).coerceAtLeast(0.24f),
+                            ImpactMaterial.TREE_WOOD, species.commonName))
+                        break
+                    }
+                }
             }
         }
-        return out
     }
 
     private fun buildBuildingMaskGrid(
@@ -175,19 +269,20 @@ internal object KeralaWorldSceneryProvider : SceneryContentProvider {
         instances: List<SceneryInstance>
     ): HashMap<Long, ArrayList<BuildingMask>> {
         val grid = HashMap<Long, ArrayList<BuildingMask>>(1024)
-        for (i in 0 until obbs.size) {
-            val o = obbs[i]
-            val r = hypot(o.halfX, o.halfZ) + 2.5f
-            val mask = BuildingMask(o.cx, o.cz, o.halfX, o.halfZ, o.cosYaw, o.sinYaw, r * r)
-            val gx0 = floor((o.cx - r) * INV_BLDG_CELL).toInt()
-            val gx1 = floor((o.cx + r) * INV_BLDG_CELL).toInt()
-            val gz0 = floor((o.cz - r) * INV_BLDG_CELL).toInt()
-            val gz1 = floor((o.cz + r) * INV_BLDG_CELL).toInt()
+        fun addMask(mask: BuildingMask, r: Float) {
+            val gx0 = floor((mask.cx - r) * INV_BLDG_CELL).toInt()
+            val gx1 = floor((mask.cx + r) * INV_BLDG_CELL).toInt()
+            val gz0 = floor((mask.cz - r) * INV_BLDG_CELL).toInt()
+            val gz1 = floor((mask.cz + r) * INV_BLDG_CELL).toInt()
             for (gx in gx0..gx1) {
                 for (gz in gz0..gz1) {
                     grid.getOrPut(packCell(gx, gz)) { ArrayList(6) }.add(mask)
                 }
             }
+        }
+        for (o in obbs) {
+            val r = hypot(o.halfX, o.halfZ) + 2.5f
+            addMask(BuildingMask(o.cx, o.cz, o.halfX, o.halfZ, o.cosYaw, o.sinYaw), r)
         }
         // Also mask roadside shop/vendor props & footpaths so corridor understory doesn't pop through stalls
         // (excluding intentional non-building Maidan stone platforms/bollards/lamps that anchor Maidan trees)
@@ -204,6 +299,16 @@ internal object KeralaWorldSceneryProvider : SceneryContentProvider {
         for (i in 0 until instances.size) {
             val inst = instances[i]
             if (inst.modelId in nonSuppressingMaidanFeatures) continue
+            if (inst.modelId.startsWith(KeralaScenerySignBaker.STREET_FASCIA_PREFIX)) {
+                // Leave the space between the illuminated fascia and curb open to drivers.
+                val c = cos(inst.yawRad)
+                val s = sin(inst.yawRad)
+                val halfX = inst.halfX + 1.5f
+                val halfZ = 4.5f
+                val r = hypot(halfX, halfZ) + 2.5f
+                addMask(BuildingMask(inst.cx + s * halfZ, inst.cz - c * halfZ, halfX, halfZ, c, s, treesOnly = true), r)
+                continue
+            }
             if (inst.modelId.startsWith("prop_bus") ||
                 inst.modelId.startsWith("prop_market") ||
                 inst.modelId.startsWith("prop_harbour") ||
@@ -222,17 +327,9 @@ internal object KeralaWorldSceneryProvider : SceneryContentProvider {
                 val r = hypot(inst.halfX, inst.halfZ) + 2.5f
                 val mask = BuildingMask(
                     inst.cx, inst.cz, inst.halfX, inst.halfZ,
-                    cos(inst.yawRad), sin(inst.yawRad), r * r
+                    cos(inst.yawRad), sin(inst.yawRad)
                 )
-                val gx0 = floor((inst.cx - r) * INV_BLDG_CELL).toInt()
-                val gx1 = floor((inst.cx + r) * INV_BLDG_CELL).toInt()
-                val gz0 = floor((inst.cz - r) * INV_BLDG_CELL).toInt()
-                val gz1 = floor((inst.cz + r) * INV_BLDG_CELL).toInt()
-                for (gx in gx0..gx1) {
-                    for (gz in gz0..gz1) {
-                        grid.getOrPut(packCell(gx, gz)) { ArrayList(6) }.add(mask)
-                    }
-                }
+                addMask(mask, r)
             }
         }
         return grid
@@ -242,22 +339,26 @@ internal object KeralaWorldSceneryProvider : SceneryContentProvider {
         x: Float,
         z: Float,
         marginM: Float,
-        grid: HashMap<Long, ArrayList<BuildingMask>>
+        grid: HashMap<Long, ArrayList<BuildingMask>>,
+        isTree: Boolean = false
     ): Boolean {
-        val cx = floor(x * INV_BLDG_CELL).toInt()
-        val cz = floor(z * INV_BLDG_CELL).toInt()
-        for (gx in (cx - 1)..(cx + 1)) {
-            for (gz in (cz - 1)..(cz + 1)) {
+        val minX = floor((x - marginM) * INV_BLDG_CELL).toInt()
+        val maxX = floor((x + marginM) * INV_BLDG_CELL).toInt()
+        val minZ = floor((z - marginM) * INV_BLDG_CELL).toInt()
+        val maxZ = floor((z + marginM) * INV_BLDG_CELL).toInt()
+        for (gx in minX..maxX) {
+            for (gz in minZ..maxZ) {
                 val list = grid[packCell(gx, gz)] ?: continue
                 for (i in 0 until list.size) {
                     val m = list[i]
+                    if (m.treesOnly && !isTree) continue
                     val dx = x - m.cx
                     val dz = z - m.cz
-                    if (dx * dx + dz * dz > m.clearRadiusSq + marginM * marginM + 16f) continue
-                    // Exact oriented box check
                     val lx = dx * m.cosYaw + dz * m.sinYaw
                     val lz = -dx * m.sinYaw + dz * m.cosYaw
-                    if (abs(lx) < m.halfX + marginM && abs(lz) < m.halfZ + marginM) {
+                    val gapX = max(0f, abs(lx) - m.halfX)
+                    val gapZ = max(0f, abs(lz) - m.halfZ)
+                    if (gapX * gapX + gapZ * gapZ <= marginM * marginM) {
                         return false
                     }
                 }

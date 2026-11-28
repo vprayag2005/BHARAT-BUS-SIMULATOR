@@ -669,15 +669,15 @@ internal object KeralaBuildingAtlasBaker {
         canvas.drawRect(0f, 0f, TEX_SIZE.toFloat(), TEX_SIZE.toFloat(), p)
         var x = 0f
         while (x < TEX_SIZE) {
-            p.color = Color.argb(95, 16, 36, 56)
-            canvas.drawRect(x, 0f, x + 6f, TEX_SIZE.toFloat(), p)
-            p.color = Color.argb(75, 120, 178, 220)
-            canvas.drawRect(x + 6f, 0f, x + 10f, TEX_SIZE.toFloat(), p)
+            p.color = Color.argb(46, 16, 36, 56)
+            canvas.drawRect(x, 0f, x + 8f, TEX_SIZE.toFloat(), p)
+            p.color = Color.argb(38, 120, 178, 220)
+            canvas.drawRect(x + 8f, 0f, x + 16f, TEX_SIZE.toFloat(), p)
             x += 16f
         }
         // Monsoon rust patches along awning edge
         for (i in 0 until 24) {
-            p.color = Color.argb(rng.nextInt(90) + 45, 128, 58, 24)
+            p.color = Color.argb(rng.nextInt(70) + 35, 128, 58, 24)
             canvas.drawCircle(rng.range(0f, 256f), rng.range(0f, 256f), rng.range(5f, 18f), p)
         }
     }
@@ -1507,15 +1507,15 @@ internal object KeralaBuildingAtlasBaker {
         canvas.drawRect(0f, 0f, TEX_SIZE.toFloat(), TEX_SIZE.toFloat(), p)
         var x = 0f
         while (x < TEX_SIZE) {
-            p.color = Color.argb(68, 120, 178, 242)
-            canvas.drawRect(x, 0f, x + 7f, TEX_SIZE.toFloat(), p)
-            p.color = Color.argb(95, 14, 34, 62)
-            canvas.drawRect(x + 9f, 0f, x + 14f, TEX_SIZE.toFloat(), p)
+            p.color = Color.argb(38, 120, 178, 242)
+            canvas.drawRect(x, 0f, x + 8f, TEX_SIZE.toFloat(), p)
+            p.color = Color.argb(46, 14, 34, 62)
+            canvas.drawRect(x + 8f, 0f, x + 16f, TEX_SIZE.toFloat(), p)
             x += 16f
         }
         // Subtle sun fade + monsoon rust spots along overlaps
         for (i in 0 until 26) {
-            p.color = Color.argb(rng.nextInt(55) + 25, 126, 62, 32)
+            p.color = Color.argb(rng.nextInt(45) + 20, 126, 62, 32)
             canvas.drawCircle(rng.range(0f, 256f), rng.range(0f, 256f), rng.range(6f, 20f), p)
         }
     }

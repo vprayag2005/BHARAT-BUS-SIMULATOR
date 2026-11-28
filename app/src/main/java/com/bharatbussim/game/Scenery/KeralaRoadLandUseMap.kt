@@ -147,6 +147,14 @@ internal class KeralaRoadLandUseMap private constructor(
         }
     }
 
+    fun isDevelopedStreetAt(x: Float, z: Float): Boolean {
+        val match = KeralaTownProfiles.matchTown(x, z) ?: return false
+        if (match.zone != RoadsideZoneKind.TOWN_CORE || KeralaTownStreet.forTown(match.profile.id) == null) return false
+        val landUse = queryWorldPoint(x, z)
+        return landUse.distToRoadM <= 65f &&
+            (landUse.type == LandUseSegmentType.TOWN_CORE || landUse.type == LandUseSegmentType.SPECIAL)
+    }
+
     /** Fast check used by TreeCorridorProvider & GroundClutterProvider. */
     fun isTownCoreAt(x: Float, z: Float): Boolean =
         queryWorldPoint(x, z).type == LandUseSegmentType.TOWN_CORE
@@ -182,21 +190,21 @@ internal class KeralaRoadLandUseMap private constructor(
             z: Float,
             fuelSites: List<Pair<Float, Float>>
         ): Boolean {
-            // 1. All 6 Fuel Stations (keep 46 m clear)
+            // 1. All 6 Fuel Stations (keep only the fuel station's own side apron clear; opposite side stays populated!)
             for (i in 0 until fuelSites.size) {
                 val fs = fuelSites[i]
-                if (hypot(x - fs.first, z - fs.second) < 46f) return true
+                if (hypot(x - fs.first, z - fs.second) < 24f) return true
             }
-            // 2. Kuthiran Twin Tunnels & portals (X = 2595..3335, Z = 1040..1240)
-            if (x in 2590f..3340f && z in 1030f..1250f) return true
+            // 2. Kuthiran Twin Tunnels & portals (X = 2145..3128, Z = 1095..1185)
+            if (x in 2145f..3128f && z in 1095f..1185f) return true
             // 3. Paliyekkara Toll Plaza & flare (Z = -1935..-1680)
-            if (z in -1935f..-1680f && abs(x - Zone3Nh544SouthRenderer.TOLL_CENTER_X) < 58f) return true
+            if (z in -1935f..-1680f && abs(x - Zone3Nh544SouthRenderer.TOLL_CENTER_X) < 52f) return true
             // 4. Nattika Toll Plaza & flare (Z = -1995..-1705)
-            if (z in -1995f..-1705f && abs(x - Zone5Nh66CoastalRenderer.NATTIKA_CENTER_X) < 52f) return true
+            if (z in -1995f..-1705f && abs(x - Zone5Nh66CoastalRenderer.NATTIKA_CENTER_X) < 48f) return true
             // 5. Shoranur Railway Station yard & tracks
-            if (x in -38f..82f && z in 3125f..3435f) return true
+            if (x in -38f..74f && z in 3140f..3420f) return true
             // 6. Major elevated bridges & ROB approaches
-            if (KeralaGroundHeightSampler.isOverBridgeEmbankmentOrWater(x, z, 8f)) return true
+            if (KeralaGroundHeightSampler.isOverBridgeEmbankmentOrWater(x, z, 5f)) return true
             return false
         }
 
@@ -225,7 +233,7 @@ internal class KeralaRoadLandUseMap private constructor(
                 return LandUseSegmentType.RURAL_TREE_BELT to null
             }
 
-            // Thrissur city core arterial roads are ALWAYS TOWN_CORE
+            // Thrissur & station arterial roads are ALWAYS TOWN_CORE
             if (road.id == "ROAD_SWARAJ_ROUND" ||
                 road.id == "ROAD_SAKTHAN_TO_SWARAJ" ||
                 road.id == "ROAD_SAKTHAN_STAND_ENTRY" ||
@@ -234,7 +242,8 @@ internal class KeralaRoadLandUseMap private constructor(
                 road.id == "ROAD_RAILWAY_STATION_ACCESS" ||
                 road.id == "ROAD_RAILWAY_STATION_EXIT" ||
                 road.id == "ROAD_PUTHANPALLI_LINK" ||
-                road.id == "ROAD_SWARAJ_TO_WEST_FORT"
+                road.id == "ROAD_SWARAJ_TO_WEST_FORT" ||
+                road.id == "ROAD_STATION_ROAD"
             ) {
                 val tm = KeralaTownProfiles.matchTown(x, z)
                 return LandUseSegmentType.TOWN_CORE to (tm?.profile?.id ?: KeralaTownId.SWARAJ_ROUND)
@@ -250,7 +259,7 @@ internal class KeralaRoadLandUseMap private constructor(
                 }
                 // Keep Paliyekkara toll outer stretch as rural/special (toll plaza itself is SPECIAL)
                 if (id == KeralaTownId.PALIYEKKARA) {
-                    return if (tm.distToAnchor < 220f) {
+                    return if (tm.distToAnchor < 115f) {
                         LandUseSegmentType.SPECIAL to id
                     } else {
                         LandUseSegmentType.RURAL_TREE_BELT to null
@@ -392,7 +401,52 @@ internal class KeralaRoadLandUseMap private constructor(
                 }
                 finalSegs.add(seg)
             }
-            return finalSegs
+
+            // Keep the existing forest belts continuous through the Kuthiran and Peechi approaches.
+            if (roadId == "ROAD_NH544_KUTHIRAN_LEFT_TUBE" || roadId == "ROAD_NH544_KUTHIRAN_RIGHT_TUBE" ||
+                roadId == "ROAD_NH544_MANNUTHY_TO_KUTHIRAN" || roadId == "ROAD_MANNUTHY_TO_PEECHI_DAM" ||
+                roadId == "ROAD_NH544_KUTHIRAN_EAST_PALAKKAD") return finalSegs
+
+            val interleaved = ArrayList<LandUseSegment>(finalSegs.size + 8)
+            for (seg in finalSegs) {
+                if (seg.type == LandUseSegmentType.TOWN_EDGE && seg.lengthM >= 150f) {
+                    var cursor = seg.startDistM
+                    val end = seg.endDistM
+                    val edgeTreeM = 75f
+                    val villageBlockM = 36f
+                    while (cursor + edgeTreeM + villageBlockM + 35f <= end) {
+                        interleaved.add(LandUseSegment(roadId, side, cursor, cursor + edgeTreeM, LandUseSegmentType.TOWN_EDGE, seg.townId))
+                        cursor += edgeTreeM
+                        interleaved.add(LandUseSegment(roadId, side, cursor, cursor + villageBlockM, LandUseSegmentType.VILLAGE, seg.townId))
+                        cursor += villageBlockM
+                    }
+                    if (cursor < end) {
+                        interleaved.add(LandUseSegment(roadId, side, cursor, end, LandUseSegmentType.TOWN_EDGE, seg.townId))
+                    }
+                    continue
+                }
+                if (seg.type != LandUseSegmentType.RURAL_TREE_BELT || seg.lengthM < 180f) {
+                    interleaved.add(seg)
+                    continue
+                }
+                var cursor = seg.startDistM
+                val end = seg.endDistM
+                val treeBlockM = if (side > 0) 175f else 210f
+                val villageBlockM = 38f
+                while (cursor + 120f + villageBlockM + 55f <= end) {
+                    val tLen = min(treeBlockM, end - cursor - villageBlockM - 55f)
+                    if (tLen >= 90f) {
+                        interleaved.add(LandUseSegment(roadId, side, cursor, cursor + tLen, LandUseSegmentType.RURAL_TREE_BELT, null))
+                        cursor += tLen
+                    }
+                    interleaved.add(LandUseSegment(roadId, side, cursor, cursor + villageBlockM, LandUseSegmentType.VILLAGE, null))
+                    cursor += villageBlockM
+                }
+                if (cursor < end) {
+                    interleaved.add(LandUseSegment(roadId, side, cursor, end, LandUseSegmentType.RURAL_TREE_BELT, null))
+                }
+            }
+            return interleaved
         }
 
         private fun findInList(list: List<LandUseSegment>, distM: Float): LandUseSegment? {

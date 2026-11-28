@@ -142,7 +142,7 @@ internal object KeralaZone1KitBuilder {
         registerOcc: (cx: Float, cz: Float, radius: Float, isBuilding: Boolean) -> Unit = { _, _, _, _ -> }
     ) {
         if (roads.none { it.id == "ROAD_SWARAJ_ROUND" }) return
-        placeSwarajRoundBollardsAndHoardings(roads, bellmouths, instances)
+        placeSwarajRoundBollards(roads, bellmouths, instances)
         placeThekkinkaduMaidanAndVadakkumnathan(roads, instances, buildingObbs, circleObstacles, registerOcc)
         placePuthanpallyBasilica(instances, buildingObbs, registerOcc)
         placeSakthanBusStand(instances, buildingObbs, circleObstacles, registerOcc)
@@ -155,12 +155,11 @@ internal object KeralaZone1KitBuilder {
     // 1. SWARAJ ROUND & THEKKINKADU MAIDAN + VADAKKUMNATHAN TEMPLE
     // =========================================================================
 
-    private fun placeSwarajRoundBollardsAndHoardings(
+    private fun placeSwarajRoundBollards(
         roads: List<ThrissurOsmRoad>,
         bellmouths: List<RoadJunctionBellmouth>,
         instances: MutableList<SceneryInstance>
     ) {
-        val swarajRoad = roads.firstOrNull { it.id == "ROAD_SWARAJ_ROUND" } ?: return
         val swarajBms = bellmouths.filter { it.trunkRoadId == "ROAD_SWARAJ_ROUND" || it.branchRoadId == "ROAD_SWARAJ_ROUND" }
 
         fun isClearOfMouths(px: Float, pz: Float, minDistM: Float): Boolean {
@@ -230,34 +229,6 @@ internal object KeralaZone1KitBuilder {
             }
         }
 
-        // Dense Swaraj Round outer commercial hoardings & festival banners facing the ring
-        val hoardingLayers = intArrayOf(
-            SignAtlasLayers.Z1_HOARDING_SWARAJ_SILKS,
-            SignAtlasLayers.Z1_HOARDING_SWARAJ_GOLD,
-            SignAtlasLayers.BANNER_POORAM_FESTIVAL,
-            SignAtlasLayers.BANNER_ONAM_OFFER
-        )
-        for (hIdx in 0 until 12) {
-            val angDeg = 14f + hIdx * 30f
-            val ang = Math.toRadians(angDeg.toDouble()).toFloat()
-            val ca = cos(ang)
-            val sa = sin(ang)
-            val hx = cx + ca * 78.8f
-            val hz = cz + sa * 78.8f
-            if (!isClearOfMouths(hx, hz, 16.0f)) continue
-            val hy = ShoranurRailwaySystem.computeRoadSurfaceY(hx, hz) + 7.2f
-            val yawInward = atan2(-ca, sa)
-            instances.add(
-                SceneryInstance(
-                    modelId = KeralaScenerySignBaker.cinemaHoardingModelId(hoardingLayers[hIdx % hoardingLayers.size]),
-                    cx = hx, baseY = hy, cz = hz,
-                    yawRad = yawInward, scale = 1.15f,
-                    halfX = 3.6f, halfZ = 0.4f
-                )
-            )
-        }
-        // Keep swarajRoad referenced cleanly
-        if (swarajRoad.frames.isEmpty()) return
     }
 
     private fun placeThekkinkaduMaidanAndVadakkumnathan(
@@ -687,7 +658,7 @@ internal object KeralaZone1KitBuilder {
         instances.add(
             SceneryInstance(
                 modelId = KeralaScenerySignBaker.shopFasciaModelId(SignAtlasLayers.SHOP_MILMA_BOOTH),
-                cx = 33.1f, baseY = eastY + 2.25f, cz = -57.5f,
+                cx = 32.92f, baseY = eastY + 2.05f, cz = -57.5f,
                 yawRad = (-PI * 0.5).toFloat(), scale = 0.72f, halfX = 1.8f, halfZ = 0.25f
             )
         )
@@ -705,7 +676,7 @@ internal object KeralaZone1KitBuilder {
         instances.add(
             SceneryInstance(
                 modelId = KeralaScenerySignBaker.shopFasciaModelId(SignAtlasLayers.Z1_SIGN_MANIKANDANAL_THATTUKADA),
-                cx = 33.1f, baseY = eastY + 2.45f, cz = -67.5f,
+                cx = 32.68f, baseY = eastY + 2.25f, cz = -67.5f,
                 yawRad = (-PI * 0.5).toFloat(), scale = 0.85f, halfX = 2.2f, halfZ = 0.25f
             )
         )
@@ -723,7 +694,7 @@ internal object KeralaZone1KitBuilder {
         instances.add(
             SceneryInstance(
                 modelId = KeralaScenerySignBaker.shopFasciaModelId(SignAtlasLayers.Z1_SIGN_MANIKANDANAL_AUTO),
-                cx = 6.3f, baseY = westY + 2.65f, cz = -71.2f,
+                cx = 6.52f, baseY = westY + 2.55f, cz = -71.2f,
                 yawRad = (PI * 0.5).toFloat(), scale = 0.92f, halfX = 2.4f, halfZ = 0.25f
             )
         )
@@ -1047,7 +1018,7 @@ internal object KeralaZone1KitBuilder {
     private fun buildSakthanConcourseL(): SceneryModelAsset {
         val mb = SceneryMeshBuilder(400, 340)
         val wallMat = SceneryMatFlags.packMat(BuildingAtlasLayers.WALL_CREAM_WEATHERED, SceneryMatFlags.ROUGH_RELIEF)
-        val blueShedMat = SceneryMatFlags.packMat(BuildingAtlasLayers.BUSSTAND_BLUE_CORRUGATED_SHED, SceneryMatFlags.GLOSSY_METAL)
+        val blueShedMat = SceneryMatFlags.packMat(BuildingAtlasLayers.BUSSTAND_BLUE_CORRUGATED_SHED, SceneryMatFlags.ROUGH_RELIEF)
         val openMat = SceneryMatFlags.packMat(BuildingAtlasLayers.SHUTTER_SHOP_OPEN_INTERIOR, SceneryMatFlags.GLOSSY_METAL)
         val trussMat = SceneryMatFlags.packMat(BuildingAtlasLayers.TRUSS_SPACEFRAME_STEEL, SceneryMatFlags.GLOSSY_METAL)
         val granMat = SceneryMatFlags.packMat(BuildingAtlasLayers.RAILWAY_PLATFORM_GRANITE_TACTILE, SceneryMatFlags.ROUGH_RELIEF)
@@ -1083,7 +1054,7 @@ internal object KeralaZone1KitBuilder {
     private fun buildSakthanSpaceTrussCanopy(): SceneryModelAsset {
         val mb = SceneryMeshBuilder(260, 220)
         val trussMat = SceneryMatFlags.packMat(BuildingAtlasLayers.TRUSS_SPACEFRAME_STEEL, SceneryMatFlags.GLOSSY_METAL)
-        val roofMat = SceneryMatFlags.packMat(BuildingAtlasLayers.BUSSTAND_BLUE_CORRUGATED_SHED, SceneryMatFlags.GLOSSY_METAL)
+        val roofMat = SceneryMatFlags.packMat(BuildingAtlasLayers.BUSSTAND_BLUE_CORRUGATED_SHED, SceneryMatFlags.ROUGH_RELIEF)
 
         // Spans 3 bus bays (15.0m wide x 17.5m deep) with columns ONLY at ±7.5m (landing on bay divider islands!)
         for (cx in floatArrayOf(-7.5f, 7.5f)) {
@@ -1116,7 +1087,7 @@ internal object KeralaZone1KitBuilder {
         val mb = SceneryMeshBuilder(80, 68)
         val glassMat = SceneryMatFlags.packMat(BuildingAtlasLayers.SHOPFRONT_GLASS_SHOWROOM, SceneryMatFlags.GLOSSY_METAL)
         val wallMat = SceneryMatFlags.packMat(BuildingAtlasLayers.WALL_CREAM_WEATHERED, SceneryMatFlags.ROUGH_RELIEF)
-        val shedMat = SceneryMatFlags.packMat(BuildingAtlasLayers.BUSSTAND_BLUE_CORRUGATED_SHED, SceneryMatFlags.GLOSSY_METAL)
+        val shedMat = SceneryMatFlags.packMat(BuildingAtlasLayers.BUSSTAND_BLUE_CORRUGATED_SHED, SceneryMatFlags.ROUGH_RELIEF)
         mb.addTexturedBox(-1.7f, 0f, -1.1f, 1.7f, 2.55f, 1.1f, glassMat, wallMat, wallMat, wallMat, shedMat, uScaleFront = 2f)
         mb.addTexturedBox(-1.95f, 2.55f, -1.45f, 1.95f, 2.95f, 1.35f, shedMat)
         val lod0 = mb.build()
@@ -1182,7 +1153,7 @@ internal object KeralaZone1KitBuilder {
     private fun buildVadakkeButterflyCanopy(): SceneryModelAsset {
         val mb = SceneryMeshBuilder(220, 180)
         val trussMat = SceneryMatFlags.packMat(BuildingAtlasLayers.TRUSS_SPACEFRAME_STEEL, SceneryMatFlags.GLOSSY_METAL)
-        val shedMat = SceneryMatFlags.packMat(BuildingAtlasLayers.BUSSTAND_BLUE_CORRUGATED_SHED, SceneryMatFlags.GLOSSY_METAL)
+        val shedMat = SceneryMatFlags.packMat(BuildingAtlasLayers.BUSSTAND_BLUE_CORRUGATED_SHED, SceneryMatFlags.ROUGH_RELIEF)
         for (px in floatArrayOf(-15.0f, -5.0f, 5.0f, 15.0f)) {
             mb.addTexturedBox(px - 0.16f, 0.21f, -0.25f, px + 0.16f, 4.75f, 0.25f, trussMat)
         }
@@ -1209,7 +1180,7 @@ internal object KeralaZone1KitBuilder {
         val tileMat = SceneryMatFlags.packMat(BuildingAtlasLayers.ROOF_MANGALORE_CLAY_TILE, SceneryMatFlags.ROUGH_RELIEF)
         val dialMat = SceneryMatFlags.packMat(BuildingAtlasLayers.WIN_CREAM_GRILLE, SceneryMatFlags.EMISSIVE_SIGN)
         val trussMat = SceneryMatFlags.packMat(BuildingAtlasLayers.TRUSS_SPACEFRAME_STEEL, SceneryMatFlags.GLOSSY_METAL)
-        val shedMat = SceneryMatFlags.packMat(BuildingAtlasLayers.BUSSTAND_BLUE_CORRUGATED_SHED, SceneryMatFlags.GLOSSY_METAL)
+        val shedMat = SceneryMatFlags.packMat(BuildingAtlasLayers.BUSSTAND_BLUE_CORRUGATED_SHED, SceneryMatFlags.ROUGH_RELIEF)
 
         // Centered around (-86.5, -142.0): Main Colonial Building X=-93.5..-82.5 -> local -7.0..+4.0, Z=-50..+50
         mb.addTexturedBox(-7.0f, -0.28f, -50.0f, 4.0f, 8.2f, 50.0f, stuccoMat, uScaleSide = 14f, vScaleSide = 2f)
@@ -1243,7 +1214,7 @@ internal object KeralaZone1KitBuilder {
     private fun buildRailPlatforms(): SceneryModelAsset {
         val mb = SceneryMeshBuilder(260, 220)
         val platMat = SceneryMatFlags.packMat(BuildingAtlasLayers.RAILWAY_PLATFORM_GRANITE_TACTILE, SceneryMatFlags.ROUGH_RELIEF)
-        val shedMat = SceneryMatFlags.packMat(BuildingAtlasLayers.BUSSTAND_BLUE_CORRUGATED_SHED, SceneryMatFlags.GLOSSY_METAL)
+        val shedMat = SceneryMatFlags.packMat(BuildingAtlasLayers.BUSSTAND_BLUE_CORRUGATED_SHED, SceneryMatFlags.ROUGH_RELIEF)
         val steelMat = SceneryMatFlags.packMat(BuildingAtlasLayers.RAILWAY_OHE_GALVANISED_STEEL, SceneryMatFlags.GLOSSY_METAL)
 
         // Centered at (-108.0, -156.0):
@@ -1268,7 +1239,7 @@ internal object KeralaZone1KitBuilder {
     private fun buildRailFob(): SceneryModelAsset {
         val mb = SceneryMeshBuilder(140, 120)
         val steelMat = SceneryMatFlags.packMat(BuildingAtlasLayers.RAILWAY_OHE_GALVANISED_STEEL, SceneryMatFlags.GLOSSY_METAL)
-        val shedMat = SceneryMatFlags.packMat(BuildingAtlasLayers.BUSSTAND_BLUE_CORRUGATED_SHED, SceneryMatFlags.GLOSSY_METAL)
+        val shedMat = SceneryMatFlags.packMat(BuildingAtlasLayers.BUSSTAND_BLUE_CORRUGATED_SHED, SceneryMatFlags.ROUGH_RELIEF)
         // Covered steel Foot Overbridge spanning X=-16.0..+15.0 at Y=6.2..8.6m
         mb.addTexturedBox(-15.5f, 0.9f, -1.6f, -14.7f, 6.4f, 1.6f, steelMat)
         mb.addTexturedBox(9.2f, 0.9f, -1.6f, 10.0f, 6.4f, 1.6f, steelMat)
@@ -1320,7 +1291,7 @@ internal object KeralaZone1KitBuilder {
     private fun buildManikandanalAutoStand(): SceneryModelAsset {
         val mb = SceneryMeshBuilder(120, 100)
         val steelMat = SceneryMatFlags.packMat(BuildingAtlasLayers.RAILWAY_OHE_GALVANISED_STEEL, SceneryMatFlags.GLOSSY_METAL)
-        val shedMat = SceneryMatFlags.packMat(BuildingAtlasLayers.BUSSTAND_BLUE_CORRUGATED_SHED, SceneryMatFlags.GLOSSY_METAL)
+        val shedMat = SceneryMatFlags.packMat(BuildingAtlasLayers.BUSSTAND_BLUE_CORRUGATED_SHED, SceneryMatFlags.ROUGH_RELIEF)
         val granMat = SceneryMatFlags.packMat(BuildingAtlasLayers.RAILWAY_PLATFORM_GRANITE_TACTILE, SceneryMatFlags.ROUGH_RELIEF)
         mb.addTexturedBox(-4.0f, -0.15f, -1.6f, 4.0f, 0.22f, 1.6f, granMat, uScaleFront = 4f)
         for (px in floatArrayOf(-3.6f, 0f, 3.6f)) {

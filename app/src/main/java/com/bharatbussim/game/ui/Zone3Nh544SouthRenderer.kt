@@ -242,15 +242,14 @@ internal object Zone3Nh544SouthRenderer {
     }
 
     fun isPointClearOfZone3Structures(px: Float, pz: Float): Boolean {
-        if (px in 945f..1068f && pz in -1872f..-1740f) return false
-        if (pz in (TOLL_FLARE_SOUTH_END_Z - 16f)..(TOLL_FLARE_NORTH_START_Z + 16f)) {
-            val clearanceHalfW = paliyekkaraFlareHalfWidthAtZ(pz) + 12.0f
+        if (px in 952f..1048f && pz in -1868f..-1744f) return false
+        if (pz in (TOLL_FLARE_SOUTH_END_Z - 14f)..(TOLL_FLARE_NORTH_START_Z + 14f)) {
+            val clearanceHalfW = paliyekkaraFlareHalfWidthAtZ(pz) + 10.0f
             if (abs(px - TOLL_CENTER_X) <= clearanceHalfW) return false
         }
-        if (px in 760f..1160f && pz in -1452f..-1408f) return false
-        if (px in 1150f..1585f && pz in -2325f..-2175f) return false
-        if (px in 2345f..2850f && pz in -5188f..-4892f) return false
-        if (px in 2566f..2644f && pz in -5425f..-5325f) return false
+        if (px in 915f..1005f && pz in -1448f..-1412f) return false
+        if (px in 1310f..1430f && pz in -2316f..-2184f) return false
+        if (px in 2520f..2675f && pz in -5180f..-4900f) return false
         return true
     }
 

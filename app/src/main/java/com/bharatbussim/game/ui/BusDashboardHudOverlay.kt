@@ -57,7 +57,9 @@ import com.bharatbussim.game.ui.theme.HudEmerald
 import com.bharatbussim.game.ui.theme.HudRed
 import com.bharatbussim.game.ui.theme.HudTextMuted
 import com.bharatbussim.game.ui.theme.HudTextPrimary
+import com.bharatbussim.game.model.ThrissurOsmRoad
 import com.bharatbussim.game.scenery.GraphicsQualityPreset
+import com.bharatbussim.game.scenery.KeralaTownStreet
 import com.bharatbussim.game.scenery.RenderDebugFlags
 import com.bharatbussim.game.scenery.RenderDebugSnapshot
 import com.bharatbussim.game.scenery.RenderPerformanceTelemetry
@@ -1087,6 +1089,9 @@ private fun ThrissurRoutesInspectorModal(
     val totalQuads = state.roads.sumOf { it.blenderQuadCount }
     val totalKm = state.roads.sumOf { it.realDistanceM.toDouble() } / 1000.0
 
+    val townPresets = KeralaTownStreet.entries
+        .filter { town -> state.roads.any { it.id == town.roadId } }
+        .map { Triple(it.mapId, it.mapName, it.mapDescription) }
     val landmarkPresets = listOf(
         Triple("SAKTHAN_STAND", "Sakthan Stand", "Bay 1 • Clock Tower"),
         Triple("THRISSUR_RAILWAY_TCR", "TCR Railway", "Station Rd • Bus Bays & Rail"),
@@ -1097,7 +1102,6 @@ private fun ThrissurRoutesInspectorModal(
         Triple("KUTHIRAN_TUNNEL", "Kuthiran Tunnel", "6-Lane Twin • Mountain"),
         Triple("PEECHI_DAM", "Peechi Dam", "Entry/Exit Stand • Spillway"),
         Triple("WADAKKANCHERY_ROB", "Wadakkanchery ROB", "SH 22 ROB • 2 Trains"),
-        Triple("WADAKKANCHERY_TOWN", "Wadakkanchery Town", "SH 22 • Kerala Roadside Shops"),
         Triple("SHORANUR_TERMINAL", "Shoranur Stand", "8 Bays • Sawtooth"),
         Triple("SHORANUR_STATION", "Shoranur Jn", "SRR • 2-Track Trains"),
         Triple("OLLUR_ROB", "Ollur ROB", "NH 544 • 25kV Train Below"),
@@ -1180,165 +1184,183 @@ private fun ThrissurRoutesInspectorModal(
                 }
             }
 
-            // Road-Aligned 3D Landmarks Quick-Teleport Grid (2 neat rows)
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(5.dp)
+            LazyColumn(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                for (rowChunk in landmarkPresets.chunked(6)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        for ((lmId, lmTitle, lmSub) in rowChunk) {
-                            Column(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(Color(0xFF1A2639))
-                                    .border(1.dp, HudAmber.copy(alpha = 0.65f), RoundedCornerShape(10.dp))
-                                    .clickable { onSelectLandmark(lmId) }
-                                    .padding(horizontal = 6.dp, vertical = 5.dp)
-                                    .testTag("landmark_btn_${lmId.lowercase(Locale.ROOT)}"),
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                Text(
-                                    text = lmTitle,
-                                    color = HudAmber,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = lmSub,
-                                    color = HudTextPrimary,
-                                    fontSize = 8.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                    }
+                item { Text("TOWNS", color = HudCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                itemsIndexed(townPresets.chunked(4)) { _, rowChunk ->
+                    QuickTravelRow(rowChunk, 4, onSelectLandmark)
+                }
+                item { Text("LANDMARKS", color = HudCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                itemsIndexed(landmarkPresets.chunked(4)) { _, rowChunk ->
+                    QuickTravelRow(rowChunk, 4, onSelectLandmark)
+                }
+                item { VehicleAttribution(state) }
+                item {
+                    Text("ROADS", color = HudCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
+                itemsIndexed(state.roads) { idx, road ->
+                    RoadInspectorRow(road, idx == state.activeRoadIndex) { onSelectRoute(idx) }
                 }
             }
+        }
+    }
+}
 
-            // Active 3D Bus Asset & CGTrader Royalty Free License (No AI) Compliance Banner
+@Composable
+private fun QuickTravelRow(
+    destinations: List<Triple<String, String, String>>,
+    columns: Int,
+    onSelectLandmark: (String) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        for ((lmId, lmTitle, lmSub) in destinations) {
             Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Color(0xFF172336))
-                    .border(1.dp, HudCyan.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
-                    .padding(horizontal = 12.dp, vertical = 6.dp)
-                    .testTag("hino_rm2_license_attribution_card"),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
+                    .weight(1f)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Color(0xFF1A2639))
+                    .border(1.dp, HudAmber.copy(alpha = 0.65f), RoundedCornerShape(10.dp))
+                    .clickable { onSelectLandmark(lmId) }
+                    .padding(horizontal = 6.dp, vertical = 5.dp)
+                    .testTag("landmark_btn_${lmId.lowercase(Locale.ROOT)}"),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "ACTIVE COACH: ${state.vehicleModelName.uppercase(Locale.ROOT)}",
-                        color = HudCyan,
-                        fontFamily = OutfitDisplayFamily,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = 0.5.sp
-                    )
-                    Text(
-                        text = state.vehicleLicense,
-                        color = HudAmber,
-                        fontSize = 9.sp,
-                        fontFamily = JetBrainsMonoFamily,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
                 Text(
-                    text = "3D Model Creator: ${state.vehicleCreator} • Source: ${state.vehicleSourceUrl}",
+                    text = lmTitle,
+                    color = HudAmber,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = lmSub,
                     color = HudTextPrimary,
-                    fontSize = 9.sp,
-                    fontFamily = JetBrainsMonoFamily,
+                    fontSize = 8.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
+        }
+        repeat(columns - destinations.size) { Spacer(Modifier.weight(1f)) }
+    }
+}
 
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+@Composable
+private fun VehicleAttribution(state: SimUiState) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color(0xFF172336))
+            .border(1.dp, HudCyan.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
+            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .testTag("hino_rm2_license_attribution_card"),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "ACTIVE COACH: ${state.vehicleModelName.uppercase(Locale.ROOT)}",
+                color = HudCyan,
+                fontFamily = OutfitDisplayFamily,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = 0.5.sp
+            )
+            Text(
+                text = state.vehicleLicense,
+                color = HudAmber,
+                fontSize = 9.sp,
+                fontFamily = JetBrainsMonoFamily,
+                fontWeight = FontWeight.Bold
+            )
+        }
+        Text(
+            text = "3D Model Creator: ${state.vehicleCreator} • Source: ${state.vehicleSourceUrl}",
+            color = HudTextPrimary,
+            fontSize = 9.sp,
+            fontFamily = JetBrainsMonoFamily,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun RoadInspectorRow(road: ThrissurOsmRoad, isCurrent: Boolean, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (isCurrent) HudAmber.copy(alpha = 0.16f) else Color(0xFF182232))
+            .border(
+                1.dp,
+                if (isCurrent) HudAmber else Color(0x22FFFFFF),
+                RoundedCornerShape(14.dp)
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 10.dp)
+            .testTag("route_item_${road.id.lowercase(Locale.ROOT)}"),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                itemsIndexed(state.roads) { idx, road ->
-                    val isCurrent = idx == state.activeRoadIndex
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(if (isCurrent) HudAmber.copy(alpha = 0.16f) else Color(0xFF182232))
-                            .border(
-                                1.dp,
-                                if (isCurrent) HudAmber else Color(0x22FFFFFF),
-                                RoundedCornerShape(14.dp)
-                            )
-                            .clickable { onSelectRoute(idx) }
-                            .padding(horizontal = 14.dp, vertical = 10.dp)
-                            .testTag("route_item_${road.id.lowercase(Locale.ROOT)}"),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.DirectionsBus,
-                                    contentDescription = road.name,
-                                    tint = if (isCurrent) HudAmber else HudCyan,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Text(
-                                    text = road.name,
-                                    color = HudTextPrimary,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = "OSM Streets: ${road.stepNames.take(5).joinToString(" → ").ifEmpty { road.id }}",
-                                color = HudTextMuted,
-                                fontSize = 10.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-
-                        Column(horizontalAlignment = Alignment.End) {
-                            Text(
-                                text = String.format(
-                                    Locale.US,
-                                    "%.2f km • %dL • %.1fm",
-                                    road.realDistanceM / 1000f,
-                                    road.lanes,
-                                    road.widthM
-                                ),
-                                color = HudAmber,
-                                fontSize = 11.sp,
-                                fontFamily = JetBrainsMonoFamily,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = if (isCurrent) "ACTIVE CORRIDOR" else "TAP TO DRIVE",
-                                color = if (isCurrent) HudEmerald else HudCyan,
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-                }
+                Icon(
+                    imageVector = Icons.Default.DirectionsBus,
+                    contentDescription = road.name,
+                    tint = if (isCurrent) HudAmber else HudCyan,
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    text = road.name,
+                    color = HudTextPrimary,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold
+                )
             }
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = "OSM Streets: ${road.stepNames.take(5).joinToString(" → ").ifEmpty { road.id }}",
+                color = HudTextMuted,
+                fontSize = 10.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+
+        Column(horizontalAlignment = Alignment.End) {
+            Text(
+                text = String.format(
+                    Locale.US,
+                    "%.2f km • %dL • %.1fm",
+                    road.realDistanceM / 1000f,
+                    road.lanes,
+                    road.widthM
+                ),
+                color = HudAmber,
+                fontSize = 11.sp,
+                fontFamily = JetBrainsMonoFamily,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = if (isCurrent) "ACTIVE CORRIDOR" else "TAP TO DRIVE",
+                color = if (isCurrent) HudEmerald else HudCyan,
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Bold
+            )
         }
     }
 }
