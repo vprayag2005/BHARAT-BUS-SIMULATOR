@@ -26,7 +26,9 @@ import com.bharatbussim.game.scenery.AdaptiveQualityController
 import com.bharatbussim.game.scenery.GpuTimerQueryProfiler
 import com.bharatbussim.game.scenery.GraphicsQualityPreset
 import com.bharatbussim.game.scenery.KeralaEnvironmentGlSystem
+import com.bharatbussim.game.scenery.KeralaGroundHeightSampler
 import com.bharatbussim.game.scenery.KeralaPostProcessGlPipeline
+import com.bharatbussim.game.scenery.KeralaRoadsideCoverageAnalyser
 import com.bharatbussim.game.scenery.KeralaSceneryGlSystem
 import com.bharatbussim.game.scenery.KeralaTreeCorridorProvider
 import com.bharatbussim.game.scenery.KeralaWorldSceneryProvider
@@ -537,8 +539,16 @@ internal class ThrissurGlWorldRenderer(
     private var lastPerfLogNanos = 0L
     private var perfLogFrameCount = 0
     private var perfLogFrameMsSum = 0.0
+    private var blankDebugVbo = 0
+    private var blankDebugVertCount = 0
+    private var blankDebugSegCount = 0
+    private var blankDebugBuilt = false
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
+        blankDebugVbo = 0
+        blankDebugVertCount = 0
+        blankDebugSegCount = 0
+        blankDebugBuilt = false
         keralaSceneryGl.resetGpuHandles()
         keralaEnvGl.resetGpuHandles()
         keralaPostFx.resetGpuHandles()
@@ -829,6 +839,7 @@ internal class ThrissurGlWorldRenderer(
         val overdrawDebug = RenderDebugFlags.overdrawDebugEnabled
         val lodDebugEnabled = RenderDebugFlags.lodDebugEnabled
         val solidTreeDebug = RenderDebugFlags.opaqueSolidTreeDebugEnabled
+        val blankRoadsideDebug = RenderDebugFlags.blankRoadsideDebugEnabled
         val syncGpuStage = RenderDebugFlags.gpuStageSyncProfileEnabled
 
         val projScaleX = fovScale / (w * 0.5f)
@@ -1257,6 +1268,28 @@ internal class ThrissurGlWorldRenderer(
         frameDrawCalls += keralaSceneryGl.lastStaticDraws + keralaSceneryGl.lastInstancedDraws
         frameTriangles += keralaSceneryGl.lastTriangles.toInt()
 
+        // 7B. Optional Blank-Roadside Debug Overlay (red 3D edge markers; lazy static VBO, zero cost when OFF)
+        if (blankRoadsideDebug && state.roads.isNotEmpty()) {
+            ensureBlankRoadsideDebugVbo(state.roads)
+            if (blankDebugVbo != 0 && blankDebugVertCount > 0) {
+                GLES30.glEnable(GLES30.GL_BLEND)
+                GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA)
+                drawStaticColorVbo(
+                    vbo = blankDebugVbo,
+                    vertexCount = blankDebugVertCount,
+                    camEye = camEye,
+                    right = right,
+                    up = up,
+                    fwd = fwd,
+                    projScaleX = projScaleX,
+                    projScaleY = projScaleY,
+                    depthA = depthA,
+                    depthB = depthB
+                )
+                GLES30.glDisable(GLES30.GL_BLEND)
+            }
+        }
+
         if (overdrawDebug) {
             GLES30.glColorMask(true, true, true, true)
         }
@@ -1329,6 +1362,8 @@ internal class ThrissurGlWorldRenderer(
                     showScaleDebug = lockNativeScale,
                     lodDebugEnabled = lodDebugEnabled,
                     opaqueSolidTreeDebug = solidTreeDebug,
+                    blankRoadsideDebug = blankRoadsideDebug,
+                    blankSegmentCount = blankDebugSegCount,
                     glCpuTotalMs = emaGlCpuTotalMs,
                     swapVsyncWaitMs = emaSwapVsyncWaitMs,
                     gpuTotalMs = gpuMs,
@@ -1528,6 +1563,114 @@ internal class ThrissurGlWorldRenderer(
         GLES30.glDisableVertexAttribArray(1)
         GLES30.glDisableVertexAttribArray(2)
         GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
+    }
+
+    /**
+     * Lazily analyzes roadside coverage and builds a static GLES 3.0 VBO of bright red
+     * 3D edge strips and vertical marker beacons for any detected blank segments.
+     */
+    private fun ensureBlankRoadsideDebugVbo(roads: List<ThrissurOsmRoad>) {
+        if (blankDebugBuilt) return
+        blankDebugBuilt = true
+        val bundle = KeralaWorldSceneryProvider.buildContent(roads)
+        val report = KeralaRoadsideCoverageAnalyser.getOrAnalyzeCached(roads, bundle)
+        blankDebugSegCount = report.totalBlankSegments
+        if (report.segments.isEmpty()) {
+            blankDebugVertCount = 0
+            return
+        }
+
+        val floats = ArrayList<Float>(report.segments.size * 96)
+        fun pushVert(x: Float, y: Float, z: Float, r: Float, g: Float, b: Float, a: Float) {
+            floats.add(x); floats.add(y); floats.add(z)
+            floats.add(r); floats.add(g); floats.add(b); floats.add(a)
+            floats.add(0.002f)
+        }
+        fun pushQuad(
+            ax: Float, ay: Float, az: Float,
+            bx: Float, by: Float, bz: Float,
+            cx: Float, cy: Float, cz: Float,
+            dx: Float, dy: Float, dz: Float,
+            r: Float, g: Float, b: Float, a: Float
+        ) {
+            pushVert(ax, ay, az, r, g, b, a)
+            pushVert(bx, by, bz, r, g, b, a)
+            pushVert(cx, cy, cz, r, g, b, a)
+            pushVert(ax, ay, az, r, g, b, a)
+            pushVert(cx, cy, cz, r, g, b, a)
+            pushVert(dx, dy, dz, r, g, b, a)
+        }
+
+        for (seg in report.segments) {
+            val pts = seg.worldPoints
+            if (pts.isEmpty()) continue
+            for (i in 0 until pts.size - 1) {
+                val (ax, az) = pts[i]
+                val (bx, bz) = pts[i + 1]
+                val dx = bx - ax
+                val dz = bz - az
+                val len = hypot(dx, dz).coerceAtLeast(0.05f)
+                val px = -dz / len * 0.45f
+                val pz = dx / len * 0.45f
+                val ay = KeralaGroundHeightSampler.sampleGroundY(ax, az) + 0.32f
+                val by = KeralaGroundHeightSampler.sampleGroundY(bx, bz) + 0.32f
+                // Bright red horizontal road-edge strip
+                pushQuad(
+                    ax - px, ay, az - pz,
+                    ax + px, ay, az + pz,
+                    bx + px, by, bz + pz,
+                    bx - px, by, bz - pz,
+                    1.0f, 0.08f, 0.08f, 0.92f
+                )
+                // Raised red vertical ribbon wall (1.4m high) so it's unmistakable from driver & chase cameras
+                pushQuad(
+                    ax, ay, az,
+                    bx, by, bz,
+                    bx, by + 1.4f, bz,
+                    ax, ay + 1.4f, az,
+                    1.0f, 0.14f, 0.12f, 0.72f
+                )
+            }
+            // Start & end tall red marker posts (4.5m high)
+            for (endPt in listOf(pts.first(), pts.last())) {
+                val ex = endPt.first
+                val ez = endPt.second
+                val ey = KeralaGroundHeightSampler.sampleGroundY(ex, ez) + 0.2f
+                pushQuad(
+                    ex - 0.25f, ey, ez,
+                    ex + 0.25f, ey, ez,
+                    ex + 0.25f, ey + 4.5f, ez,
+                    ex - 0.25f, ey + 4.5f, ez,
+                    1.0f, 0.05f, 0.05f, 0.95f
+                )
+                pushQuad(
+                    ex, ey, ez - 0.25f,
+                    ex, ey, ez + 0.25f,
+                    ex, ey + 4.5f, ez + 0.25f,
+                    ex, ey + 4.5f, ez - 0.25f,
+                    1.0f, 0.05f, 0.05f, 0.95f
+                )
+            }
+        }
+
+        if (floats.isEmpty()) {
+            blankDebugVertCount = 0
+            return
+        }
+        val arr = FloatArray(floats.size) { floats[it] }
+        val buf = ByteBuffer.allocateDirect(arr.size * 4)
+            .order(ByteOrder.nativeOrder())
+            .asFloatBuffer()
+        buf.put(arr)
+        buf.position(0)
+
+        val ids = IntArray(1)
+        GLES30.glGenBuffers(1, ids, 0)
+        blankDebugVbo = ids[0]
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, blankDebugVbo)
+        GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, arr.size * 4, buf, GLES30.GL_STATIC_DRAW)
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
+        blankDebugVertCount = arr.size / 8
     }
 
     private fun drawSpatialColorVbo(

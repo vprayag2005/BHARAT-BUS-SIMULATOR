@@ -868,6 +868,27 @@ private fun PerfDebugOverlay(modifier: Modifier = Modifier) {
                     fontWeight = FontWeight.ExtraBold
                 )
             }
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(if (snap.blankRoadsideDebug) HudRed.copy(alpha = 0.42f) else Color(0x28FFFFFF))
+                    .border(
+                        1.dp,
+                        if (snap.blankRoadsideDebug) HudRed else Color(0x45FFFFFF),
+                        RoundedCornerShape(6.dp)
+                    )
+                    .clickable { RenderDebugFlags.toggleBlankRoadsideDebug() }
+                    .padding(horizontal = 5.dp, vertical = 2.dp)
+                    .testTag("blank_roadside_debug_toggle")
+            ) {
+                Text(
+                    text = if (snap.blankRoadsideDebug) "BLNK:${snap.blankSegmentCount}" else "BLNK",
+                    color = if (snap.blankRoadsideDebug) HudRed else HudTextPrimary,
+                    fontFamily = JetBrainsMonoFamily,
+                    fontSize = 8.5.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+            }
         }
         Text(
             text = gpuPassLine,

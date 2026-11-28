@@ -29,6 +29,8 @@ data class RenderDebugSnapshot(
     val showScaleDebug: Boolean = true,
     val lodDebugEnabled: Boolean = false,
     val opaqueSolidTreeDebug: Boolean = false,
+    val blankRoadsideDebug: Boolean = false,
+    val blankSegmentCount: Int = 0,
     // Complete GL-thread + GPU + Swap/VSync accounting (sum of glCpuTotalMs + swapVsyncWaitMs == frameMs)
     val glCpuTotalMs: Float = 0f,
     val swapVsyncWaitMs: Float = 0f,

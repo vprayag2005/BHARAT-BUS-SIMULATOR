@@ -49,7 +49,8 @@ internal object KeralaWorldSceneryProvider : SceneryContentProvider {
     private data class WorldPlacement(
         val roads: List<ThrissurOsmRoad>,
         val bundle: SceneryContentBundle,
-        val colliders: List<CircleObstacleInput>
+        val colliders: List<CircleObstacleInput>,
+        val buildingObbs: List<ObbObstacleInput>
     )
 
     private data class BuildingMask(
@@ -90,7 +91,7 @@ internal object KeralaWorldSceneryProvider : SceneryContentProvider {
 
             val allAssets = getAllModelAssets()
             if (roads.isEmpty()) {
-                return WorldPlacement(roads, SceneryContentBundle(allAssets, emptyList()), emptyList())
+                return WorldPlacement(roads, SceneryContentBundle(allAssets, emptyList()), emptyList(), emptyList())
             }
 
             val townPlacement = KeralaScenerySeededPlacer.ensureArchitectureAndPropsBuilt(roads)
@@ -156,13 +157,29 @@ internal object KeralaWorldSceneryProvider : SceneryContentProvider {
             }
             fillRoadsideGaps(roads, maskGrid, roadSegGrid, allAssets, combined, colliders)
 
-            return WorldPlacement(roads, SceneryContentBundle(allAssets, combined), colliders).also { cachedWorld = it }
+            val combinedBuildingObbs = ArrayList<ObbObstacleInput>(townPlacement.buildingObbs.size + 256)
+            combinedBuildingObbs.addAll(townPlacement.buildingObbs)
+            KeralaRoadsideGapFiller.fillAllBlankRoadsides(
+                roads = roads,
+                assets = allAssets,
+                instances = combined,
+                buildingObbs = combinedBuildingObbs,
+                propAndTreeColliders = colliders
+            )
+            KeralaRoadsideCoverageAnalyser.invalidateCache()
+
+            return WorldPlacement(
+                roads = roads,
+                bundle = SceneryContentBundle(allAssets, combined),
+                colliders = colliders,
+                buildingObbs = combinedBuildingObbs
+            ).also { cachedWorld = it }
         }
     }
 
     fun getBuildingColliders(roads: List<ThrissurOsmRoad>): List<ObbObstacleInput> {
         if (roads.isEmpty()) return emptyList()
-        return KeralaScenerySeededPlacer.ensureArchitectureAndPropsBuilt(roads).buildingObbs
+        return resolveWorld(roads).buildingObbs
     }
 
     fun getPropAndTreeColliders(roads: List<ThrissurOsmRoad>): List<CircleObstacleInput> =

@@ -117,6 +117,10 @@ object RenderDebugFlags {
     @Volatile
     var opaqueSolidTreeDebugEnabled: Boolean = false
 
+    /** Debug toggle: draws detected blank roadside segments as red 3D markers along road edges. */
+    @Volatile
+    var blankRoadsideDebugEnabled: Boolean = false
+
     fun toggleOverdrawDebug(): Boolean {
         val next = !overdrawDebugEnabled
         overdrawDebugEnabled = next
@@ -138,6 +142,12 @@ object RenderDebugFlags {
     fun toggleOpaqueSolidTreeDebug(): Boolean {
         val next = !opaqueSolidTreeDebugEnabled
         opaqueSolidTreeDebugEnabled = next
+        return next
+    }
+
+    fun toggleBlankRoadsideDebug(): Boolean {
+        val next = !blankRoadsideDebugEnabled
+        blankRoadsideDebugEnabled = next
         return next
     }
 }
