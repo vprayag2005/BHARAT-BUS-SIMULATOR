@@ -101,31 +101,30 @@ internal object ThrissurAnimatedWaterBuilder {
         val surf = FloatAccumulator(65536)
         val mist = FloatAccumulator(8192)
 
-        // 1. Peechi Dam 4-Gate Curved Ogee Spillway Cascades + Rising Spray Mist
-        buildPeechiDamSpillwayCascades(surf, mist)
+        // 0. Zone 1 Vadakkumnathan Temple Sacred Kulam Pond (SW Maidan: X = -32.2..-20.8, Z = -17.2..-5.8, Y = 0.79f)
+        addSubdividedLakePatch(
+            surf = surf,
+            xMin = -32.2f, xMax = -20.8f,
+            zMin = -17.2f, zMax = -5.8f,
+            y = 0.79f,
+            nx = 6, nz = 6,
+            intensity = 0.72f,
+            normal = Vec3(0f, 1f, 0f)
+        )
 
-        // 2. Peechi Dam Boiling Plunge Pool & Winding Downstream Tailrace River
-        buildPeechiPlungePoolAndTailraceRiver(surf)
-
-        // 3. Peechi Reservoir Expansive Sunlit Mountain Lake
-        buildPeechiReservoirLake(surf)
-
-        // 4. Kuthiran Mala West Portal Monsoon Cliff Waterfall + Plunge Pool + Mist
+        // 1. Kuthiran Mala West Portal Monsoon Cliff Waterfall + Plunge Pool + Mist
         buildKuthiranCliffWaterfall(surf, mist)
 
-        // 5. Sacred Kerala Temple Ponds (Vadakkumnathan Kulam & Guruvayur Rudratheertham)
-        buildTemplePonds(surf)
+        // 1B. Zone 2 Mannuthy -> Kuthiran Western Ghats Hillside Forest Streams (paired with culvert headwalls)
+        buildKuthiranHillStreams(surf)
 
-        // 6. Arabian Sea Coastal Waves & Breaking Shoreline Surf (Chavakkad Beach & Triprayar Beach)
-        buildArabianSeaCoasts(surf)
-
-        // 7. Zone 3 Major Kerala Rivers (Kurumali River at Puthukkad & 280m Chalakudy River)
+        // 2. Zone 3 Major Kerala Rivers (Kurumali River at Puthukkad & 280m Chalakudy River)
         buildZone3MajorRivers(surf)
 
-        // 8. Zone 4 Kole Wetlands Canals, Enamavu Sluice Regulator Lake/Sea Backwaters & Bharathappuzha (Nila River)
+        // 3. Zone 4 Enamavu Sluice Regulator Backwaters & Bharathappuzha (Nila River)
         buildZone4WetlandsEnamavuAndBharathappuzha(surf)
 
-        // 9. Zone 5 NH 66 Coastal Backwaters: Chettuva Estuary, Triprayar Canoli Canal & Kottapuram NW-3 Periyar Lagoon
+        // 4. Zone 5 NH 66 Coastal Backwaters: Chettuva Estuary, Triprayar Canoli Canal & Kottapuram NW-3 Periyar Lagoon
         buildZone5CoastalBackwatersAndLagoon(surf)
 
         val built = BuiltWaterBuffers(
@@ -395,10 +394,11 @@ internal object ThrissurAnimatedWaterBuilder {
         surf: FloatAccumulator,
         mist: FloatAccumulator
     ) {
+        // Placed cleanly South of the widened Right Tube (Z = 1118) & laterite soil bank (Z = 1106..1113)
         val wfX0 = 2124.2f
         val wfX1 = 2131.3f
-        val zTop = 1140.0f - 37.5f // 1102.5
-        val zBot = 1140.0f - 28.5f // 1111.5
+        val zTop = 1140.0f - 51.0f // 1089.0
+        val zBot = 1140.0f - 42.0f // 1098.0
         val yTop = 17.5f
         val yBot = 0.16f
 
@@ -456,10 +456,10 @@ internal object ThrissurAnimatedWaterBuilder {
         }
 
         // Small Natural Rocky Plunge Pool at base of Kuthiran Cliff Waterfall
-        // Strictly within Z = 1109.2 .. 1114.2 (+5.8m clear of NH 544 Right Tube South edge at Z = 1120.0!)
+        // Strictly within Z = 1096.0 .. 1101.0 (clear of Right Tube & reddish-orange laterite bank)
         val up = Vec3(0f, 1f, 0f)
         val pX0 = 2121.6f; val pX1 = 2134.0f
-        val pZ0 = 1109.2f; val pZ1 = 1114.2f
+        val pZ0 = 1096.0f; val pZ1 = 1101.0f
         val pY = 0.135f
         for (iz in 0 until 2) {
             val z0 = pZ0 + (pZ1 - pZ0) * (iz / 2f)
@@ -486,6 +486,57 @@ internal object ThrissurAnimatedWaterBuilder {
             Vec3(wfX0 - 1.0f, 3.85f, zBot + 0.85f), mistNorm, 0f, 1f, 0.88f,
             TYPE_SPRAY_MIST
         )
+    }
+
+    // =========================================================================
+    // 4B. ZONE 2 MANNUTHY -> KUTHIRAN WESTERN GHATS HILLSIDE FOREST STREAMS
+    //     3 animated forest streams emerging from the NH 544 culvert headwalls
+    //     (strictly outside road asphalt, flowing from +/-18.5m to +/-62m on both sides)
+    // =========================================================================
+    private fun buildKuthiranHillStreams(surf: FloatAccumulator) {
+        val up = Vec3(0f, 1f, 0f)
+        // Each tuple: (roadCx, roadCz, perpX, perpZ, halfWidthM) aligned with culverts at dist 580m, 920m, 1280m
+        val streams = arrayOf(
+            floatArrayOf(1185.0f, 740.0f, 0.78f, -0.62f, 3.2f),
+            floatArrayOf(1440.0f, 965.0f, 0.54f, -0.84f, 3.6f),
+            floatArrayOf(1768.0f, 1110.0f, 0.26f, -0.96f, 3.4f)
+        )
+        for (st in streams) {
+            val rcx = st[0]; val rcz = st[1]
+            val rx = st[2]; val rz = st[3]
+            val hw = st[4]
+            val tx = -rz; val tz = rx // along-road direction (cross-stream width)
+            for (side in floatArrayOf(-1f, 1f)) {
+                val lenSegs = 8
+                val dStart = 18.5f
+                val dEnd = 62.0f
+                for (i in 0 until lenSegs) {
+                    val f0 = i.toFloat() / lenSegs
+                    val f1 = (i + 1).toFloat() / lenSegs
+                    val d0 = dStart + (dEnd - dStart) * f0
+                    val d1 = dStart + (dEnd - dStart) * f1
+                    val meander0 = sin(f0 * PI.toFloat() * 1.4f) * 2.4f
+                    val meander1 = sin(f1 * PI.toFloat() * 1.4f) * 2.4f
+                    val c0x = rcx + rx * side * d0 + tx * meander0
+                    val c0z = rcz + rz * side * d0 + tz * meander0
+                    val c1x = rcx + rx * side * d1 + tx * meander1
+                    val c1z = rcz + rz * side * d1 + tz * meander1
+                    val w0 = hw * (0.82f + 0.35f * f0)
+                    val w1 = hw * (0.82f + 0.35f * f1)
+                    val y0 = 0.12f
+                    val y1 = 0.12f
+                    val v0 = if (side > 0f) d0 else (dEnd - d0)
+                    val v1 = if (side > 0f) d1 else (dEnd - d1)
+                    surf.addQuad(
+                        Vec3(c0x - tx * w0, y0, c0z - tz * w0), up, 0f, v0, 0.62f,
+                        Vec3(c0x + tx * w0, y0, c0z + tz * w0), up, w0 * 2f, v0, 0.62f,
+                        Vec3(c1x + tx * w1, y1, c1z + tz * w1), up, w1 * 2f, v1, 0.54f,
+                        Vec3(c1x - tx * w1, y1, c1z - tz * w1), up, 0f, v1, 0.54f,
+                        TYPE_RIVER_PLUNGE
+                    )
+                }
+            }
+        }
     }
 
     // =========================================================================

@@ -595,7 +595,8 @@ internal class ThrissurTrafficBottlenecks {
         if (abs(pos.x - Zone4KoleRailHeritageRenderer.MUTHUVARA_LC_X) < 28f &&
             pos.z in (LC_Z_MIN - radiusM)..(LC_Z_MAX + radiusM)
         ) {
-            for (dirList in arrayOf(lcNorthbound, lcSouthbound)) {
+            for (dirIdx in 0..1) {
+                val dirList = if (dirIdx == 0) lcNorthbound else lcSouthbound
                 for (i in 0 until dirList.size) {
                     val v = dirList[i]
                     if (hypot(v.wx - pos.x, v.wz - pos.z) < radiusM) {
@@ -762,7 +763,8 @@ internal class ThrissurTrafficBottlenecks {
         var cursor = paliyekkara.appendToRenderPool(outPool, startIdx, simTimeSec)
         cursor = nattika.appendToRenderPool(outPool, cursor, simTimeSec)
 
-        for (dirList in arrayOf(lcNorthbound, lcSouthbound)) {
+        for (dirIdx in 0..1) {
+            val dirList = if (dirIdx == 0) lcNorthbound else lcSouthbound
             for (i in 0 until dirList.size) {
                 if (cursor >= outPool.size) return cursor
                 val v = dirList[i]

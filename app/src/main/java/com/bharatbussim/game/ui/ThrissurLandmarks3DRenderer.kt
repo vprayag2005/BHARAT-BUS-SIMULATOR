@@ -71,20 +71,12 @@ internal fun DrawScope.drawThrissurLandmarkGroundPlazas(
     camEye: Vec3,
     roads: List<ThrissurOsmRoad>
 ) {
-    drawSwarajRoundGroundPlaza(rig, path, camEye, roads)
+    drawZone1GroundPlazas(rig, path, camEye, roads)
     ShoranurRailwaySystem.run { drawRailwayCorridorBallastGround(rig, path, camEye) }
-    drawThrissurRailwayStationGround(rig, path, camEye)
-    drawVadakkeBusStandGround(rig, path, camEye)
-    drawWadakkancheryRobAndTownGround(rig, path, camEye)
-    drawShoranurTerminalYard(rig, path, camEye)
     drawShoranurStationYard(rig, path, camEye)
-    Zone2Nh544KuthiranRenderer.run { drawZone2GroundPlazas(rig, path, camEye) }
     Zone3Nh544SouthRenderer.run { drawZone3GroundPlazas(rig, path, camEye, roads) }
     Zone4KoleRailHeritageRenderer.run { drawZone4GroundPlazas(rig, path, camEye, roads) }
     Zone5Nh66CoastalRenderer.run { drawZone5GroundPlazas(rig, path, camEye, roads) }
-    PuthanpallyBasilicaRenderer.run { drawPuthanpallyGroundPlaza(rig, path, camEye) }
-    drawChavakkadBeachGround(rig, path, camEye)
-    drawTriprayarBeachGround(rig, path, camEye)
 }
 
 internal fun DrawScope.drawAllLandmarkGroundPlazasUnconditional(
@@ -93,19 +85,91 @@ internal fun DrawScope.drawAllLandmarkGroundPlazasUnconditional(
     roads: List<ThrissurOsmRoad>
 ) {
     drawSwarajRoundGroundPlaza(rig, path, Vec3(3.1f, 2f, 18.0f), roads)
+    PuthanpallyBasilicaRenderer.run { drawPuthanpallyGroundPlaza(rig, path, Vec3(112.0f, 2f, -126.0f)) }
+    drawSakthan180x120ApronAndYard(rig, path, Vec3(6.0f, 2f, -174.0f))
+    drawVadakkeBusStandGround(rig, path, Vec3(-35.5f, 2f, 224.0f))
+    drawThrissurRailwayStationGround(rig, path, Vec3(-92.0f, 2f, -138.0f))
+    drawThrissurWestLoopBallastAndManikandanalApron(rig, path)
+
     ShoranurRailwaySystem.run { drawRailwayCorridorBallastGround(rig, path, Vec3(0f, 2f, 1500f)) }
-    drawThrissurRailwayStationGround(rig, path, Vec3(-92f, 2f, -138f))
-    drawVadakkeBusStandGround(rig, path, Vec3(-42f, 2f, 185f))
-    drawWadakkancheryRobAndTownGround(rig, path, Vec3(92f, 8f, 1680f))
-    drawShoranurTerminalYard(rig, path, Vec3(160f, 2f, 3075f))
     drawShoranurStationYard(rig, path, Vec3(45f, 2f, 3238f))
-    Zone2Nh544KuthiranRenderer.run { drawZone2GroundPlazas(rig, path, Vec3(2600f, 2f, 1140f)) }
     Zone3Nh544SouthRenderer.run { drawZone3GroundPlazas(rig, path, Vec3(1400f, 2f, -3200f), roads) }
     Zone4KoleRailHeritageRenderer.run { drawZone4GroundPlazas(rig, path, Vec3(-1645f, 2f, 610f), roads) }
     Zone5Nh66CoastalRenderer.run { drawAllZone5GroundPlazasUnconditional(rig, path, roads) }
-    PuthanpallyBasilicaRenderer.run { drawPuthanpallyGroundPlaza(rig, path, Vec3(PuthanpallyBasilicaRenderer.CENTER_X, 2f, -126f)) }
-    drawChavakkadBeachGround(rig, path, Vec3(-4600f, 2f, 1080f))
-    drawTriprayarBeachGround(rig, path, Vec3(-2320f, 2f, -2410f))
+}
+
+private fun DrawScope.drawZone1GroundPlazas(
+    rig: CameraRig,
+    path: Path,
+    camEye: Vec3,
+    roads: List<ThrissurOsmRoad>
+) {
+    drawSwarajRoundGroundPlaza(rig, path, camEye, roads)
+    PuthanpallyBasilicaRenderer.run { drawPuthanpallyGroundPlaza(rig, path, camEye) }
+    drawSakthan180x120ApronAndYard(rig, path, camEye)
+    drawVadakkeBusStandGround(rig, path, camEye)
+    drawThrissurRailwayStationGround(rig, path, camEye)
+    if (hypot(camEye.x - 10f, camEye.z - (-110f)) < 520f) {
+        drawThrissurWestLoopBallastAndManikandanalApron(rig, path)
+    }
+}
+
+private fun DrawScope.drawSakthan180x120ApronAndYard(
+    rig: CameraRig,
+    path: Path,
+    camEye: Vec3
+) {
+    if (rig.recorder == null && hypot(camEye.x - 40f, camEye.z - (-176f)) > 480f) return
+    // Full 180 x 120 m Sakthan Bus Stand regional apron (X = -42..138, Z = -236..-116) cleanly beneath OSM road asphalt
+    if (rig.buildClippedQuadPath(
+            path,
+            Vec3(-42.0f, 0.041f, -236.0f),
+            Vec3(138.0f, 0.041f, -236.0f),
+            Vec3(138.0f, 0.041f, -116.0f),
+            Vec3(-42.0f, 0.041f, -116.0f)
+        )
+    ) {
+        drawPath(path, Color(0xFF474C52))
+    }
+    drawSakthanModernTerminalYard(rig, path, camEye)
+}
+
+private fun DrawScope.drawThrissurWestLoopBallastAndManikandanalApron(
+    rig: CameraRig,
+    path: Path
+) {
+    // Dedicated Platform 1 West Loop ballast for stationary WAP-7 + ICF rake (X = -131.0..-125.4, Z = -240..-98)
+    if (rig.buildClippedQuadPath(
+            path,
+            Vec3(-131.0f, 0.0535f, -240.0f),
+            Vec3(-125.4f, 0.0535f, -240.0f),
+            Vec3(-125.4f, 0.0535f, -98.0f),
+            Vec3(-131.0f, 0.0535f, -98.0f)
+        )
+    ) {
+        drawPath(path, Color(0xFF56514A))
+    }
+    // Manikandanal Junction East & West off-lane paved aprons (Milma kiosk, Thattukada, Auto Stand)
+    if (rig.buildClippedQuadPath(
+            path,
+            Vec3(29.0f, 0.048f, -75.0f),
+            Vec3(41.5f, 0.048f, -75.0f),
+            Vec3(41.5f, 0.048f, -52.0f),
+            Vec3(29.0f, 0.048f, -52.0f)
+        )
+    ) {
+        drawPath(path, Color(0xFF7B746C))
+    }
+    if (rig.buildClippedQuadPath(
+            path,
+            Vec3(-2.5f, 0.048f, -77.5f),
+            Vec3(11.8f, 0.048f, -77.5f),
+            Vec3(11.8f, 0.048f, -64.5f),
+            Vec3(-2.5f, 0.048f, -64.5f)
+        )
+    ) {
+        drawPath(path, Color(0xFF7B746C))
+    }
 }
 
 internal fun collectThrissurLandmarkSceneFaces(
@@ -116,25 +180,15 @@ internal fun collectThrissurLandmarkSceneFaces(
     manikandanalSignal: TrafficSignalAspect,
     outFaces: MutableList<QuadFace3D>
 ) {
-    collectSwarajRoundFaces(camEye, roads, outFaces)
-    collectThrissurRailwayStationFaces(camEye, outFaces)
     collectManikandanalSignalAndStreetPropsFaces(camEye, manikandanalSignal, outFaces)
-    collectVadakkeBusStandFaces(camEye, outFaces)
     collectWadakkancheryRobAndTownFaces(camEye, outFaces)
     collectRailwayViaductFaces(camEye, outFaces)
-    if (hypot(160f - camEye.x, 3075f - camEye.z) < 650f) {
-        collectAllShoranurTerminalStaticFaces(outFaces)
-    }
     collectShoranurStationSceneFaces(camEye, outFaces)
     Zone2Nh544KuthiranRenderer.collectZone2FacesNearCamera(camEye, roads, outFaces)
     Zone3Nh544SouthRenderer.collectZone3FacesNearCamera(camEye, roads, outFaces)
     Zone4KoleRailHeritageRenderer.collectZone4FacesNearCamera(camEye, roads, outFaces)
     Zone5Nh66CoastalRenderer.collectZone5FacesNearCamera(camEye, roads, outFaces)
-    PuthanpallyBasilicaRenderer.collectPuthanpallyFacesNearCamera(camEye, outFaces)
     HighwayWBeamGuardrailRenderer.collectGuardrailFacesNearCamera(camEye, roads, outFaces)
-    collectChavakkadFaces(camEye, outFaces)
-    collectTriprayarFaces(camEye, outFaces)
-    collectRoadsideSceneryFaces(camEye, roads, outFaces)
     collectNhaiSignboardFaces(camEye, roads, outFaces)
 }
 
@@ -142,27 +196,25 @@ internal fun collectAllStaticLandmarkAndSignFaces(
     roads: List<ThrissurOsmRoad>,
     outFaces: MutableList<QuadFace3D>
 ) {
-    collectSwarajRoundFaces(Vec3(3.1f, 2f, 18.0f), roads, outFaces)
-    collectThrissurRailwayStationFaces(Vec3(-92f, 2f, -138f), outFaces)
+    // Preserved static landmarks ONLY (0 legacy buildings, 0 legacy roadside clusters/trees/props):
+    // 1. Traffic signals (Manikandanal mast)
     outFaces.addAll(getOrBuildManikandanalMastFaces())
-    collectVadakkeBusStandFaces(Vec3(-42f, 2f, 185f), outFaces)
+    // 2. Wadakkanchery ROB + Railway Viaducts + Shoranur Junction Railway Station
     collectAllWadakkancheryRobStaticFaces(outFaces)
     collectAllRailwayViaductStaticFaces(outFaces)
-    collectAllShoranurTerminalStaticFaces(outFaces)
     collectAllShoranurStationStaticFaces(outFaces)
+    // 3. Zone 2 (Kuthiran Twin Tunnels)
     Zone2Nh544KuthiranRenderer.collectAllZone2StaticFaces(roads, outFaces)
+    // 4. Zone 3 (Paliyekkara Toll Plaza, Ollur ROB, Kurumali & Chalakudy River Bridges)
     Zone3Nh544SouthRenderer.collectAllZone3StaticFaces(roads, outFaces)
+    // 5. Zone 4 (SH 75 Embankment, Enamavu Sluice Bridge, Bharathappuzha Dual Bridges)
     Zone4KoleRailHeritageRenderer.collectAllZone4StaticFaces(roads, outFaces)
+    // 6. Zone 5 (Nattika Toll Plaza, Chettuva, Canoli Canal & Kottapuram Bridges)
     Zone5Nh66CoastalRenderer.collectAllZone5StaticFaces(roads, outFaces)
-    PuthanpallyBasilicaRenderer.collectAllPuthanpallyStaticFaces(outFaces)
+    // 7. W-Beam Highway Guardrails
     HighwayWBeamGuardrailRenderer.collectAllStaticGuardrailFaces(roads, outFaces)
-    collectChavakkadFaces(Vec3(-4600f, 2f, 1080f), outFaces)
-    collectTriprayarFaces(Vec3(-2320f, 2f, -2410f), outFaces)
+    // 8. PWD / NHAI Road Signboards
     val signs = getOrBuildSignRenderCache(roads)
-    val clusters = cachedRoadsideClusters ?: buildRoadsideSceneryCache(roads, signs).also { cachedRoadsideClusters = it }
-    for (c in clusters) {
-        outFaces.addAll(c.faces)
-    }
     for (s in signs) {
         outFaces.addAll(s.faces)
     }
@@ -451,7 +503,7 @@ private fun addPitchedKeralaRoof(
 /**
  * Builds a smooth N-sided 3D cylindrical or octagonal frustum with true outward radial normals.
  */
-private fun addCylinderFrustumFaces(
+internal fun addCylinderFrustumFaces(
     faces: MutableList<QuadFace3D>,
     cx: Float,
     cz: Float,
@@ -711,7 +763,7 @@ private fun DrawScope.drawSwarajRoundGroundPlaza(
 ) {
     val cx = 3.1f
     val cz = 18.0f
-    if (hypot(camEye.x - cx, camEye.z - cz) > 420f) return
+    if (rig.recorder == null && hypot(camEye.x - cx, camEye.z - cz) > 420f) return
 
     val tcx = 3.1f
     val tcz = 18.0f
@@ -719,7 +771,10 @@ private fun DrawScope.drawSwarajRoundGroundPlaza(
     val swarajRoad = roads.firstOrNull { it.id == "ROAD_SWARAJ_ROUND" }
     val frames = swarajRoad?.frames
 
-    // 1. Thekkinkadu Maidan: Multi-tiered Lush Emerald Grassy Hillock (R = 57.5m -> 38.0m -> 21.0m)
+    // 1. Thekkinkadu Maidan: Non-striped Kerala red-laterite soil & leaf-litter mound (shader adds natural soil & fallen leaf texture!)
+    val maidanLateriteOuter = Color(0xFF72442A)
+    val maidanLateriteMid = Color(0xFF7A492D)
+    val maidanLateriteCrown = Color(0xFF814E31)
     if (frames != null && frames.size >= 4) {
         val rMid = 38.0f
         val rPlateau = 21.0f
@@ -746,94 +801,68 @@ private fun DrawScope.drawSwarajRoundGroundPlaza(
             val top0 = Vec3(cx + ux0 * rPlateau, 1.15f, cz + uz0 * rPlateau)
             val top1 = Vec3(cx + ux1 * rPlateau, 1.15f, cz + uz1 * rPlateau)
 
-            val outerCol = when (i % 3) {
-                0 -> MatMaidanGrassDeep
-                1 -> MatMaidanGrass
-                else -> MatMaidanGrassUpper
-            }
-            val midCol = if ((i and 1) == 0) MatMaidanGrass else MatMaidanGrassUpper
-            val crownCol = if ((i and 1) == 0) MatMaidanGrassUpper else MatMaidanGrassCrown
-
             if (rig.buildClippedQuadPath(path, outer0, outer1, mid1, mid0)) {
-                drawPath(path, outerCol)
+                drawPath(path, maidanLateriteOuter)
             }
             if (rig.buildClippedQuadPath(path, mid0, mid1, top1, top0)) {
-                drawPath(path, midCol)
+                drawPath(path, maidanLateriteMid)
             }
             if (rig.buildClippedQuadPath(path, top0, top1, centerPeak, centerPeak)) {
-                drawPath(path, crownCol)
-            }
-        }
-
-        // Outer Border: 2.0m wide paved pedestrian sidewalk tiled in alternating terracotta and stone pavers
-        for (i in 0 until frames.size - 1) {
-            val f0 = frames[i]
-            val f1 = frames[i + 1]
-            if (f0.leftEdgeCovered || f1.leftEdgeCovered) continue
-            val inOff0 = -f0.halfWidthM - 0.32f
-            val outOff0 = -f0.halfWidthM - 2.32f
-            val inOff1 = -f1.halfWidthM - 0.32f
-            val outOff1 = -f1.halfWidthM - 2.32f
-            val v0 = Vec3(f0.pos.x + f0.right.x * outOff0, 0.068f, f0.pos.z + f0.right.z * outOff0)
-            val v1 = Vec3(f0.pos.x + f0.right.x * inOff0, 0.068f, f0.pos.z + f0.right.z * inOff0)
-            val v2 = Vec3(f1.pos.x + f1.right.x * inOff1, 0.068f, f1.pos.z + f1.right.z * inOff1)
-            val v3 = Vec3(f1.pos.x + f1.right.x * outOff1, 0.068f, f1.pos.z + f1.right.z * outOff1)
-            val paverCol = if ((i and 1) == 0) MatPromenadeTile else Color(0xFFB43E24)
-            if (rig.buildClippedQuadPath(path, v0, v1, v2, v3)) {
-                drawPath(path, paverCol)
+                drawPath(path, maidanLateriteCrown)
             }
         }
     }
 
-    // 2. Curved Pedestrian Park Promenade Ring inside Thekkinkadu Maidan (laterite stone jogging track)
-    drawMaidanArcWalkway(rig, path, cx, cz, 45.2f, 47.2f, 8f, 82f, 14, 0.65f, MatMaidanPathEarthy)
-    drawMaidanArcWalkway(rig, path, cx, cz, 45.2f, 47.2f, 98f, 172f, 14, 0.65f, MatMaidanPathEarthy)
-    drawMaidanArcWalkway(rig, path, cx, cz, 45.2f, 47.2f, 188f, 262f, 14, 0.65f, MatMaidanPathEarthy)
-    drawMaidanArcWalkway(rig, path, cx, cz, 45.2f, 47.2f, 278f, 352f, 14, 0.65f, MatMaidanPathEarthy)
+    // 2. Worn laterite-stone Nadappatha promenade ring inside Thekkinkadu Maidan
+    drawMaidanArcWalkway(rig, path, cx, cz, 44.8f, 47.4f, 6f, 84f, 14, 0.66f, Color(0xFF937357))
+    drawMaidanArcWalkway(rig, path, cx, cz, 44.8f, 47.4f, 96f, 174f, 14, 0.66f, Color(0xFF937357))
+    drawMaidanArcWalkway(rig, path, cx, cz, 44.8f, 47.4f, 186f, 264f, 14, 0.66f, Color(0xFF937357))
+    drawMaidanArcWalkway(rig, path, cx, cz, 44.8f, 47.4f, 276f, 354f, 14, 0.66f, Color(0xFF937357))
+
+    // 2b. Nehru Park SE Stone Promenade & Garden Courtyard (SE Maidan: R = 33..52m, angles -64..+4 deg)
+    drawMaidanArcWalkway(rig, path, cx, cz, 33.5f, 51.5f, -64f, 4f, 10, 0.68f, Color(0xFF8C8478))
+
+    // 2c. 4 Cardinal Stone Temple Approach Pathways (N, S, E, W from temple courtyard to outer Maidan promenade)
+    val nadaPaths = listOf(
+        // North approach
+        arrayOf(Vec3(tcx - 2.6f, 0.92f, tcz + 19.5f), Vec3(tcx + 2.6f, 0.92f, tcz + 19.5f), Vec3(tcx + 2.6f, 0.56f, tcz + 53.0f), Vec3(tcx - 2.6f, 0.56f, tcz + 53.0f)),
+        // South approach
+        arrayOf(Vec3(tcx - 2.6f, 0.56f, tcz - 53.0f), Vec3(tcx + 2.6f, 0.56f, tcz - 53.0f), Vec3(tcx + 2.6f, 0.92f, tcz - 19.5f), Vec3(tcx - 2.6f, 0.92f, tcz - 19.5f)),
+        // East approach
+        arrayOf(Vec3(tcx + 19.5f, 0.92f, tcz - 2.6f), Vec3(tcx + 53.0f, 0.56f, tcz - 2.6f), Vec3(tcx + 53.0f, 0.56f, tcz + 2.6f), Vec3(tcx + 19.5f, 0.92f, tcz + 2.6f)),
+        // West approach
+        arrayOf(Vec3(tcx - 53.0f, 0.56f, tcz - 2.6f), Vec3(tcx - 19.5f, 0.92f, tcz - 2.6f), Vec3(tcx - 19.5f, 0.92f, tcz + 2.6f), Vec3(tcx - 53.0f, 0.56f, tcz + 2.6f))
+    )
+    for (q in nadaPaths) {
+        if (rig.buildClippedQuadPath(path, q[0], q[1], q[2], q[3])) {
+            drawPath(path, Color(0xFF9C9386))
+        }
+    }
 
     // 3. Outer Granite & Laterite Pradakshinapatha Courtyard Platform around Vadakkumnathan Temple Wall
-    val wR = 17.0f
+    val wR = 17.5f
     if (rig.buildClippedQuadPath(
             path,
-            Vec3(tcx - wR - 2.8f, 1.16f, tcz - wR - 2.8f),
-            Vec3(tcx + wR + 2.8f, 1.16f, tcz - wR - 2.8f),
-            Vec3(tcx + wR + 2.8f, 1.16f, tcz + wR + 2.8f),
-            Vec3(tcx - wR - 2.8f, 1.16f, tcz + wR + 2.8f)
+            Vec3(tcx - wR - 3.2f, 1.16f, tcz - wR - 3.2f),
+            Vec3(tcx + wR + 3.2f, 1.16f, tcz - wR - 3.2f),
+            Vec3(tcx + wR + 3.2f, 1.16f, tcz + wR + 3.2f),
+            Vec3(tcx - wR - 3.2f, 1.16f, tcz + wR + 3.2f)
         )
     ) {
-        drawPath(path, MatGranitePaving)
+        drawPath(path, Color(0xFF9A9287))
     }
 
-    // 4. Stepped Sacred Temple Pond (Vadakkumnathan Kulam) in SW Maidan Lawn (X = -33..-20, Z = -18..-5)
-    if (rig.buildClippedQuadPath(
-            path,
-            Vec3(-33.4f, 0.72f, -18.4f),
-            Vec3(-19.6f, 0.72f, -18.4f),
-            Vec3(-19.6f, 0.72f, -4.6f),
-            Vec3(-33.4f, 0.72f, -4.6f)
-        )
-    ) {
-        drawPath(path, MatLateriteStone)
-    }
-    if (rig.buildClippedQuadPath(
-            path,
-            Vec3(-32.2f, 0.76f, -17.2f),
-            Vec3(-20.8f, 0.76f, -17.2f),
-            Vec3(-20.8f, 0.76f, -5.8f),
-            Vec3(-32.2f, 0.76f, -5.8f)
-        )
-    ) {
-        drawPath(path, MatLateriteStepTop)
-    }
-    if (rig.buildClippedQuadPath(
-            path,
-            Vec3(-31.2f, 0.79f, -16.2f),
-            Vec3(-21.8f, 0.79f, -16.2f),
-            Vec3(-21.8f, 0.79f, -6.8f),
-            Vec3(-31.2f, 0.79f, -6.8f)
-        )
-    ) {
-        drawPath(path, Color(0xFF0B6E78))
+    // 4. Stepped Sacred Temple Pond (Vadakkumnathan Kulam) rim in SW Maidan (center -32.2..-20.8, -17.2..-5.8 left open for animated water!)
+    val rimSegs = listOf(
+        arrayOf(Vec3(-34.2f, 0.78f, -19.2f), Vec3(-18.8f, 0.78f, -19.2f), Vec3(-18.8f, 0.78f, -17.1f), Vec3(-34.2f, 0.78f, -17.1f)),
+        arrayOf(Vec3(-34.2f, 0.78f, -5.9f), Vec3(-18.8f, 0.78f, -5.9f), Vec3(-18.8f, 0.78f, -3.8f), Vec3(-34.2f, 0.78f, -3.8f)),
+        arrayOf(Vec3(-34.2f, 0.78f, -17.1f), Vec3(-32.1f, 0.78f, -17.1f), Vec3(-32.1f, 0.78f, -5.9f), Vec3(-34.2f, 0.78f, -5.9f)),
+        arrayOf(Vec3(-20.9f, 0.78f, -17.1f), Vec3(-18.8f, 0.78f, -17.1f), Vec3(-18.8f, 0.78f, -5.9f), Vec3(-20.9f, 0.78f, -5.9f))
+    )
+    for (q in rimSegs) {
+        if (rig.buildClippedQuadPath(path, q[0], q[1], q[2], q[3])) {
+            drawPath(path, MatLateriteStepTop)
+        }
     }
 }
 
@@ -2361,7 +2390,7 @@ private fun isClearForRoadsideScenery(
     bx: Float,
     bz: Float,
     roads: List<ThrissurOsmRoad>,
-    signPlacements: List<CachedSignRenderItem>
+    signPlacements: List<CachedKeralaSignItem>
 ): Boolean {
     // Zone 1 uses exclusively genuine Google Drive 3D buildings, trees, and grass via Zone1GDriveEnvironmentRenderer
     if (bx in -285f..265f && bz in -285f..270f) return false
@@ -2371,7 +2400,7 @@ private fun isClearForRoadsideScenery(
     if (bx in 945f..1055f && bz in -1870f..-1745f) return false
     // Thrissur Railway Station (SW), Wadakkanchery ROB & Town, Shoranur Bus Terminal, Shoranur Junction & 2-track Railway Corridor
     if (bx in -132f..-58f && bz in -232f..-52f) return false
-    if (bx in 50f..150f && bz in 1500f..1970f) return false
+    if (bx in 42f..150f && bz in 1500f..2038f) return false
     if (bx in 110f..212f && bz in 3000f..3150f) return false
     if (bx in -25f..88f && bz in 3130f..3340f) return false
     if (ShoranurRailwaySystem.isNearRailwayTrack(bx, bz, 16.5f)) return false
@@ -2396,41 +2425,10 @@ private fun isClearForRoadsideScenery(
 
 private fun buildRoadsideSceneryCache(
     roads: List<ThrissurOsmRoad>,
-    signPlacements: List<CachedSignRenderItem>
+    signPlacements: List<CachedKeralaSignItem>
 ): List<CachedSceneryCluster> {
-    val clusters = ArrayList<CachedSceneryCluster>(140)
-    for (road in roads) {
-        if (road.id == "ROAD_SWARAJ_ROUND" || road.id == "ROAD_SAKTHAN_STAND_ENTRY") continue
-        val frames = road.frames
-        if (frames.size < 10) continue
-
-        val roadHalfW = road.widthM * 0.5f
-        var idx = 6
-        while (idx < frames.size - 6) {
-            val f = frames[idx]
-            for (side in intArrayOf(-1, 1)) {
-                val latOffset = (roadHalfW + 13.0f) * side
-                val bx = f.pos.x + f.right.x * latOffset
-                val bz = f.pos.z + f.right.z * latOffset
-
-                if (isClearForRoadsideScenery(bx, bz, roads, signPlacements)) {
-                    val itemFaces = ArrayList<QuadFace3D>(96)
-                    val isTallBanyan = ((idx + if (side > 0) 1 else 0) % 2 == 0)
-                    addRealisticMaidanTree3D(
-                        faces = itemFaces,
-                        tx = bx,
-                        tz = bz,
-                        baseY = 0.06f,
-                        crownRadius = if (isTallBanyan) 4.2f else 3.4f,
-                        treeHeight = if (isTallBanyan) 9.8f else 8.2f
-                    )
-                    clusters.add(CachedSceneryCluster(bx, bz, itemFaces))
-                }
-            }
-            idx += 16
-        }
-    }
-    return clusters
+    // Replaced by the full PBR textured 25-species Kerala Scenery System (KeralaSceneryGlSystem)
+    return emptyList()
 }
 
 private fun collectRoadsideSceneryFaces(
@@ -2460,545 +2458,10 @@ private fun collectRoadsideSceneryFaces(
 }
 
 // ============================================================================
-// 8. ALL-APPROACH MAP-MATCHED KERALA PWD & NHAI GREEN DIRECTION BOARDS
-//    Every single board matches the exact connected roads in thrissur_osm_roads.json,
-//    and covers BOTH travel directions (travelDir = +1 and travelDir = -1) across all junctions!
+// 8. ALL-APPROACH KERALA PWD & NHAI ROAD SIGNS (Type 1, Type 2, Type 3 Prefabs)
+//    Delegated to KeralaRoadSignPrefabs & KeralaRoadSignCatalog.
 // ============================================================================
 
-internal enum class KeralaSignStyle {
-    ROUNDABOUT_DIAGRAM,
-    STACKED_3_PANEL,
-    OVERHEAD_HIGHWAY_GANTRY
-}
-
-internal data class KeralaSignDestination(
-    val malName: String,
-    val engName: String,
-    val arrowDir: String,
-    val distKm: String
-)
-
-internal data class KeralaRoadSignSpec(
-    val roadId: String,
-    val frameFraction: Float,
-    val side: Int,
-    val style: KeralaSignStyle,
-    val headerTitle: String = "",
-    val straightDest: KeralaSignDestination,
-    val leftDest: KeralaSignDestination,
-    val rightDest: KeralaSignDestination,
-    val travelDir: Int = 1 // +1 = faces start->end traffic; -1 = faces end->start traffic
-)
-
-private val ThrissurAuthenticSignSpecs = listOf(
-    // ========================================================================
-    // JUNCTION A: M.O. ROAD / RAILWAY STATION LINK / OLLUR LINK / SAKTHAN ENTRY
-    // ========================================================================
-    // A0. Full-Width Overhead Gantry on Sakthan South-East Boundary Exit Road (approaching Ollur / M.O. Road)
-    KeralaRoadSignSpec(
-        roadId = "ROAD_SAKTHAN_TO_SWARAJ",
-        frameFraction = 0.21f,
-        side = 0,
-        style = KeralaSignStyle.OVERHEAD_HIGHWAY_GANTRY,
-        headerTitle = "തൃശ്ശൂർ നഗരം • THRISSUR CITY — SAKTHAN EXIT CORRIDOR",
-        straightDest = KeralaSignDestination("സ്വരാജ് റൗണ്ട്", "SWARAJ ROUND", "UP", "250 M"),
-        leftDest = KeralaSignDestination("റെയിൽവേ സ്റ്റേഷൻ", "RAILWAY STATION", "LEFT", "180 M"),
-        rightDest = KeralaSignDestination("ഒല്ലൂർ NH 544", "OLLUR", "RIGHT", "1.2 KM"),
-        travelDir = 1
-    ),
-    // A1. Northbound on M.O. Road approaching Railway Station & Sakthan Entry Slip Turnoff (Z = -98.0m)
-    KeralaRoadSignSpec(
-        roadId = "ROAD_SAKTHAN_TO_SWARAJ",
-        frameFraction = 0.77f,
-        side = -1,
-        style = KeralaSignStyle.STACKED_3_PANEL,
-        straightDest = KeralaSignDestination("സ്വരാജ് റൗണ്ട്", "Swaraj Round", "UP", "0.3"),
-        leftDest = KeralaSignDestination("റെയിൽവേ സ്റ്റേഷൻ", "Railway Station", "LEFT", "0.1"),
-        rightDest = KeralaSignDestination("പുത്തൻപള്ളി", "Puthanpalli", "RIGHT", "0.5"),
-        travelDir = 1
-    ),
-    // A2. Southbound on M.O. Road from Swaraj Round approaching Puthanpalli Link (Z = -86.0m) & Railway Station Turnoff (Z = -98.0m)
-    KeralaRoadSignSpec(
-        roadId = "ROAD_SAKTHAN_TO_SWARAJ",
-        frameFraction = 0.86f,
-        side = 1,
-        style = KeralaSignStyle.STACKED_3_PANEL,
-        straightDest = KeralaSignDestination("ശക്തൻ സ്റ്റാൻഡ്", "Sakthan Stand", "UP", "0.3"),
-        leftDest = KeralaSignDestination("പുത്തൻപള്ളി", "Puthanpalli", "LEFT", "0.5"),
-        rightDest = KeralaSignDestination("റെയിൽവേ സ്റ്റേഷൻ", "Railway Station", "RIGHT", "0.1"),
-        travelDir = -1
-    ),
-    // A3. Southbound on M.O. Road approaching Ollur Boundary Link & Sakthan Stand
-    KeralaRoadSignSpec(
-        roadId = "ROAD_SAKTHAN_TO_SWARAJ",
-        frameFraction = 0.71f,
-        side = 1,
-        style = KeralaSignStyle.STACKED_3_PANEL,
-        straightDest = KeralaSignDestination("ശക്തൻ എൻട്രി", "Sakthan Entry", "RIGHT", "0.1"),
-        leftDest = KeralaSignDestination("ഒല്ലൂർ", "Ollur", "UP", "1.2"),
-        rightDest = KeralaSignDestination("റെയിൽവേ സ്റ്റേഷൻ", "Railway Station", "RIGHT", "0.1"),
-        travelDir = -1
-    ),
-    // A4. Northbound on Ollur Road approaching Sakthan South-East T-Junction
-    KeralaRoadSignSpec(
-        roadId = "ROAD_SAKTHAN_TO_OLLUR",
-        frameFraction = 0.032f,
-        side = 1,
-        style = KeralaSignStyle.STACKED_3_PANEL,
-        straightDest = KeralaSignDestination("സ്വരാജ് റൗണ്ട്", "Swaraj Round", "RIGHT", "0.4"),
-        leftDest = KeralaSignDestination("ശക്തൻ സ്റ്റാൻഡ്", "Sakthan Stand", "LEFT", "0.2"),
-        rightDest = KeralaSignDestination("റെയിൽവേ സ്റ്റേഷൻ", "Railway Station", "RIGHT", "0.2"),
-        travelDir = -1
-    ),
-    // A5. On Sakthan Entry / Station Link Road approaching the Railway Station Turnoff (Z = -121.0m)
-    KeralaRoadSignSpec(
-        roadId = "ROAD_SAKTHAN_STAND_ENTRY",
-        frameFraction = 0.26f,
-        side = -1,
-        style = KeralaSignStyle.STACKED_3_PANEL,
-        straightDest = KeralaSignDestination("റെയിൽവേ സ്റ്റേഷൻ", "Railway Station", "RIGHT", "0.1"),
-        leftDest = KeralaSignDestination("ശക്തൻ സ്റ്റാൻഡ്", "Sakthan Stand", "UP", "0.1"),
-        rightDest = KeralaSignDestination("സ്വരാജ് റൗണ്ട്", "Swaraj Round", "LEFT", "0.3"),
-        travelDir = 1
-    ),
-    // A6. Northbound on Station Road approaching Thrissur Railway Station (TCR) West Entry
-    KeralaRoadSignSpec(
-        roadId = "ROAD_STATION_ROAD",
-        frameFraction = 0.22f,
-        side = 1,
-        style = KeralaSignStyle.STACKED_3_PANEL,
-        straightDest = KeralaSignDestination("സ്വരാജ് റൗണ്ട്", "Swaraj Round", "UP", "0.2"),
-        leftDest = KeralaSignDestination("തൃശ്ശൂർ റെയിൽവേ", "Railway Station (TCR)", "LEFT", "0.1"),
-        rightDest = KeralaSignDestination("ശക്തൻ സ്റ്റാൻഡ്", "Sakthan Stand", "RIGHT", "0.2"),
-        travelDir = 1
-    ),
-    // A7. Northbound on Station Road approaching Swaraj Round South-West (Kuruppam Road Junction)
-    KeralaRoadSignSpec(
-        roadId = "ROAD_STATION_ROAD",
-        frameFraction = 0.84f,
-        side = -1,
-        style = KeralaSignStyle.STACKED_3_PANEL,
-        straightDest = KeralaSignDestination("സ്വരാജ് റൗണ്ട്", "Swaraj Round", "UP", "0.1"),
-        leftDest = KeralaSignDestination("വെസ്റ്റ് ഫോർട്ട്", "West Fort", "LEFT", "1.0"),
-        rightDest = KeralaSignDestination("വടക്കേ സ്റ്റാൻഡ്", "Vadakke Stand", "RIGHT", "1.3"),
-        travelDir = 1
-    ),
-    // A8. Southbound on Station Road from Swaraj Round approaching Thrissur Railway Station & Sakthan Stand
-    KeralaRoadSignSpec(
-        roadId = "ROAD_STATION_ROAD",
-        frameFraction = 0.72f,
-        side = -1,
-        style = KeralaSignStyle.STACKED_3_PANEL,
-        straightDest = KeralaSignDestination("ശക്തൻ സ്റ്റാൻഡ്", "Sakthan Stand", "UP", "0.2"),
-        leftDest = KeralaSignDestination("എം.ഒ. റോഡ്", "M.O. Road", "LEFT", "0.2"),
-        rightDest = KeralaSignDestination("തൃശ്ശൂർ റെയിൽവേ", "Railway Station (TCR)", "RIGHT", "0.1"),
-        travelDir = -1
-    ),
-
-    // ========================================================================
-    // JUNCTION B: M.O. ROAD / HIGH ROAD (PUTHANPALLI LINK) (All Approaches!)
-    // ========================================================================
-    // B1. Northbound on M.O. Road approaching High Road / Puthanpalli Link (Z = -86.0m)
-    KeralaRoadSignSpec(
-        roadId = "ROAD_SAKTHAN_TO_SWARAJ",
-        frameFraction = 0.83f,
-        side = -1,
-        style = KeralaSignStyle.STACKED_3_PANEL,
-        straightDest = KeralaSignDestination("സ്വരാജ് റൗണ്ട്", "Swaraj Round", "UP", "0.3"),
-        leftDest = KeralaSignDestination("റെയിൽവേ സ്റ്റേഷൻ", "Railway Station", "LEFT", "0.1"),
-        rightDest = KeralaSignDestination("പുത്തൻപള്ളി", "Puthanpalli", "RIGHT", "0.5"),
-        travelDir = 1
-    ),
-    // B2. Westbound on Puthanpalli Link approaching M.O. Road T-Junction (Z = -86.0m)
-    KeralaRoadSignSpec(
-        roadId = "ROAD_PUTHANPALLI_LINK",
-        frameFraction = 0.12f,
-        side = 1,
-        style = KeralaSignStyle.STACKED_3_PANEL,
-        straightDest = KeralaSignDestination("സ്വരാജ് റൗണ്ട്", "Swaraj Round", "RIGHT", "0.3"),
-        leftDest = KeralaSignDestination("റെയിൽവേ സ്റ്റേഷൻ", "Railway Station", "UP", "0.2"),
-        rightDest = KeralaSignDestination("ശക്തൻ സ്റ്റാൻഡ്", "Sakthan Stand", "LEFT", "0.3"),
-        travelDir = -1
-    ),
-
-    // ========================================================================
-    // JUNCTION C: SWARAJ ROUND — ALL 4 RADIAL APPROACHES & ALL RING EXITS!
-    // ========================================================================
-    // C0. Swaraj Round Clockwise Ring -> Before Station Road / Kuruppam Road Exit (South-West)
-    KeralaRoadSignSpec(
-        roadId = "ROAD_SWARAJ_ROUND",
-        frameFraction = 0.025f,
-        side = -1,
-        style = KeralaSignStyle.STACKED_3_PANEL,
-        straightDest = KeralaSignDestination("വെസ്റ്റ് ഫോർട്ട്", "West Fort", "UP", "1.0"),
-        leftDest = KeralaSignDestination("റെയിൽവേ സ്റ്റേഷൻ", "Railway Station", "LEFT", "0.1"),
-        rightDest = KeralaSignDestination("ശക്തൻ സ്റ്റാൻഡ്", "Sakthan Stand", "LEFT", "0.3"),
-        travelDir = 1
-    ),
-    // C1. South Approach (M.O. Road Northbound into Swaraj Round South / Manikandanal)
-    KeralaRoadSignSpec(
-        roadId = "ROAD_SAKTHAN_TO_SWARAJ",
-        frameFraction = 0.93f,
-        side = -1,
-        style = KeralaSignStyle.ROUNDABOUT_DIAGRAM,
-        headerTitle = "സ്വരാജ് റൗണ്ട് • SWARAJ ROUND",
-        straightDest = KeralaSignDestination("വടക്കേ സ്റ്റാൻഡ്", "Vadakke Stand", "UP", "1.3"),
-        leftDest = KeralaSignDestination("റെയിൽവേ സ്റ്റേഷൻ", "Railway Station", "LEFT", "0.2"),
-        rightDest = KeralaSignDestination("മണ്ണുത്തി", "Mannuthy", "RIGHT", "7.0"),
-        travelDir = 1
-    ),
-    // C2. West Approach (M.G. Road Eastbound from West Fort into Swaraj Round West)
-    KeralaRoadSignSpec(
-        roadId = "ROAD_SWARAJ_TO_WEST_FORT",
-        frameFraction = 0.14f,
-        side = 1,
-        style = KeralaSignStyle.ROUNDABOUT_DIAGRAM,
-        headerTitle = "സ്വരാജ് റൗണ്ട് • SWARAJ ROUND",
-        straightDest = KeralaSignDestination("മണ്ണുത്തി", "Mannuthy", "UP", "7.0"),
-        leftDest = KeralaSignDestination("വടക്കേ സ്റ്റാൻഡ്", "Vadakke Stand", "LEFT", "1.3"),
-        rightDest = KeralaSignDestination("റെയിൽവേ സ്റ്റേഷൻ", "Railway Station", "RIGHT", "0.3"),
-        travelDir = -1
-    ),
-    // C3. North Approach (Shoranur Road Southbound from Vadakke Stand into Swaraj Round North)
-    KeralaRoadSignSpec(
-        roadId = "ROAD_SWARAJ_TO_VADAKKE",
-        frameFraction = 0.14f,
-        side = 1,
-        style = KeralaSignStyle.ROUNDABOUT_DIAGRAM,
-        headerTitle = "സ്വരാജ് റൗണ്ട് • SWARAJ ROUND",
-        straightDest = KeralaSignDestination("ശക്തൻ സ്റ്റാൻഡ്", "Sakthan Stand", "UP", "0.5"),
-        leftDest = KeralaSignDestination("മണ്ണുത്തി", "Mannuthy", "LEFT", "7.0"),
-        rightDest = KeralaSignDestination("റെയിൽവേ സ്റ്റേഷൻ", "Railway Station", "RIGHT", "0.3"),
-        travelDir = -1
-    ),
-    // C4. East Approach (East Fort / Palace Road Westbound into Swaraj Round East)
-    KeralaRoadSignSpec(
-        roadId = "ROAD_SWARAJ_TO_MANNUTHY",
-        frameFraction = 0.025f,
-        side = 1,
-        style = KeralaSignStyle.ROUNDABOUT_DIAGRAM,
-        headerTitle = "സ്വരാജ് റൗണ്ട് • SWARAJ ROUND",
-        straightDest = KeralaSignDestination("വെസ്റ്റ് ഫോർട്ട്", "West Fort", "UP", "1.0"),
-        leftDest = KeralaSignDestination("റെയിൽവേ സ്റ്റേഷൻ", "Railway Station", "LEFT", "0.3"),
-        rightDest = KeralaSignDestination("വടക്കേ സ്റ്റാൻഡ്", "Vadakke Stand", "RIGHT", "1.3"),
-        travelDir = -1
-    ),
-    // C5. Swaraj Round Clockwise Ring -> Before West Exit (M.G. Road / West Fort / Guruvayur)
-    KeralaRoadSignSpec(
-        roadId = "ROAD_SWARAJ_ROUND",
-        frameFraction = 0.115f,
-        side = -1,
-        style = KeralaSignStyle.STACKED_3_PANEL,
-        straightDest = KeralaSignDestination("വടക്കേ സ്റ്റാൻഡ്", "Vadakke Stand", "UP", "1.3"),
-        leftDest = KeralaSignDestination("വെസ്റ്റ് ഫോർട്ട്", "West Fort", "LEFT", "1.0"),
-        rightDest = KeralaSignDestination("ഗുരുവായൂർ", "Guruvayur", "LEFT", "16"),
-        travelDir = 1
-    ),
-    // C6. Swaraj Round Clockwise Ring -> Before North Exit (Shoranur Road / Vadakke Stand)
-    KeralaRoadSignSpec(
-        roadId = "ROAD_SWARAJ_ROUND",
-        frameFraction = 0.390f,
-        side = -1,
-        style = KeralaSignStyle.STACKED_3_PANEL,
-        straightDest = KeralaSignDestination("ഈസ്റ്റ് ഫോർട്ട്", "East Fort", "UP", "0.8"),
-        leftDest = KeralaSignDestination("വടക്കേ സ്റ്റാൻഡ്", "Vadakke Stand", "LEFT", "1.3"),
-        rightDest = KeralaSignDestination("മണ്ണുത്തി", "Mannuthy", "UP", "7.0"),
-        travelDir = 1
-    ),
-    // C7. Swaraj Round Clockwise Ring -> Before East Exit (East Fort / Mannuthy / Peechi Dam)
-    KeralaRoadSignSpec(
-        roadId = "ROAD_SWARAJ_ROUND",
-        frameFraction = 0.675f,
-        side = -1,
-        style = KeralaSignStyle.STACKED_3_PANEL,
-        straightDest = KeralaSignDestination("ശക്തൻ സ്റ്റാൻഡ്", "Sakthan Stand", "UP", "0.5"),
-        leftDest = KeralaSignDestination("മണ്ണുത്തി NH 544", "Mannuthy", "LEFT", "7.0"),
-        rightDest = KeralaSignDestination("പീച്ചി ഡാം", "Peechi Dam", "LEFT", "24"),
-        travelDir = 1
-    ),
-    // C8. Swaraj Round Clockwise Ring -> Before South Exit (M.O. Road / Sakthan Stand / Railway Station)
-    KeralaRoadSignSpec(
-        roadId = "ROAD_SWARAJ_ROUND",
-        frameFraction = 0.845f,
-        side = -1,
-        style = KeralaSignStyle.STACKED_3_PANEL,
-        straightDest = KeralaSignDestination("റെയിൽവേ സ്റ്റേഷൻ", "Railway Station", "UP", "0.1"),
-        leftDest = KeralaSignDestination("ശക്തൻ സ്റ്റാൻഡ്", "Sakthan Stand", "LEFT", "0.4"),
-        rightDest = KeralaSignDestination("ഒല്ലൂർ", "Ollur", "LEFT", "1.5"),
-        travelDir = 1
-    ),
-
-    // ========================================================================
-    // JUNCTION D: VADAKKE STAND (SHORANUR ROAD) & WEST FORT (M.G. ROAD)
-    // ========================================================================
-    // D1. Northbound on Shoranur Road approaching Vadakke Bus Stand East ENTRY & West EXIT Merge
-    KeralaRoadSignSpec(
-        roadId = "ROAD_SWARAJ_TO_VADAKKE",
-        frameFraction = 0.72f,
-        side = -1,
-        style = KeralaSignStyle.STACKED_3_PANEL,
-        straightDest = KeralaSignDestination("വടക്കേ സ്റ്റാൻഡ്", "Vadakke Stand", "UP", "0.2"),
-        leftDest = KeralaSignDestination("സ്റ്റാൻഡ് എക്സിറ്റ്", "Stand Exit", "LEFT", "0.1"),
-        rightDest = KeralaSignDestination("സ്വരാജ് റൗണ്ട്", "Swaraj Round", "RIGHT", "1.1"),
-        travelDir = 1
-    ),
-    // D2. Westbound on M.G. Road approaching West Fort / SH 75 Continuation
-    KeralaRoadSignSpec(
-        roadId = "ROAD_SWARAJ_TO_WEST_FORT",
-        frameFraction = 0.84f,
-        side = -1,
-        style = KeralaSignStyle.STACKED_3_PANEL,
-        straightDest = KeralaSignDestination("കാഞ്ഞാണി SH 75", "Kanjani", "UP", "11.4"),
-        leftDest = KeralaSignDestination("ഗുരുവായൂർ", "Guruvayur", "UP", "16.1"),
-        rightDest = KeralaSignDestination("ചാവക്കാട് ബീച്ച്", "Chavakkad Beach", "UP", "16.5"),
-        travelDir = 1
-    ),
-    // D3. Eastbound on SH 75 approaching West Fort & M.G. Road
-    KeralaRoadSignSpec(
-        roadId = "ROAD_WEST_FORT_TO_KANJANI",
-        frameFraction = 0.035f,
-        side = 1,
-        style = KeralaSignStyle.STACKED_3_PANEL,
-        straightDest = KeralaSignDestination("സ്വരാജ് റൗണ്ട്", "Swaraj Round", "UP", "1.0"),
-        leftDest = KeralaSignDestination("വടക്കേ സ്റ്റാൻഡ്", "Vadakke Stand", "LEFT", "2.2"),
-        rightDest = KeralaSignDestination("ശക്തൻ സ്റ്റാൻഡ്", "Sakthan Stand", "RIGHT", "1.4"),
-        travelDir = -1
-    ),
-
-    // ========================================================================
-    // JUNCTION E: EAST FORT 3-WAY JUNCTION (All 3 Approaches!)
-    // ========================================================================
-    // E1. Eastbound from Swaraj Round on Mannuthy Road approaching East Fort / Puthanpalli Link (frac 0.081)
-    KeralaRoadSignSpec(
-        roadId = "ROAD_SWARAJ_TO_MANNUTHY",
-        frameFraction = 0.055f,
-        side = -1,
-        style = KeralaSignStyle.STACKED_3_PANEL,
-        straightDest = KeralaSignDestination("മണ്ണുത്തി NH 544", "Mannuthy", "UP", "6.4"),
-        leftDest = KeralaSignDestination("പീച്ചി ഡാം", "Peechi Dam", "UP", "23"),
-        rightDest = KeralaSignDestination("പുത്തൻപള്ളി", "Puthanpalli", "RIGHT", "1.2"),
-        travelDir = 1
-    ),
-    // E2. Westbound from Mannuthy approaching East Fort / Puthanpalli Link (frac 0.081)
-    KeralaRoadSignSpec(
-        roadId = "ROAD_SWARAJ_TO_MANNUTHY",
-        frameFraction = 0.115f,
-        side = 1,
-        style = KeralaSignStyle.STACKED_3_PANEL,
-        straightDest = KeralaSignDestination("സ്വരാജ് റൗണ്ട്", "Swaraj Round", "UP", "0.6"),
-        leftDest = KeralaSignDestination("പുത്തൻപള്ളി", "Puthanpalli", "LEFT", "1.2"),
-        rightDest = KeralaSignDestination("ശക്തൻ സ്റ്റാൻഡ്", "Sakthan Stand", "LEFT", "1.7"),
-        travelDir = -1
-    ),
-    // E3. Eastbound on Puthanpalli Link approaching East Fort T-Junction (frac 1.000)
-    KeralaRoadSignSpec(
-        roadId = "ROAD_PUTHANPALLI_LINK",
-        frameFraction = 0.82f,
-        side = -1,
-        style = KeralaSignStyle.STACKED_3_PANEL,
-        straightDest = KeralaSignDestination("ഈസ്റ്റ് ഫോർട്ട്", "East Fort", "UP", "0.2"),
-        leftDest = KeralaSignDestination("സ്വരാജ് റൗണ്ട്", "Swaraj Round", "LEFT", "0.6"),
-        rightDest = KeralaSignDestination("മണ്ണുത്തി NH 544", "Mannuthy", "RIGHT", "6.4"),
-        travelDir = 1
-    ),
-
-    // ========================================================================
-    // JUNCTION F: MANNUTHY 4-WAY FLYOVER INTERCHANGE (Zone 2 NH 544 / SH 51!)
-    // ========================================================================
-    // F1. Eastbound from Thrissur approaching Mannuthy 4-Way Interchange
-    KeralaRoadSignSpec(
-        roadId = "ROAD_SWARAJ_TO_MANNUTHY",
-        frameFraction = 0.905f,
-        side = 0,
-        style = KeralaSignStyle.OVERHEAD_HIGHWAY_GANTRY,
-        headerTitle = "MANNUTHY 4-WAY FLYOVER • NH 544 / SH 51",
-        straightDest = KeralaSignDestination("പീച്ചി ഡാം", "PEECHI DAM", "UP", "15 KM"),
-        leftDest = KeralaSignDestination("കുതിരാൻ / പാലക്കാട്", "KUTHIRAN / PALAKKAD", "LEFT", "68 KM"),
-        rightDest = KeralaSignDestination("പാലിയേക്കര ടോൾ", "KOCHI / TOLL NH 544", "RIGHT", "16 KM"),
-        travelDir = 1
-    ),
-    // F2. Westbound from Peechi Dam approaching Mannuthy 4-Way Interchange
-    KeralaRoadSignSpec(
-        roadId = "ROAD_MANNUTHY_TO_PEECHI_DAM",
-        frameFraction = 0.055f,
-        side = 1,
-        style = KeralaSignStyle.STACKED_3_PANEL,
-        straightDest = KeralaSignDestination("തൃശ്ശൂർ നഗരം (ഈസ്റ്റ് ഫോർട്ട്)", "Thrissur City", "UP", "6.0"),
-        leftDest = KeralaSignDestination("പാലിയേക്കര ടോൾ", "Paliyekkara Toll", "LEFT", "16.0"),
-        rightDest = KeralaSignDestination("കുതിരാൻ / പാലക്കാട്", "Kuthiran / Palakkad", "RIGHT", "68.0"),
-        travelDir = -1
-    ),
-    // F3. Northbound on NH 544 from Ollur/Paliyekkara approaching Mannuthy 4-Way Interchange
-    KeralaRoadSignSpec(
-        roadId = "ROAD_NH544_MANNUTHY_TO_PALIYEKKARA",
-        frameFraction = 0.095f,
-        side = 0,
-        style = KeralaSignStyle.OVERHEAD_HIGHWAY_GANTRY,
-        headerTitle = "NH 544 • MANNUTHY 4-WAY INTERCHANGE",
-        straightDest = KeralaSignDestination("കുതിരാൻ / പാലക്കാട്", "KUTHIRAN / PALAKKAD", "UP", "68 KM"),
-        leftDest = KeralaSignDestination("തൃശ്ശൂർ നഗരം (ഈസ്റ്റ് ഫോർട്ട്)", "THRISSUR CITY", "LEFT", "6 KM"),
-        rightDest = KeralaSignDestination("പീച്ചി ഡാം", "PEECHI DAM", "RIGHT", "15 KM"),
-        travelDir = -1
-    ),
-
-    // ========================================================================
-    // JUNCTION G: OLLUR NH 544 JUNCTION & PALIYEKKARA TOLL (All Approaches!)
-    // ========================================================================
-    // G1. Southbound on NH 544 approaching Ollur Link (frac 0.531)
-    KeralaRoadSignSpec(
-        roadId = "ROAD_NH544_MANNUTHY_TO_PALIYEKKARA",
-        frameFraction = 0.500f,
-        side = -1,
-        style = KeralaSignStyle.STACKED_3_PANEL,
-        straightDest = KeralaSignDestination("പാലിയേക്കര ടോൾ", "Paliyekkara Toll", "UP", "7.8"),
-        leftDest = KeralaSignDestination("ഒല്ലൂർ", "Ollur", "RIGHT", "1.2"),
-        rightDest = KeralaSignDestination("ശക്തൻ സ്റ്റാൻഡ്", "Sakthan Stand", "RIGHT", "2.5"),
-        travelDir = 1
-    ),
-    // G2. Northbound on NH 544 from Paliyekkara approaching Ollur Link (frac 0.531)
-    KeralaRoadSignSpec(
-        roadId = "ROAD_NH544_MANNUTHY_TO_PALIYEKKARA",
-        frameFraction = 0.565f,
-        side = 1,
-        style = KeralaSignStyle.STACKED_3_PANEL,
-        straightDest = KeralaSignDestination("മണ്ണുത്തി NH 544", "Mannuthy", "UP", "8.8"),
-        leftDest = KeralaSignDestination("ഒല്ലൂർ / തൃശ്ശൂർ", "Ollur / Thrissur", "LEFT", "1.2"),
-        rightDest = KeralaSignDestination("പീച്ചി ഡാം", "Peechi Dam", "UP", "25"),
-        travelDir = -1
-    ),
-    // G3. Eastbound on Ollur Road approaching NH 544 T-Junction
-    KeralaRoadSignSpec(
-        roadId = "ROAD_SAKTHAN_TO_OLLUR",
-        frameFraction = 0.955f,
-        side = -1,
-        style = KeralaSignStyle.STACKED_3_PANEL,
-        straightDest = KeralaSignDestination("മണ്ണുത്തി NH 544", "Mannuthy", "LEFT", "8.8"),
-        leftDest = KeralaSignDestination("പീച്ചി ഡാം", "Peechi Dam", "LEFT", "25"),
-        rightDest = KeralaSignDestination("പാലിയേക്കര ടോൾ", "Paliyekkara Toll", "RIGHT", "7.8"),
-        travelDir = 1
-    ),
-    // G4. Southbound on NH 544 approaching Paliyekkara Toll Plaza (cleanly ahead of North S-curve flare)
-    KeralaRoadSignSpec(
-        roadId = "ROAD_NH544_MANNUTHY_TO_PALIYEKKARA",
-        frameFraction = 0.775f,
-        side = 0,
-        style = KeralaSignStyle.OVERHEAD_HIGHWAY_GANTRY,
-        headerTitle = "NATIONAL HIGHWAY • NH 544",
-        straightDest = KeralaSignDestination("പാലിയേക്കര ടോൾ", "PALIYEKKARA TOLL", "UP", "200 M"),
-        leftDest = KeralaSignDestination("ഫാസ്ടാഗ് ലെയിൻ", "FASTAG LANES", "UP", "200 M"),
-        rightDest = KeralaSignDestination("ഒല്ലൂർ / തൃശ്ശൂർ", "THRISSUR VIA NH", "UP", "16 KM"),
-        travelDir = 1
-    ),
-
-    // ========================================================================
-    // JUNCTION H: KANJANI, GURUVAYUR, CHAVAKKAD & TRIPRAYAR (All Approaches!)
-    // ========================================================================
-    // H1. Westbound on SH 75 approaching Kanjani Junction
-    KeralaRoadSignSpec(
-        roadId = "ROAD_WEST_FORT_TO_KANJANI",
-        frameFraction = 0.965f,
-        side = 0,
-        style = KeralaSignStyle.OVERHEAD_HIGHWAY_GANTRY,
-        headerTitle = "KANJANI JUNCTION • SH 75 / SH 61",
-        straightDest = KeralaSignDestination("ഗുരുവായൂർ", "GURUVAYUR", "UP", "2.0 KM"),
-        leftDest = KeralaSignDestination("തൃപ്രയാർ SH 61", "TRIPRAYAR", "LEFT", "1.6 KM"),
-        rightDest = KeralaSignDestination("ചാവക്കാട് ബീച്ച്", "CHAVAKKAD BEACH", "UP", "4.7 KM"),
-        travelDir = 1
-    ),
-    // H2. Southbound from Guruvayur approaching SH 61 Triprayar / Kanjani Junction
-    KeralaRoadSignSpec(
-        roadId = "ROAD_KANJANI_TO_GURUVAYUR_CHAVAKKAD",
-        frameFraction = 0.060f,
-        side = 1,
-        style = KeralaSignStyle.STACKED_3_PANEL,
-        straightDest = KeralaSignDestination("തൃശ്ശൂർ SH 75", "Thrissur", "UP", "11.4"),
-        leftDest = KeralaSignDestination("സ്വരാജ് റൗണ്ട്", "Swaraj Round", "UP", "12.4"),
-        rightDest = KeralaSignDestination("തൃപ്രയാർ SH 61", "Triprayar", "RIGHT", "1.6"),
-        travelDir = -1
-    ),
-    // H3. Northbound on SH 61 from Triprayar approaching Kanjani Junction
-    KeralaRoadSignSpec(
-        roadId = "ROAD_SH61_TRIPRAYAR_TO_KANJANI",
-        frameFraction = 0.960f,
-        side = -1,
-        style = KeralaSignStyle.STACKED_3_PANEL,
-        straightDest = KeralaSignDestination("ഗുരുവായൂർ", "Guruvayur", "LEFT", "2.0"),
-        leftDest = KeralaSignDestination("ചാവക്കാട് ബീച്ച്", "Chavakkad Beach", "LEFT", "4.7"),
-        rightDest = KeralaSignDestination("തൃശ്ശൂർ SH 75", "Thrissur", "RIGHT", "11.4"),
-        travelDir = 1
-    ),
-    // H4. Northbound approaching Guruvayur Temple & Stand
-    KeralaRoadSignSpec(
-        roadId = "ROAD_KANJANI_TO_GURUVAYUR_CHAVAKKAD",
-        frameFraction = 0.390f,
-        side = -1,
-        style = KeralaSignStyle.STACKED_3_PANEL,
-        straightDest = KeralaSignDestination("ചാവക്കാട് ബീച്ച്", "Chavakkad Beach", "UP", "2.8"),
-        leftDest = KeralaSignDestination("ഗുരുവായൂർ ക്ഷേത്രം", "Guruvayur Temple", "LEFT", "0.2"),
-        rightDest = KeralaSignDestination("ഗുരുവായൂർ സ്റ്റാൻഡ്", "Guruvayur Stand", "RIGHT", "0.3"),
-        travelDir = 1
-    ),
-    // H5. Southbound on NH 66 approaching SH 61 Triprayar / Kanjani Junction
-    KeralaRoadSignSpec(
-        roadId = "ROAD_NH66_CHAVAKKAD_TO_TRIPRAYAR",
-        frameFraction = 0.670f,
-        side = 0,
-        style = KeralaSignStyle.OVERHEAD_HIGHWAY_GANTRY,
-        headerTitle = "NATIONAL HIGHWAY • NH 66 / SH 61",
-        straightDest = KeralaSignDestination("തൃപ്രയാർ ബീച്ച്", "TRIPRAYAR BEACH", "UP", "1.5 KM"),
-        leftDest = KeralaSignDestination("കാഞ്ഞാണി SH 61", "KANJANI", "LEFT", "1.6 KM"),
-        rightDest = KeralaSignDestination("തൃശ്ശൂർ", "THRISSUR", "LEFT", "13 KM"),
-        travelDir = 1
-    ),
-    // I1. Northbound on SH 22 leaving Thrissur / Viyyur towards Wadakkanchery & Shoranur
-    KeralaRoadSignSpec(
-        roadId = "ROAD_THRISSUR_TO_SHORANUR",
-        frameFraction = 0.085f,
-        side = -1,
-        style = KeralaSignStyle.STACKED_3_PANEL,
-        headerTitle = "STATE HIGHWAY • SH 22 NORTHBOUND",
-        straightDest = KeralaSignDestination("വടക്കാഞ്ചേരി ROB", "Wadakkanchery ROB", "UP", "15 KM"),
-        leftDest = KeralaSignDestination("ഷൊർണ്ണൂർ ടെർമിനൽ", "Shoranur Stand", "UP", "31 KM"),
-        rightDest = KeralaSignDestination("ഷൊർണ്ണൂർ ജംഗ്ഷൻ", "Shoranur Jn (SRR)", "UP", "33 KM"),
-        travelDir = 1
-    ),
-    // I2. Overhead Gantry approaching Athani / Mulagunnathukavu -> Wadakkanchery ROB
-    KeralaRoadSignSpec(
-        roadId = "ROAD_THRISSUR_TO_SHORANUR",
-        frameFraction = 0.360f,
-        side = 0,
-        style = KeralaSignStyle.OVERHEAD_HIGHWAY_GANTRY,
-        headerTitle = "SH 22 • THRISSUR - WADAKKANCHERY - SHORANUR",
-        straightDest = KeralaSignDestination("വടക്കാഞ്ചേരി ROB", "WADAKKANCHERY", "UP", "3.5 KM"),
-        leftDest = KeralaSignDestination("ഷൊർണ്ണൂർ ജംഗ്ഷൻ", "SHORANUR JN", "UP", "19 KM"),
-        rightDest = KeralaSignDestination("ഷൊർണ്ണൂർ സ്റ്റാൻഡ്", "SHORANUR STAND", "UP", "18 KM"),
-        travelDir = 1
-    ),
-    // I3. Northbound approaching Shoranur Bus Terminal (East) & Shoranur Junction Station (West)
-    KeralaRoadSignSpec(
-        roadId = "ROAD_THRISSUR_TO_SHORANUR",
-        frameFraction = 0.855f,
-        side = 0,
-        style = KeralaSignStyle.OVERHEAD_HIGHWAY_GANTRY,
-        headerTitle = "SHORANUR TOWN • SH 22 TERMINUS",
-        straightDest = KeralaSignDestination("ഷൊർണ്ണൂർ ജംഗ്ഷൻ", "SHORANUR JN (SRR)", "LEFT", "0.4 KM"),
-        leftDest = KeralaSignDestination("റെയിൽവേ സ്റ്റേഷൻ", "RAILWAY STATION", "LEFT", "0.4 KM"),
-        rightDest = KeralaSignDestination("ഷൊർണ്ണൂർ ബസ് ടെർമിനൽ", "SHORANUR TERMINAL", "RIGHT", "0.1 KM"),
-        travelDir = 1
-    ),
-    // I4. Northbound between Shoranur Bus Terminal & Shoranur Junction Railway Station
-    KeralaRoadSignSpec(
-        roadId = "ROAD_THRISSUR_TO_SHORANUR",
-        frameFraction = 0.915f,
-        side = -1,
-        style = KeralaSignStyle.STACKED_3_PANEL,
-        headerTitle = "SHORANUR JUNCTION APPROACH",
-        straightDest = KeralaSignDestination("ഷൊർണ്ണൂർ ജംഗ്ഷൻ (SRR)", "Shoranur Jn Station", "LEFT", "0.1 KM"),
-        leftDest = KeralaSignDestination("പ്ലാറ്റ്ഫോം 1 & 2", "Trains to TCR / PGT", "LEFT", "0.1 KM"),
-        rightDest = KeralaSignDestination("ഷൊർണ്ണൂർ ബസ് സ്റ്റാൻഡ്", "Shoranur Bus Stand", "RIGHT", "0.2 KM"),
-        travelDir = 1
-    )
-)
 
 private class RoadFrameSpatialGrid(roads: List<ThrissurOsmRoad>) {
     private val cellSize = 32.0f
@@ -3054,7 +2517,7 @@ private fun getOrBuildRoadSpatialGrid(roads: List<ThrissurOsmRoad>): RoadFrameSp
     return built
 }
 
-private fun isPointClearOfAllRoads(
+internal fun isPointClearOfAllRoads(
     px: Float,
     pz: Float,
     roads: List<ThrissurOsmRoad>,
@@ -3080,7 +2543,7 @@ private fun isPointClearOfAllRoads(
     return true
 }
 
-private fun isPointClearOfLandmarkBuildings(px: Float, pz: Float): Boolean {
+internal fun isPointClearOfLandmarkBuildings(px: Float, pz: Float): Boolean {
     if (px in 68.0f..80.5f && pz in 12.0f..36.5f) return false
     if (px in 41.0f..66.5f && pz in 69.5f..85.0f) return false
     if (px in -79.0f..-63.5f && pz in 13.5f..41.0f) return false
@@ -3102,72 +2565,7 @@ private fun isPointClearOfLandmarkBuildings(px: Float, pz: Float): Boolean {
     return true
 }
 
-private fun findSafeSignPlacement(
-    spec: KeralaRoadSignSpec,
-    roads: List<ThrissurOsmRoad>,
-    existing: List<CachedSignRenderItem>
-): Triple<RoadFrame, Vec3, Vec3>? {
-    val road = roads.firstOrNull { it.id == spec.roadId } ?: return null
-    val frames = road.frames
-    if (frames.size < 6) return null
-
-    val baseIdx = (spec.frameFraction * (frames.size - 1)).toInt().coerceIn(2, frames.size - 3)
-
-    if (spec.style == KeralaSignStyle.OVERHEAD_HIGHWAY_GANTRY || spec.side == 0) {
-        for (delta in intArrayOf(0, -1, -2, -3, -4, 1, 2, -5, 3)) {
-            val idx = (baseIdx + delta).coerceIn(2, frames.size - 3)
-            val f = frames[idx]
-            val colOffset = f.halfWidthM + 4.50f
-            val leftCol = Vec3(f.pos.x - f.right.x * colOffset, 0f, f.pos.z - f.right.z * colOffset)
-            val rightCol = Vec3(f.pos.x + f.right.x * colOffset, 0f, f.pos.z + f.right.z * colOffset)
-            if (isPointClearOfAllRoads(leftCol.x, leftCol.z, roads, 3.6f) &&
-                isPointClearOfAllRoads(rightCol.x, rightCol.z, roads, 3.6f) &&
-                isPointClearOfLandmarkBuildings(leftCol.x, leftCol.z) &&
-                isPointClearOfLandmarkBuildings(rightCol.x, rightCol.z)
-            ) {
-                return Triple(f, leftCol, rightCol)
-            }
-        }
-        return null
-    }
-
-    val boardW = 4.6f
-    for (extraShift in floatArrayOf(0f, 1.2f, 2.4f, 3.6f)) {
-        for (delta in intArrayOf(0, -1, 1, -2, 2, -3, 3, -5, 5, -7, 7)) {
-            val idx = (baseIdx + delta).coerceIn(2, frames.size - 3)
-            val f = frames[idx]
-            val innerDist = f.halfWidthM + 3.85f + extraShift
-            val outerDist = innerDist + boardW
-            // When travelDir == +1 (start->end), left driving verge is -f.right (v0=outer, v1=inner).
-            // When travelDir == -1 (end->start), left driving verge for incoming traffic is +f.right,
-            // and v0 (screen-left) is +outerDist * f.right while v1 (screen-right) is +innerDist * f.right!
-            val dLeft: Float
-            val dRight: Float
-            if (spec.travelDir >= 0) {
-                dLeft = if (spec.side < 0) -outerDist else innerDist
-                dRight = if (spec.side < 0) -innerDist else outerDist
-            } else {
-                dLeft = if (spec.side > 0) outerDist else -innerDist
-                dRight = if (spec.side > 0) innerDist else -outerDist
-            }
-            val leftVec = Vec3(f.pos.x + f.right.x * dLeft, 0f, f.pos.z + f.right.z * dLeft)
-            val rightVec = Vec3(f.pos.x + f.right.x * dRight, 0f, f.pos.z + f.right.z * dRight)
-            val midVec = Vec3((leftVec.x + rightVec.x) * 0.5f, 0f, (leftVec.z + rightVec.z) * 0.5f)
-            if (isPointClearOfAllRoads(leftVec.x, leftVec.z, roads, 3.5f) &&
-                isPointClearOfAllRoads(rightVec.x, rightVec.z, roads, 3.5f) &&
-                isPointClearOfAllRoads(midVec.x, midVec.z, roads, 3.5f) &&
-                isPointClearOfLandmarkBuildings(leftVec.x, leftVec.z) &&
-                isPointClearOfLandmarkBuildings(rightVec.x, rightVec.z) &&
-                existing.none { hypot(midVec.x - it.midX, midVec.z - it.midZ) < 10.5f }
-            ) {
-                return Triple(f, leftVec, rightVec)
-            }
-        }
-    }
-    return null
-}
-
-private fun addOrientedBeamFaces(
+internal fun addOrientedBeamFaces(
     out: MutableList<QuadFace3D>,
     p0x: Float,
     p0z: Float,
@@ -3202,135 +2600,15 @@ private fun addOrientedBeamFaces(
     out.add(QuadFace3D(a1, b1, b1T, a1T, sideCol, null, bias))
 }
 
-private class CachedSignRenderItem(
-    val midX: Float,
-    val midZ: Float,
-    val postCoords: List<Triple<Float, Float, Float>>, // (x, z, radius)
-    val faces: List<QuadFace3D>
-)
-
-@Volatile
-private var cachedSignRenderItems: List<CachedSignRenderItem>? = null
-
-private fun getOrBuildSignRenderCache(roads: List<ThrissurOsmRoad>): List<CachedSignRenderItem> {
-    cachedSignRenderItems?.let { return it }
-    val built = ArrayList<CachedSignRenderItem>(ThrissurAuthenticSignSpecs.size)
-    for ((specIdx, spec) in ThrissurAuthenticSignSpecs.withIndex()) {
-        val placement = findSafeSignPlacement(spec, roads, built) ?: continue
-        val (_, leftPos, rightPos) = placement
-        val midX = (leftPos.x + rightPos.x) * 0.5f
-        val midZ = (leftPos.z + rightPos.z) * 0.5f
-        val itemFaces = ArrayList<QuadFace3D>(64)
-        val posts = ArrayList<Triple<Float, Float, Float>>(2)
-
-        val dx = rightPos.x - leftPos.x
-        val dz = rightPos.z - leftPos.z
-        val signSpec = createKeralaRoadSignSpec(spec, specIdx)
-
-        if (spec.style == KeralaSignStyle.OVERHEAD_HIGHWAY_GANTRY) {
-            for (colPos in arrayOf(leftPos, rightPos)) {
-                // Reinforced concrete foundation pedestal + galvanized steel lattice gantry column
-                addCylinderFrustumFaces(itemFaces, colPos.x, colPos.z, 0.05f, 0.65f, 0.38f, 0.34f, MatRoadMarkingYellow, sides = 8)
-                addCylinderFrustumFaces(itemFaces, colPos.x, colPos.z, 0.65f, 8.35f, 0.24f, 0.22f, MatGraniteLight, sides = 8)
-                posts.add(Triple(colPos.x, colPos.z, 0.42f))
-            }
-            // Lower & Upper Gantry Truss Beams (strictly below 6.15m and above 8.25m so no solid box ever covers the signboard!)
-            addOrientedBeamFaces(
-                itemFaces,
-                leftPos.x, leftPos.z,
-                rightPos.x, rightPos.z,
-                5.92f, 6.15f, 0.18f,
-                MatGranitePaving, MatGraniteDark
-            )
-            addOrientedBeamFaces(
-                itemFaces,
-                leftPos.x, leftPos.z,
-                rightPos.x, rightPos.z,
-                8.25f, 8.44f, 0.18f,
-                MatGranitePaving, MatGraniteDark
-            )
-
-            val gLeft = Vec3(leftPos.x + dx * 0.10f, 0f, leftPos.z + dz * 0.10f)
-            val gRight = Vec3(leftPos.x + dx * 0.90f, 0f, leftPos.z + dz * 0.90f)
-            // Single Unobstructed Double-Sided Overhead Gantry Signboard (renders forward routes on front & reverse routes on back!)
-            itemFaces.add(
-                QuadFace3D(
-                    v0 = Vec3(gLeft.x, 6.15f, gLeft.z),
-                    v1 = Vec3(gRight.x, 6.15f, gRight.z),
-                    v2 = Vec3(gRight.x, 8.25f, gRight.z),
-                    v3 = Vec3(gLeft.x, 8.25f, gLeft.z),
-                    baseColor = Color(0xFF057A55),
-                    biasDist = -2.20f,
-                    signboard = signSpec
-                )
-            )
-        } else {
-            val botY = 2.65f
-            val topY = 5.65f
-            // 1. Twin Cylindrical Galvanized Steel Support Pillars positioned CLEANLY UNDERNEATH the board (Y = 0.05m .. 2.65m)
-            //    with Concrete Foundation Plinths & Black/Yellow Hazard Collars — never slicing through the sign face!
-            for (t in floatArrayOf(0.20f, 0.80f)) {
-                val px = leftPos.x + dx * t
-                val pz = leftPos.z + dz * t
-                addCylinderFrustumFaces(itemFaces, px, pz, 0.05f, 0.45f, 0.22f, 0.19f, MatRoadMarkingYellow, sides = 8)
-                addCylinderFrustumFaces(itemFaces, px, pz, 0.45f, 1.45f, 0.13f, 0.12f, MatHazardBlack, sides = 8)
-                addCylinderFrustumFaces(itemFaces, px, pz, 1.45f, botY, 0.12f, 0.11f, MatRoadMarkingWhite, sides = 8)
-                posts.add(Triple(px, pz, 0.30f))
-            }
-            // 2. Lower Support Cross-Beam (Y = 2.48m .. 2.65m) & Upper Weather-Cap Rim (Y = 5.65m .. 5.74m)
-            //    Strictly outside the [botY..topY] sign face so no solid box ever occludes the direction board!
-            addOrientedBeamFaces(
-                itemFaces,
-                leftPos.x + dx * 0.04f, leftPos.z + dz * 0.04f,
-                leftPos.x + dx * 0.96f, leftPos.z + dz * 0.96f,
-                botY - 0.16f, botY, 0.12f,
-                MatGraniteLight, MatGraniteDark
-            )
-            addOrientedBeamFaces(
-                itemFaces,
-                leftPos.x, leftPos.z,
-                rightPos.x, rightPos.z,
-                topY, topY + 0.09f, 0.11f,
-                MatGraniteLight, MatGraniteDark
-            )
-            val bgColor = if (spec.style == KeralaSignStyle.ROUNDABOUT_DIAGRAM) Color(0xFF006D5B) else Color(0xFF046A4E)
-            // 3. Single Unobstructed Double-Sided Direction Board (renders forward direction data on front & reverse direction data on back!)
-            itemFaces.add(
-                QuadFace3D(
-                    v0 = Vec3(leftPos.x, botY, leftPos.z),
-                    v1 = Vec3(rightPos.x, botY, rightPos.z),
-                    v2 = Vec3(rightPos.x, topY, rightPos.z),
-                    v3 = Vec3(leftPos.x, topY, leftPos.z),
-                    baseColor = bgColor,
-                    biasDist = -2.20f,
-                    signboard = signSpec
-                )
-            )
-        }
-        built.add(CachedSignRenderItem(midX, midZ, posts, itemFaces))
-    }
-    cachedSignRenderItems = built
-    return built
-}
+private fun getOrBuildSignRenderCache(roads: List<ThrissurOsmRoad>): List<CachedKeralaSignItem> =
+    KeralaRoadSignPrefabs.getOrBuildAllSigns(roads)
 
 private fun collectNhaiSignboardFaces(
     camEye: Vec3,
     roads: List<ThrissurOsmRoad>,
     outFaces: MutableList<QuadFace3D>
 ) {
-    if (roads.isEmpty()) return
-    val items = getOrBuildSignRenderCache(roads)
-    val maxDistSq = 155f * 155f
-    val eyeX = camEye.x
-    val eyeZ = camEye.z
-    for (i in 0 until items.size) {
-        val item = items[i]
-        val dx = eyeX - item.midX
-        val dz = eyeZ - item.midZ
-        if (dx * dx + dz * dz <= maxDistSq) {
-            outFaces.addAll(item.faces)
-        }
-    }
+    KeralaRoadSignPrefabs.collectNearCamera(camEye, roads, outFaces)
 }
 
 internal fun getZone1RoadSignClearancePoints(roads: List<ThrissurOsmRoad>): List<Pair<Float, Float>> {

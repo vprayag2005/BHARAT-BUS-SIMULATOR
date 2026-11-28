@@ -30,6 +30,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
@@ -53,6 +54,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.bharatbussim.game.scenery.RenderPerformanceTelemetry
+import com.bharatbussim.game.model.ThrissurOsmRoad
 import com.bharatbussim.game.model.ThrissurTrafficSystem
 import com.bharatbussim.game.model.TransmissionGear
 import com.bharatbussim.game.ui.theme.JetBrainsMonoFamily
@@ -72,6 +75,12 @@ internal val ActiveOrangeStart = Color(0xFFF59E0B)
 internal val ActiveOrangeEnd = Color(0xFFD97706)
 internal val ActiveRedGlow = Color(0xFFEF4444)
 
+private val CachedGlassBrush = Brush.verticalGradient(listOf(GlassTopColor, GlassBottomColor))
+private val CachedGearSelectedBrush = Brush.verticalGradient(listOf(ActiveOrangeStart, ActiveOrangeEnd))
+private val CachedTransparentBrush = Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent))
+private val ScratchIconPath = Path()
+private val ScratchIconSubPath = Path()
+
 @Composable
 internal fun HudGlassSquareButton(
     width: Dp,
@@ -85,15 +94,17 @@ internal fun HudGlassSquareButton(
     onClick: () -> Unit,
     iconDraw: DrawScope.(Color) -> Unit
 ) {
-    val bgBrush = if (active) {
-        Brush.verticalGradient(
-            listOf(
-                activeTint.copy(alpha = 0.42f),
-                Color(0xE01B212B)
+    val bgBrush = remember(active, activeTint) {
+        if (active) {
+            Brush.verticalGradient(
+                listOf(
+                    activeTint.copy(alpha = 0.42f),
+                    Color(0xE01B212B)
+                )
             )
-        )
-    } else {
-        Brush.verticalGradient(listOf(GlassTopColor, GlassBottomColor))
+        } else {
+            CachedGlassBrush
+        }
     }
     val borderColor = if (active) activeTint.copy(alpha = 0.90f) else GlassBorderColor
     val iconColor = if (active) activeTint else Color.White
@@ -173,7 +184,8 @@ internal fun DrawScope.drawEyeSlashIcon(tint: Color) {
     val rx = w * 0.40f
     val ry = h * 0.27f
 
-    val eyePath = Path().apply {
+    val eyePath = ScratchIconPath.apply {
+        reset()
         moveTo(cx - rx, cy)
         quadraticTo(cx, cy - ry * 1.45f, cx + rx, cy)
         quadraticTo(cx, cy + ry * 1.45f, cx - rx, cy)
@@ -208,7 +220,8 @@ internal fun DrawScope.drawCameraIcon(tint: Color) {
     val bodyH = h * 0.56f
 
     // Top camera viewfinder prism bump
-    val prismPath = Path().apply {
+    val prismPath = ScratchIconPath.apply {
+        reset()
         moveTo(w * 0.30f, bodyTop + 1f)
         lineTo(w * 0.37f, h * 0.14f)
         lineTo(w * 0.63f, h * 0.14f)
@@ -255,7 +268,8 @@ internal fun DrawScope.drawWiperIcon(tint: Color) {
     val outerR = w * 0.56f
     val innerR = w * 0.22f
 
-    val fanPath = Path().apply {
+    val fanPath = ScratchIconPath.apply {
+        reset()
         arcTo(
             rect = Rect(cx - outerR, cy - outerR, cx + outerR, cy + outerR),
             startAngleDegrees = -140f,
@@ -287,7 +301,8 @@ internal fun DrawScope.drawHighBeamIcon(tint: Color) {
     val domeRight = w * 0.88f
     val domeTop = h * 0.22f
     val domeBottom = h * 0.78f
-    val domePath = Path().apply {
+    val domePath = ScratchIconPath.apply {
+        reset()
         moveTo(domeLeft, domeTop)
         lineTo(domeLeft + (domeRight - domeLeft) * 0.30f, domeTop)
         cubicTo(
@@ -323,7 +338,8 @@ internal fun DrawScope.drawLowBeamIcon(tint: Color) {
     val domeRight = w * 0.88f
     val domeTop = h * 0.20f
     val domeBottom = h * 0.76f
-    val domePath = Path().apply {
+    val domePath = ScratchIconPath.apply {
+        reset()
         moveTo(domeLeft, domeTop)
         lineTo(domeLeft + (domeRight - domeLeft) * 0.30f, domeTop)
         cubicTo(
@@ -360,7 +376,8 @@ internal fun DrawScope.drawHazardTriangleIcon(tint: Color) {
     val botY = h * 0.86f
     val halfBase = w * 0.42f
 
-    val outer = Path().apply {
+    val outer = ScratchIconPath.apply {
+        reset()
         moveTo(cx, topY)
         lineTo(cx + halfBase, botY)
         lineTo(cx - halfBase, botY)
@@ -368,7 +385,8 @@ internal fun DrawScope.drawHazardTriangleIcon(tint: Color) {
     }
     drawPath(outer, color = tint, style = Stroke(width = w * 0.085f, join = StrokeJoin.Round))
 
-    val inner = Path().apply {
+    val inner = ScratchIconSubPath.apply {
+        reset()
         moveTo(cx, h * 0.36f)
         lineTo(cx + halfBase * 0.56f, h * 0.74f)
         lineTo(cx - halfBase * 0.56f, h * 0.74f)
@@ -381,7 +399,8 @@ internal fun DrawScope.drawBugleHornIcon(tint: Color) {
     val w = size.width
     val h = size.height
     // Bell on right, mouthpiece on left, curved loop underneath
-    val bellPath = Path().apply {
+    val bellPath = ScratchIconPath.apply {
+        reset()
         moveTo(w * 0.08f, h * 0.42f)
         lineTo(w * 0.50f, h * 0.42f)
         cubicTo(
@@ -449,7 +468,8 @@ internal fun DrawScope.drawSingleDoorIcon(tint: Color) {
     val ax1 = frameLeft + frameW * 0.84f
     val ay = h * 0.50f
     drawLine(tint, Offset(ax0, ay), Offset(ax1 - frameW * 0.10f, ay), strokeWidth = w * 0.068f, cap = StrokeCap.Round)
-    val headPath = Path().apply {
+    val headPath = ScratchIconPath.apply {
+        reset()
         moveTo(ax1, ay)
         lineTo(ax1 - frameW * 0.20f, ay - h * 0.10f)
         lineTo(ax1 - frameW * 0.20f, ay + h * 0.10f)
@@ -462,8 +482,9 @@ internal fun DrawScope.drawIndicatorArrowIcon(tint: Color, isLeft: Boolean) {
     val w = size.width
     val h = size.height
     val cy = h * 0.5f
-    val arrowPath = if (isLeft) {
-        Path().apply {
+    val arrowPath = ScratchIconPath.apply {
+        reset()
+        if (isLeft) {
             moveTo(w * 0.14f, cy)
             lineTo(w * 0.50f, h * 0.20f)
             lineTo(w * 0.50f, h * 0.36f)
@@ -471,10 +492,7 @@ internal fun DrawScope.drawIndicatorArrowIcon(tint: Color, isLeft: Boolean) {
             lineTo(w * 0.84f, h * 0.64f)
             lineTo(w * 0.50f, h * 0.64f)
             lineTo(w * 0.50f, h * 0.80f)
-            close()
-        }
-    } else {
-        Path().apply {
+        } else {
             moveTo(w * 0.86f, cy)
             lineTo(w * 0.50f, h * 0.20f)
             lineTo(w * 0.50f, h * 0.36f)
@@ -482,8 +500,8 @@ internal fun DrawScope.drawIndicatorArrowIcon(tint: Color, isLeft: Boolean) {
             lineTo(w * 0.16f, h * 0.64f)
             lineTo(w * 0.50f, h * 0.64f)
             lineTo(w * 0.50f, h * 0.80f)
-            close()
         }
+        close()
     }
     drawPath(arrowPath, color = tint)
 }
@@ -526,7 +544,8 @@ internal fun DrawScope.drawParkBrakeSymbol(tint: Color) {
     val pTop = cy - r * 0.48f
     val pBot = cy + r * 0.48f
     drawLine(tint, Offset(pLeft, pTop), Offset(pLeft, pBot), strokeWidth = pStroke, cap = StrokeCap.Round)
-    val pLoop = Path().apply {
+    val pLoop = ScratchIconPath.apply {
+        reset()
         moveTo(pLeft, pTop)
         lineTo(cx + r * 0.14f, pTop)
         cubicTo(
@@ -618,7 +637,8 @@ internal fun DrawScope.drawFuelPumpIcon(tint: Color) {
         cornerRadius = CornerRadius(2f, 2f)
     )
     // Fuel hose & nozzle on right
-    val hose = Path().apply {
+    val hose = ScratchIconPath.apply {
+        reset()
         moveTo(bodyLeft + bodyW, bodyTop + bodyH * 0.30f)
         lineTo(w * 0.78f, bodyTop + bodyH * 0.30f)
         lineTo(w * 0.78f, bodyTop + bodyH * 0.76f)
@@ -715,165 +735,157 @@ internal fun RealisticSteeringWheel(
             .testTag("virtual_steering_wheel"),
         contentAlignment = Alignment.Center
     ) {
-        Canvas(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer { rotationZ = wheelAngleProvider() }
-        ) {
-            val w = size.width
-            val h = size.height
-            val c = Offset(w * 0.5f, h * 0.5f)
-            val rimRadius = w * 0.442f
-            val rimStroke = w * 0.086f
+                .drawWithCache {
+                    val w = size.width
+                    val h = size.height
+                    val c = Offset(w * 0.5f, h * 0.5f)
+                    val rimRadius = w * 0.442f
+                    val rimStroke = w * 0.086f
+                    val shadowStroke = Stroke(width = rimStroke * 1.15f)
+                    val rimGradient = Brush.linearGradient(
+                        colors = listOf(Color(0xFF424A56), Color(0xFF15181E), Color(0xFF2D343F), Color(0xFF111419)),
+                        start = Offset(0f, 0f),
+                        end = Offset(w, h)
+                    )
+                    val rimStrokeObj = Stroke(width = rimStroke)
+                    val bolsterStroke = Stroke(width = rimStroke * 1.12f, cap = StrokeCap.Round)
+                    val centerMarkStroke = Stroke(width = rimStroke * 1.04f, cap = StrokeCap.Butt)
+                    val specStroke = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
+                    val seamStroke = Stroke(width = 0.8.dp.toPx())
+                    val innerBevelStroke = Stroke(width = 1.5.dp.toPx())
+                    val hubOutlineStroke = Stroke(width = 1.dp.toPx())
 
-            // Drop shadow behind steering wheel
-            drawCircle(
-                color = Color(0x66000000),
-                radius = rimRadius + rimStroke * 0.12f,
-                center = Offset(c.x, c.y + 4.dp.toPx()),
-                style = Stroke(width = rimStroke * 1.15f)
-            )
+                    val leftSpoke = Path().apply {
+                        moveTo(c.x - rimRadius + rimStroke * 0.22f, c.y - w * 0.045f)
+                        lineTo(c.x - w * 0.10f, c.y - w * 0.052f)
+                        lineTo(c.x - w * 0.10f, c.y + w * 0.062f)
+                        lineTo(c.x - rimRadius + rimStroke * 0.22f, c.y + w * 0.042f)
+                        close()
+                    }
+                    val rightSpoke = Path().apply {
+                        moveTo(c.x + rimRadius - rimStroke * 0.22f, c.y - w * 0.045f)
+                        lineTo(c.x + w * 0.10f, c.y - w * 0.052f)
+                        lineTo(c.x + w * 0.10f, c.y + w * 0.062f)
+                        lineTo(c.x + rimRadius - rimStroke * 0.22f, c.y + w * 0.042f)
+                        close()
+                    }
+                    val spokeBrush = Brush.verticalGradient(listOf(Color(0xFF2D333D), Color(0xFF171B21)))
+                    val silverBezel = Path().apply {
+                        moveTo(c.x - w * 0.125f, c.y + w * 0.05f)
+                        lineTo(c.x - w * 0.065f, c.y + rimRadius - rimStroke * 0.28f)
+                        lineTo(c.x + w * 0.065f, c.y + rimRadius - rimStroke * 0.28f)
+                        lineTo(c.x + w * 0.125f, c.y + w * 0.05f)
+                        lineTo(c.x + w * 0.075f, c.y + w * 0.042f)
+                        lineTo(c.x + w * 0.036f, c.y + rimRadius - rimStroke * 0.44f)
+                        lineTo(c.x - w * 0.036f, c.y + rimRadius - rimStroke * 0.44f)
+                        lineTo(c.x - w * 0.075f, c.y + w * 0.042f)
+                        close()
+                    }
+                    val bezelBrush = Brush.linearGradient(
+                        colors = listOf(Color(0xFF94A3B8), Color(0xFFE2E8F0), Color(0xFF64748B)),
+                        start = Offset(c.x - w * 0.13f, c.y),
+                        end = Offset(c.x + w * 0.13f, c.y + rimRadius)
+                    )
+                    val hubPath = Path().apply {
+                        moveTo(c.x - w * 0.125f, c.y - w * 0.088f)
+                        quadraticTo(c.x, c.y - w * 0.115f, c.x + w * 0.125f, c.y - w * 0.088f)
+                        lineTo(c.x + w * 0.142f, c.y + w * 0.040f)
+                        lineTo(c.x + w * 0.080f, c.y + w * 0.130f)
+                        quadraticTo(c.x, c.y + w * 0.150f, c.x - w * 0.080f, c.y + w * 0.130f)
+                        lineTo(c.x - w * 0.142f, c.y + w * 0.040f)
+                        close()
+                    }
+                    val hubBrush = Brush.verticalGradient(listOf(Color(0xFF333944), Color(0xFF1A1E25)))
 
-            // Outer dark leather coach wheel rim with metallic sheen gradient
-            drawCircle(
-                brush = Brush.linearGradient(
-                    colors = listOf(Color(0xFF424A56), Color(0xFF15181E), Color(0xFF2D343F), Color(0xFF111419)),
-                    start = Offset(0f, 0f),
-                    end = Offset(w, h)
-                ),
-                radius = rimRadius,
-                center = c,
-                style = Stroke(width = rimStroke)
-            )
-
-            // Ergonomic 10-and-2 thumb bolster wraps on rim
-            for (startAng in floatArrayOf(196f, 294f)) {
-                drawArc(
-                    color = Color(0xFF222730),
-                    startAngle = startAng,
-                    sweepAngle = 50f,
-                    useCenter = false,
-                    topLeft = Offset(c.x - rimRadius, c.y - rimRadius),
-                    size = Size(rimRadius * 2f, rimRadius * 2f),
-                    style = Stroke(width = rimStroke * 1.12f, cap = StrokeCap.Round)
-                )
-            }
-
-            // 12-o'clock amber leather center-alignment band for tracking 1.5-round (540°) rotation
-            drawArc(
-                color = ActiveOrangeStart,
-                startAngle = 265f,
-                sweepAngle = 10f,
-                useCenter = false,
-                topLeft = Offset(c.x - rimRadius, c.y - rimRadius),
-                size = Size(rimRadius * 2f, rimRadius * 2f),
-                style = Stroke(width = rimStroke * 1.04f, cap = StrokeCap.Butt)
-            )
-
-            // Sculpted specular top highlight arc, leather stitch seam & inner rim bevel
-            drawArc(
-                color = Color(0x3CFFFFFF),
-                startAngle = 205f,
-                sweepAngle = 130f,
-                useCenter = false,
-                topLeft = Offset(c.x - rimRadius - rimStroke * 0.20f, c.y - rimRadius - rimStroke * 0.20f),
-                size = Size((rimRadius + rimStroke * 0.20f) * 2f, (rimRadius + rimStroke * 0.20f) * 2f),
-                style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
-            )
-            drawCircle(
-                color = Color(0x3094A3B8),
-                radius = rimRadius,
-                center = c,
-                style = Stroke(width = 0.8.dp.toPx())
-            )
-            drawCircle(
-                color = Color(0xFF0A0C10),
-                radius = rimRadius - rimStroke * 0.48f,
-                center = c,
-                style = Stroke(width = 1.5.dp.toPx())
-            )
-
-            // Sleek coach horizontal spokes (leaving wide open inside view)
-            val leftSpoke = Path().apply {
-                moveTo(c.x - rimRadius + rimStroke * 0.22f, c.y - w * 0.045f)
-                lineTo(c.x - w * 0.10f, c.y - w * 0.052f)
-                lineTo(c.x - w * 0.10f, c.y + w * 0.062f)
-                lineTo(c.x - rimRadius + rimStroke * 0.22f, c.y + w * 0.042f)
-                close()
-            }
-            val rightSpoke = Path().apply {
-                moveTo(c.x + rimRadius - rimStroke * 0.22f, c.y - w * 0.045f)
-                lineTo(c.x + w * 0.10f, c.y - w * 0.052f)
-                lineTo(c.x + w * 0.10f, c.y + w * 0.062f)
-                lineTo(c.x + rimRadius - rimStroke * 0.22f, c.y + w * 0.042f)
-                close()
-            }
-            val spokeBrush = Brush.verticalGradient(listOf(Color(0xFF2D333D), Color(0xFF171B21)))
-            drawPath(leftSpoke, brush = spokeBrush)
-            drawPath(rightSpoke, brush = spokeBrush)
-
-            // Brushed silver V-bezel wrapping the bottom spoke
-            val silverBezel = Path().apply {
-                moveTo(c.x - w * 0.125f, c.y + w * 0.05f)
-                lineTo(c.x - w * 0.065f, c.y + rimRadius - rimStroke * 0.28f)
-                lineTo(c.x + w * 0.065f, c.y + rimRadius - rimStroke * 0.28f)
-                lineTo(c.x + w * 0.125f, c.y + w * 0.05f)
-                lineTo(c.x + w * 0.075f, c.y + w * 0.042f)
-                lineTo(c.x + w * 0.036f, c.y + rimRadius - rimStroke * 0.44f)
-                lineTo(c.x - w * 0.036f, c.y + rimRadius - rimStroke * 0.44f)
-                lineTo(c.x - w * 0.075f, c.y + w * 0.042f)
-                close()
-            }
-            drawPath(
-                silverBezel,
-                brush = Brush.linearGradient(
-                    colors = listOf(Color(0xFF94A3B8), Color(0xFFE2E8F0), Color(0xFF64748B)),
-                    start = Offset(c.x - w * 0.13f, c.y),
-                    end = Offset(c.x + w * 0.13f, c.y + rimRadius)
-                )
-            )
-
-            // Compact sculpted center horn pad (maximizing open interior wheel space)
-            val hubPath = Path().apply {
-                moveTo(c.x - w * 0.125f, c.y - w * 0.088f)
-                quadraticTo(c.x, c.y - w * 0.115f, c.x + w * 0.125f, c.y - w * 0.088f)
-                lineTo(c.x + w * 0.142f, c.y + w * 0.040f)
-                lineTo(c.x + w * 0.080f, c.y + w * 0.130f)
-                quadraticTo(c.x, c.y + w * 0.150f, c.x - w * 0.080f, c.y + w * 0.130f)
-                lineTo(c.x - w * 0.142f, c.y + w * 0.040f)
-                close()
-            }
-            drawPath(
-                hubPath,
-                brush = Brush.verticalGradient(listOf(Color(0xFF333944), Color(0xFF1A1E25)))
-            )
-            drawPath(hubPath, color = Color(0x40FFFFFF), style = Stroke(width = 1.dp.toPx()))
-
-            // Subtle horn emblem bar & spoke control pods
-            drawLine(
-                color = Color(0x55CBD5E1),
-                start = Offset(c.x - w * 0.055f, c.y + w * 0.01f),
-                end = Offset(c.x + w * 0.055f, c.y + w * 0.01f),
-                strokeWidth = 1.6.dp.toPx(),
-                cap = StrokeCap.Round
-            )
-            drawRoundRect(
-                color = Color(0xFF111419),
-                topLeft = Offset(c.x - w * 0.24f, c.y - w * 0.032f),
-                size = Size(w * 0.085f, w * 0.070f),
-                cornerRadius = CornerRadius(4f, 4f)
-            )
-            drawRoundRect(
-                color = Color(0xFF111419),
-                topLeft = Offset(c.x + w * 0.155f, c.y - w * 0.032f),
-                size = Size(w * 0.085f, w * 0.070f),
-                cornerRadius = CornerRadius(4f, 4f)
-            )
-            for (dy in floatArrayOf(-0.014f, 0.014f)) {
-                drawCircle(Color(0x99FFFFFF), radius = 1.1.dp.toPx(), center = Offset(c.x - w * 0.198f, c.y + w * dy))
-                drawCircle(Color(0x99FFFFFF), radius = 1.1.dp.toPx(), center = Offset(c.x + w * 0.198f, c.y + w * dy))
-            }
-        }
+                    onDrawBehind {
+                        drawCircle(
+                            color = Color(0x66000000),
+                            radius = rimRadius + rimStroke * 0.12f,
+                            center = Offset(c.x, c.y + 4.dp.toPx()),
+                            style = shadowStroke
+                        )
+                        drawCircle(
+                            brush = rimGradient,
+                            radius = rimRadius,
+                            center = c,
+                            style = rimStrokeObj
+                        )
+                        for (startAng in floatArrayOf(196f, 294f)) {
+                            drawArc(
+                                color = Color(0xFF222730),
+                                startAngle = startAng,
+                                sweepAngle = 50f,
+                                useCenter = false,
+                                topLeft = Offset(c.x - rimRadius, c.y - rimRadius),
+                                size = Size(rimRadius * 2f, rimRadius * 2f),
+                                style = bolsterStroke
+                            )
+                        }
+                        drawArc(
+                            color = ActiveOrangeStart,
+                            startAngle = 265f,
+                            sweepAngle = 10f,
+                            useCenter = false,
+                            topLeft = Offset(c.x - rimRadius, c.y - rimRadius),
+                            size = Size(rimRadius * 2f, rimRadius * 2f),
+                            style = centerMarkStroke
+                        )
+                        drawArc(
+                            color = Color(0x3CFFFFFF),
+                            startAngle = 205f,
+                            sweepAngle = 130f,
+                            useCenter = false,
+                            topLeft = Offset(c.x - rimRadius - rimStroke * 0.20f, c.y - rimRadius - rimStroke * 0.20f),
+                            size = Size((rimRadius + rimStroke * 0.20f) * 2f, (rimRadius + rimStroke * 0.20f) * 2f),
+                            style = specStroke
+                        )
+                        drawCircle(
+                            color = Color(0x3094A3B8),
+                            radius = rimRadius,
+                            center = c,
+                            style = seamStroke
+                        )
+                        drawCircle(
+                            color = Color(0xFF0A0C10),
+                            radius = rimRadius - rimStroke * 0.48f,
+                            center = c,
+                            style = innerBevelStroke
+                        )
+                        drawPath(leftSpoke, brush = spokeBrush)
+                        drawPath(rightSpoke, brush = spokeBrush)
+                        drawPath(silverBezel, brush = bezelBrush)
+                        drawPath(hubPath, brush = hubBrush)
+                        drawPath(hubPath, color = Color(0x40FFFFFF), style = hubOutlineStroke)
+                        drawLine(
+                            color = Color(0x55CBD5E1),
+                            start = Offset(c.x - w * 0.055f, c.y + w * 0.01f),
+                            end = Offset(c.x + w * 0.055f, c.y + w * 0.01f),
+                            strokeWidth = 1.6.dp.toPx(),
+                            cap = StrokeCap.Round
+                        )
+                        drawRoundRect(
+                            color = Color(0xFF111419),
+                            topLeft = Offset(c.x - w * 0.24f, c.y - w * 0.032f),
+                            size = Size(w * 0.085f, w * 0.070f),
+                            cornerRadius = CornerRadius(4f, 4f)
+                        )
+                        drawRoundRect(
+                            color = Color(0xFF111419),
+                            topLeft = Offset(c.x + w * 0.155f, c.y - w * 0.032f),
+                            size = Size(w * 0.085f, w * 0.070f),
+                            cornerRadius = CornerRadius(4f, 4f)
+                        )
+                        drawCircle(Color(0x99FFFFFF), radius = 1.1.dp.toPx(), center = Offset(c.x - w * 0.198f, c.y - w * 0.014f))
+                        drawCircle(Color(0x99FFFFFF), radius = 1.1.dp.toPx(), center = Offset(c.x - w * 0.198f, c.y + w * 0.014f))
+                        drawCircle(Color(0x99FFFFFF), radius = 1.1.dp.toPx(), center = Offset(c.x + w * 0.198f, c.y - w * 0.014f))
+                        drawCircle(Color(0x99FFFFFF), radius = 1.1.dp.toPx(), center = Offset(c.x + w * 0.198f, c.y + w * 0.014f))
+                    }
+                }
+        )
     }
 }
 
@@ -917,110 +929,105 @@ internal fun RealisticMetalPedal(
             .semantics { contentDescription = if (isGasPedal) "Accelerator Pedal" else "Brake Pedal" }
             .testTag(testTag)
     ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val w = size.width
-            val h = size.height
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .drawWithCache {
+                    val w = size.width
+                    val h = size.height
+                    val outerCorner = CornerRadius(12.dp.toPx(), 12.dp.toPx())
+                    val borderStroke = Stroke(width = 1.4.dp.toPx())
+                    val brakeActiveBrush = Brush.verticalGradient(listOf(Color(0xFFBCC6D4), Color(0xFF8390A1)))
+                    val brakeIdleBrush = Brush.verticalGradient(listOf(Color(0xFFE5EAF0), Color(0xFFA7B1BE), Color(0xFFCAD2DC)))
+                    val gasActiveBrush = Brush.verticalGradient(listOf(Color(0xFFB7C4D3), Color(0xFF7D8A9C)))
+                    val gasIdleBrush = Brush.verticalGradient(listOf(Color(0xFFE8EDF3), Color(0xFFA7B2C0), Color(0xFFD2DAE3)))
+                    val insetXTop = w * 0.10f
+                    val insetXBot = w * 0.14f
+                    val insetY = h * 0.045f
+                    val cRadPx = 6.dp.toPx()
+                    val gasPlatePath = if (isGasPedal) {
+                        Path().apply {
+                            moveTo(insetXTop + cRadPx, insetY)
+                            lineTo(w - insetXTop - cRadPx, insetY)
+                            quadraticTo(w - insetXTop, insetY, w - insetXTop, insetY + cRadPx)
+                            lineTo(w - insetXBot, h - insetY - cRadPx)
+                            quadraticTo(w - insetXBot, h - insetY, w - insetXBot - cRadPx, h - insetY)
+                            lineTo(insetXBot + cRadPx, h - insetY)
+                            quadraticTo(insetXBot, h - insetY, insetXBot, h - insetY - cRadPx)
+                            lineTo(insetXTop, insetY + cRadPx)
+                            quadraticTo(insetXTop, insetY, insetXTop + cRadPx, insetY)
+                            close()
+                        }
+                    } else null
+                    val padCorner = CornerRadius(8.dp.toPx(), 8.dp.toPx())
 
-            if (!isGasPedal) {
-                // BRAKE PEDAL: Dark rubber pad base + brushed silver face with 4 horizontal dark grip bars
-                drawRoundRect(
-                    color = Color(0xCC1E232B),
-                    topLeft = Offset(0f, 0f),
-                    size = Size(w, h),
-                    cornerRadius = CornerRadius(12.dp.toPx(), 12.dp.toPx())
-                )
-                drawRoundRect(
-                    color = if (active) ActiveOrangeStart else Color(0x885C6776),
-                    topLeft = Offset(0f, 0f),
-                    size = Size(w, h),
-                    cornerRadius = CornerRadius(12.dp.toPx(), 12.dp.toPx()),
-                    style = Stroke(width = 1.4.dp.toPx())
-                )
-
-                val padM = w * 0.08f
-                val plateBrush = if (active) {
-                    Brush.verticalGradient(listOf(Color(0xFFBCC6D4), Color(0xFF8390A1)))
-                } else {
-                    Brush.verticalGradient(listOf(Color(0xFFE5EAF0), Color(0xFFA7B1BE), Color(0xFFCAD2DC)))
+                    onDrawBehind {
+                        drawRoundRect(
+                            color = Color(0xCC1E232B),
+                            topLeft = Offset.Zero,
+                            size = Size(w, h),
+                            cornerRadius = outerCorner
+                        )
+                        if (!isGasPedal) {
+                            drawRoundRect(
+                                color = if (active) ActiveOrangeStart else Color(0x885C6776),
+                                topLeft = Offset.Zero,
+                                size = Size(w, h),
+                                cornerRadius = outerCorner,
+                                style = borderStroke
+                            )
+                            val padM = w * 0.08f
+                            drawRoundRect(
+                                brush = if (active) brakeActiveBrush else brakeIdleBrush,
+                                topLeft = Offset(padM, padM),
+                                size = Size(w - padM * 2f, h - padM * 2f),
+                                cornerRadius = padCorner
+                            )
+                            val barW = w * 0.62f
+                            val barH = h * 0.078f
+                            val barX = (w - barW) * 0.5f
+                            val barCorner = CornerRadius(barH * 0.5f, barH * 0.5f)
+                            for (i in 0 until 4) {
+                                val y = h * (0.20f + i * 0.175f)
+                                drawRoundRect(
+                                    color = Color(0xFF2B313B),
+                                    topLeft = Offset(barX, y),
+                                    size = Size(barW, barH),
+                                    cornerRadius = barCorner
+                                )
+                            }
+                        } else {
+                            drawRoundRect(
+                                color = if (active) Color(0xFF34D399) else Color(0x885C6776),
+                                topLeft = Offset.Zero,
+                                size = Size(w, h),
+                                cornerRadius = outerCorner,
+                                style = borderStroke
+                            )
+                            gasPlatePath?.let { p ->
+                                drawPath(p, brush = if (active) gasActiveBrush else gasIdleBrush)
+                            }
+                            val barW = w * 0.56f
+                            val barH = h * 0.046f
+                            val barX = (w - barW) * 0.5f
+                            val barCorner = CornerRadius(barH * 0.5f, barH * 0.5f)
+                            for (i in 0 until 5) {
+                                val y = h * (0.14f + i * 0.115f)
+                                drawRoundRect(
+                                    color = Color(0xFF2B313B),
+                                    topLeft = Offset(barX, y),
+                                    size = Size(barW, barH),
+                                    cornerRadius = barCorner
+                                )
+                            }
+                            val dotR = 1.8.dp.toPx()
+                            drawCircle(Color(0xFF2B313B), radius = dotR, center = Offset(w * 0.36f, h * 0.80f))
+                            drawCircle(Color(0xFF2B313B), radius = dotR, center = Offset(w * 0.62f, h * 0.82f))
+                            drawCircle(Color(0xFF2B313B), radius = dotR, center = Offset(w * 0.42f, h * 0.88f))
+                        }
+                    }
                 }
-                drawRoundRect(
-                    brush = plateBrush,
-                    topLeft = Offset(padM, padM),
-                    size = Size(w - padM * 2f, h - padM * 2f),
-                    cornerRadius = CornerRadius(8.dp.toPx(), 8.dp.toPx())
-                )
-
-                // 4 Horizontal Dark Rubber Grip Bars
-                val barW = w * 0.62f
-                val barH = h * 0.078f
-                val barX = (w - barW) * 0.5f
-                for (i in 0 until 4) {
-                    val y = h * (0.20f + i * 0.175f)
-                    drawRoundRect(
-                        color = Color(0xFF2B313B),
-                        topLeft = Offset(barX, y),
-                        size = Size(barW, barH),
-                        cornerRadius = CornerRadius(barH * 0.5f, barH * 0.5f)
-                    )
-                }
-            } else {
-                // GAS PEDAL: Organ-style taller brushed metallic pedal with 5 grip bars + 3 bottom dots
-                drawRoundRect(
-                    color = Color(0xCC1E232B),
-                    topLeft = Offset(0f, 0f),
-                    size = Size(w, h),
-                    cornerRadius = CornerRadius(12.dp.toPx(), 12.dp.toPx())
-                )
-                drawRoundRect(
-                    color = if (active) Color(0xFF34D399) else Color(0x885C6776),
-                    topLeft = Offset(0f, 0f),
-                    size = Size(w, h),
-                    cornerRadius = CornerRadius(12.dp.toPx(), 12.dp.toPx()),
-                    style = Stroke(width = 1.4.dp.toPx())
-                )
-
-                val insetXTop = w * 0.10f
-                val insetXBot = w * 0.14f
-                val insetY = h * 0.045f
-                val platePath = Path().apply {
-                    moveTo(insetXTop + 6.dp.toPx(), insetY)
-                    lineTo(w - insetXTop - 6.dp.toPx(), insetY)
-                    quadraticTo(w - insetXTop, insetY, w - insetXTop, insetY + 6.dp.toPx())
-                    lineTo(w - insetXBot, h - insetY - 6.dp.toPx())
-                    quadraticTo(w - insetXBot, h - insetY, w - insetXBot - 6.dp.toPx(), h - insetY)
-                    lineTo(insetXBot + 6.dp.toPx(), h - insetY)
-                    quadraticTo(insetXBot, h - insetY, insetXBot, h - insetY - 6.dp.toPx())
-                    lineTo(insetXTop, insetY + 6.dp.toPx())
-                    quadraticTo(insetXTop, insetY, insetXTop + 6.dp.toPx(), insetY)
-                    close()
-                }
-                val plateBrush = if (active) {
-                    Brush.verticalGradient(listOf(Color(0xFFB7C4D3), Color(0xFF7D8A9C)))
-                } else {
-                    Brush.verticalGradient(listOf(Color(0xFFE8EDF3), Color(0xFFA7B2C0), Color(0xFFD2DAE3)))
-                }
-                drawPath(platePath, brush = plateBrush)
-
-                // 5 Horizontal Dark Rubber Grip Bars
-                val barW = w * 0.56f
-                val barH = h * 0.046f
-                val barX = (w - barW) * 0.5f
-                for (i in 0 until 5) {
-                    val y = h * (0.14f + i * 0.115f)
-                    drawRoundRect(
-                        color = Color(0xFF2B313B),
-                        topLeft = Offset(barX, y),
-                        size = Size(barW, barH),
-                        cornerRadius = CornerRadius(barH * 0.5f, barH * 0.5f)
-                    )
-                }
-
-                // 3 Bottom Pivot / Grip Dots matching real organ pedal
-                drawCircle(Color(0xFF2B313B), radius = 1.8.dp.toPx(), center = Offset(w * 0.36f, h * 0.80f))
-                drawCircle(Color(0xFF2B313B), radius = 1.8.dp.toPx(), center = Offset(w * 0.62f, h * 0.82f))
-                drawCircle(Color(0xFF2B313B), radius = 1.8.dp.toPx(), center = Offset(w * 0.42f, h * 0.88f))
-            }
-        }
+        )
     }
 }
 
@@ -1040,7 +1047,7 @@ internal fun RightGearShifterPill(
             .size(width = width, height = height)
             .shadow(4.dp, RoundedCornerShape(12.dp), clip = false)
             .clip(RoundedCornerShape(12.dp))
-            .background(Brush.verticalGradient(listOf(GlassTopColor, GlassBottomColor)))
+            .background(CachedGlassBrush)
             .border(1.1.dp, GlassBorderColor, RoundedCornerShape(12.dp))
             .padding(5.dp)
             .testTag("gear_selector_panel"),
@@ -1082,13 +1089,7 @@ private fun GearCell(
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(8.dp))
-            .background(
-                if (selected) {
-                    Brush.verticalGradient(listOf(ActiveOrangeStart, ActiveOrangeEnd))
-                } else {
-                    Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent))
-                }
-            )
+            .background(if (selected) CachedGearSelectedBrush else CachedTransparentBrush)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
@@ -1119,16 +1120,19 @@ internal fun KeralaGpsMinimap(
     val activePath = remember { Path() }
     val leftFacet = remember { Path() }
     val rightFacet = remember { Path() }
+    val pinPath = remember { Path() }
+    var cachedRoadsRef: List<ThrissurOsmRoad>? = remember { null }
+    var roadAabbs: FloatArray = remember { FloatArray(0) }
+    var cachedDensityForStroke = remember { -1f }
+    var roadStroke = remember { Stroke(width = 8f, cap = StrokeCap.Round, join = StrokeJoin.Round) }
+    var activeRoadStroke = remember { Stroke(width = 12f, cap = StrokeCap.Round, join = StrokeJoin.Round) }
     val mapSnapshotState = remember(stateProvider) {
         androidx.compose.runtime.derivedStateOf {
             val s = stateProvider()
-            // Quantize to ~1.0m position and ~2.8 deg heading so Compose doesn't redraw the minimap 60x/sec!
-            val qx = kotlin.math.round(s.busPos.x).toInt()
-            val qz = kotlin.math.round(s.busPos.z).toInt()
-            val qh = kotlin.math.round(s.busHeadingRad * 20f).toInt()
-            val qzZoom = kotlin.math.round(s.minimapZoom * 100f).toInt()
-            val qTrafficTick = (s.simTimeSec * 4.0f).toLong()
-            (qx.toLong() * 31L + qz.toLong()) * 997L + qh.toLong() * 37L + qzZoom.toLong() * 7L + s.activeRoadIndex.toLong() * 131L + s.roads.size.toLong() * 7919L + qTrafficTick * 17L
+            // Part 3C/3D: Strict 10 Hz minimap cadence (plus immediate zoom/route changes)
+            val qZoom = kotlin.math.round(s.minimapZoom * 100f).toInt()
+            val qTick10Hz = (s.simTimeSec * 10.0f).toLong()
+            qTick10Hz * 1009L + qZoom.toLong() * 37L + s.activeRoadIndex.toLong() * 131L + s.roads.size.toLong() * 7919L
         }
     }
 
@@ -1154,12 +1158,11 @@ internal fun KeralaGpsMinimap(
             Canvas(modifier = Modifier.size(13.dp)) {
                 val w = size.width
                 val h = size.height
-                val pinPath = Path().apply {
-                    moveTo(w * 0.5f, h * 0.94f)
-                    cubicTo(w * 0.14f, h * 0.56f, w * 0.12f, h * 0.12f, w * 0.5f, h * 0.10f)
-                    cubicTo(w * 0.88f, h * 0.12f, w * 0.86f, h * 0.56f, w * 0.5f, h * 0.94f)
-                    close()
-                }
+                pinPath.reset()
+                pinPath.moveTo(w * 0.5f, h * 0.94f)
+                pinPath.cubicTo(w * 0.14f, h * 0.56f, w * 0.12f, h * 0.12f, w * 0.5f, h * 0.10f)
+                pinPath.cubicTo(w * 0.88f, h * 0.12f, w * 0.86f, h * 0.56f, w * 0.5f, h * 0.94f)
+                pinPath.close()
                 drawPath(pinPath, color = Color.White)
                 drawCircle(color = Color(0xFF232C3A), radius = w * 0.15f, center = Offset(w * 0.5f, h * 0.39f))
             }
@@ -1186,6 +1189,7 @@ internal fun KeralaGpsMinimap(
             val mapSnapKey = mapSnapshotState.value
             val mapState = remember(mapSnapKey) { stateProvider() }
             Canvas(modifier = Modifier.fillMaxSize()) {
+                val mapDrawStartNs = System.nanoTime()
                 val state = mapState
                 val w = size.width
                 val h = size.height
@@ -1199,6 +1203,36 @@ internal fun KeralaGpsMinimap(
                 val maxWorldR = ((kotlin.math.max(w, h) + 120f) / mapScale.coerceAtLeast(0.05f))
                 val maxWorldRSq = maxWorldR * maxWorldR
 
+                // Precompute per-road world AABBs once per road list reference -> O(1) road skip!
+                if (cachedRoadsRef !== state.roads) {
+                    cachedRoadsRef = state.roads
+                    roadAabbs = FloatArray(state.roads.size * 4)
+                    for (rIdx in state.roads.indices) {
+                        val pts = state.roads[rIdx].points
+                        var minX = Float.POSITIVE_INFINITY
+                        var maxX = Float.NEGATIVE_INFINITY
+                        var minZ = Float.POSITIVE_INFINITY
+                        var maxZ = Float.NEGATIVE_INFINITY
+                        for (pIdx in pts.indices) {
+                            val pt = pts[pIdx]
+                            if (pt.x < minX) minX = pt.x
+                            if (pt.x > maxX) maxX = pt.x
+                            if (pt.z < minZ) minZ = pt.z
+                            if (pt.z > maxZ) maxZ = pt.z
+                        }
+                        val base = rIdx * 4
+                        roadAabbs[base] = minX
+                        roadAabbs[base + 1] = maxX
+                        roadAabbs[base + 2] = minZ
+                        roadAabbs[base + 3] = maxZ
+                    }
+                }
+                if (cachedDensityForStroke != density) {
+                    cachedDensityForStroke = density
+                    roadStroke = Stroke(width = 4.2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                    activeRoadStroke = Stroke(width = 6.0.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                }
+
                 roadPath.reset()
                 activePath.reset()
 
@@ -1208,6 +1242,12 @@ internal fun KeralaGpsMinimap(
                 val maxYBound = h + 80f
 
                 for (rIdx in state.roads.indices) {
+                    val base = rIdx * 4
+                    if (bx + maxWorldR < roadAabbs[base] || bx - maxWorldR > roadAabbs[base + 1] ||
+                        bz + maxWorldR < roadAabbs[base + 2] || bz - maxWorldR > roadAabbs[base + 3]
+                    ) {
+                        continue
+                    }
                     val road = state.roads[rIdx]
                     val pts = road.points
                     val nPts = pts.size
@@ -1252,12 +1292,12 @@ internal fun KeralaGpsMinimap(
                 drawPath(
                     path = roadPath,
                     color = Color(0xFF3B76B8),
-                    style = Stroke(width = 4.2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                    style = roadStroke
                 )
                 drawPath(
                     path = activePath,
                     color = Color(0xFF5FA8F5),
-                    style = Stroke(width = 6.0.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                    style = activeRoadStroke
                 )
 
                 // Live AI Traffic & Toll/Railway-Gate Queue Blips (bright red = stopped in block, amber-white = flowing)
@@ -1300,6 +1340,7 @@ internal fun KeralaGpsMinimap(
 
                 drawPath(leftFacet, color = Color(0xFFD62828))
                 drawPath(rightFacet, color = Color(0xFFFF4D4D))
+                RenderPerformanceTelemetry.recordMinimapDrawMs((System.nanoTime() - mapDrawStartNs) * 1e-6f)
             }
 
             // Stacked + and - circular zoom buttons on right edge
@@ -1365,7 +1406,7 @@ internal fun BottomSpeedFuelBar(
         modifier = modifier
             .shadow(4.dp, RoundedCornerShape(10.dp), clip = false)
             .clip(RoundedCornerShape(10.dp))
-            .background(Brush.verticalGradient(listOf(GlassTopColor, GlassBottomColor)))
+            .background(CachedGlassBrush)
             .border(1.0.dp, GlassBorderColor, RoundedCornerShape(10.dp))
             .padding(horizontal = 11.dp, vertical = 5.dp)
             .testTag("speedometer_cluster"),

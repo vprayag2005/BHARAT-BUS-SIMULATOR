@@ -274,27 +274,11 @@ internal object Zone4KoleRailHeritageRenderer {
     ) {
         val drawAll = rig.recorder != null
 
-        // 1. THRISSUR KOLE WETLANDS FLOODED PADDY FIELDS (Padashekharam), MUD BUNDS & CANALS
-        if (drawAll || (camEye.x in -2150f..-850f && camEye.z in -300f..550f)) {
-            drawKoleWetlandsGround(rig, path)
-        }
-
-        // 2. ENAMAVU REGULATOR BACKWATER CHANNEL BED & FLOATING WATER HYACINTH (African Payal) MATS
+        // Preserved Zone 4 riverbeds ONLY: Enamavu backwater channel & Bharathappuzha riverbed
         if (drawAll || hypot(camEye.x - (-1645f), camEye.z - ENAMAVU_CENTER_Z) < 620f) {
             drawEnamavuBackwaterGround(rig, path)
         }
 
-        // 3. MUTHUVARA RAILWAY LEVEL CROSSING BALLAST CORRIDOR & ROAD STOP-LINE MARKINGS
-        if (drawAll || hypot(camEye.x - MUTHUVARA_LC_X, camEye.z - MUTHUVARA_LC_Z) < 520f) {
-            drawMuthuvaraLcGround(rig, path)
-        }
-
-        // 4. GURUVAYUR SREE KRISHNA TEMPLE EAST NADA PLAZA, RUDRATHEERTHAM & SAWTOOTH BUS TERMINAL
-        if (drawAll || hypot(camEye.x - (-2680f), camEye.z - 1275f) < 560f) {
-            drawGuruvayurTempleAndTerminalGround(rig, path)
-        }
-
-        // 5. BHARATHAPPUZHA (NILA RIVER) VAST GOLDEN SANDBARS & RIVERBANK LEVEES
         if (drawAll || hypot(camEye.x - BHARATHAPPUZHA_CENTER_X, camEye.z - 2790f) < 760f) {
             drawBharathappuzhaRiverbedGround(rig, path)
         }
@@ -378,25 +362,7 @@ internal object Zone4KoleRailHeritageRenderer {
             if (rig.buildWorldPolygonPath(path, bank)) drawPath(path, MatLateriteDark)
         }
 
-        // Lake Side (North / +Z, Z = 132..300): Floating green mats of Water Hyacinth (African Payal)
-        val hyacinthMats = arrayOf(
-            floatArrayOf(-1682f, -1650f, 138f, 162f),
-            floatArrayOf(-1632f, -1604f, 148f, 174f),
-            floatArrayOf(-1674f, -1638f, 188f, 214f),
-            floatArrayOf(-1625f, -1594f, 210f, 238f),
-            floatArrayOf(-1688f, -1654f, 245f, 276f)
-        )
-        for ((idx, hm) in hyacinthMats.withIndex()) {
-            val matQuad = listOf(
-                Vec3(hm[0], 0.145f, hm[2]),
-                Vec3(hm[1], 0.145f, hm[2]),
-                Vec3(hm[1], 0.145f, hm[3]),
-                Vec3(hm[0], 0.145f, hm[3])
-            )
-            if (rig.buildWorldPolygonPath(path, matQuad)) {
-                drawPath(path, if (idx % 2 == 0) MatWaterHyacinth else MatWaterHyacinthLight)
-            }
-        }
+        // Floating green hyacinth mats removed for clean-slate scenery rebuild.
     }
 
     private fun DrawScope.drawMuthuvaraLcGround(rig: CameraRig, path: Path) {
@@ -584,11 +550,11 @@ internal object Zone4KoleRailHeritageRenderer {
             outFaces.addAll(existing)
             return
         }
-        val built = ArrayList<QuadFace3D>(8500)
+        val built = ArrayList<QuadFace3D>(5200)
+        // Preserved landmarks ONLY: SH 75 Embankment, Enamavu Sluice Bridge, Muthuvara LC-14, Bharathappuzha Dual Bridges
         buildKoleWetlandsEmbankmentAndPosts3D(roads, built)
         buildEnamavuSluiceRegulatorBridge3D(built)
         buildMuthuvaraLevelCrossingStatic3D(built)
-        buildGuruvayurTempleAndSawtoothTerminal3D(built)
         buildBharathappuzhaDualBridges3D(built)
 
         cachedZone4Faces = built
@@ -693,12 +659,6 @@ internal object Zone4KoleRailHeritageRenderer {
         val hw = ENAMAVU_DECK_HALF_W
         val deckY = ENAMAVU_DECK_Y
         val shutterTex = Zone4ArchitecturalTextures.createSluiceGateShutterSpec()
-        val bridgeSign = Zone4ArchitecturalTextures.createZone4PwdBridgeSignSpec(
-            cacheKey = "ZONE4_ENAMAVU_PWD_BRIDGE_SIGN_V1",
-            titleText = "ഏനാമാവ് റെഗുലേറ്റർ പാലം • ENAMAVU REGULATOR BRIDGE",
-            subText = "THRISSUR KOLE WETLANDS (RAMSAR SITE) • 18 SLUICE GATES • SH 75",
-            bgColorInt = 0xFF0369A1.toInt()
-        )
 
         // A. Approach Ramp Retaining Walls + Main Barrage Deck Concrete Sidebeams & Parapets (X = -1555..-1735)
         val stepX = 6.0f
@@ -822,48 +782,8 @@ internal object Zone4KoleRailHeritageRenderer {
             }
         }
 
-        // C. Overhead Kerala PWD Enamavu Regulator Bridge Signboards on East & West approaches
-        for (signX in floatArrayOf(ENAMAVU_EAST_RAMP_START_X + 6f, ENAMAVU_WEST_RAMP_END_X - 6f)) {
-            val sy = computeZone4RoadSurfaceY(signX, cz)
-            // Twin portal columns strictly outside SH 75 road (Z = cz ± 6.1m)
-            for (side in floatArrayOf(-1f, 1f)) {
-                val colZ = cz + side * (hw + 0.90f)
-                addAxisBox(out, signX - 0.18f, sy - 0.1f, colZ - 0.18f, signX + 0.18f, sy + 6.75f, colZ + 0.18f, MatIndustrialSteel, MatIndustrialGreyDark, MatIndustrialSteel)
-            }
-            addAxisBox(out, signX - 0.14f, sy + 6.35f, cz - hw - 0.90f, signX + 0.14f, sy + 6.75f, cz + hw + 0.90f, MatIndustrialSteel, MatIndustrialGreyDark, MatIndustrialSteel)
-            out.add(
-                QuadFace3D(
-                    Vec3(signX + 0.16f, sy + 5.55f, cz - 5.2f),
-                    Vec3(signX + 0.16f, sy + 5.55f, cz + 5.2f),
-                    Vec3(signX + 0.16f, sy + 7.15f, cz + 5.2f),
-                    Vec3(signX + 0.16f, sy + 7.15f, cz - 5.2f),
-                    Color(0xFF0369A1), null, -0.22f, signboard = bridgeSign
-                )
-            )
-        }
-
-        // D. Sculpted Kerala Wetland Water Birds (White Egrets & Turquoise Kingfishers perched on wooden stakes on Lake Side!)
-        val birdPosts = arrayOf(
-            Triple(-1612f, 128.5f, true),
-            Triple(-1634f, 134.0f, false),
-            Triple(-1658f, 130.5f, true),
-            Triple(-1678f, 136.0f, true),
-            Triple(-1622f, 146.0f, false)
-        )
-        for ((bx, bz, isEgret) in birdPosts) {
-            // Wooden bamboo fishing stake rising out of freshwater lake
-            addAxisBox(out, bx - 0.08f, 0.02f, bz - 0.08f, bx + 0.08f, 1.45f, bz + 0.08f, MatKoleMudBund, MatTeakDark, MatKoleMudBund)
-            if (isEgret) {
-                // White Egret silhouette (legs + oval body + graceful neck + orange beak)
-                addAxisBox(out, bx - 0.16f, 1.68f, bz - 0.24f, bx + 0.16f, 1.98f, bz + 0.24f, MatEgretWhite, MatEgretWhite, MatEgretWhite)
-                addAxisBox(out, bx - 0.05f, 1.96f, bz + 0.12f, bx + 0.05f, 2.34f, bz + 0.22f, MatEgretWhite, MatEgretWhite, MatEgretWhite)
-                addAxisBox(out, bx - 0.04f, 2.26f, bz + 0.22f, bx + 0.04f, 2.33f, bz + 0.42f, MatLcYellowOchre, MatLcYellowOchre, MatLcYellowOchre)
-            } else {
-                // Bright Turquoise & Orange Kerala Kingfisher perched on stake
-                addAxisBox(out, bx - 0.11f, 1.48f, bz - 0.15f, bx + 0.11f, 1.72f, bz + 0.15f, MatKingfisherBlue, MatTerracottaTemple, MatKingfisherBlue)
-                addAxisBox(out, bx - 0.03f, 1.64f, bz + 0.15f, bx + 0.03f, 1.69f, bz + 0.34f, MatLcBlack, MatLcBlack, MatLcBlack)
-            }
-        }
+        // C. Enamavu Regulator Bridge name boards are provided per-direction via KeralaRoadSignPrefabs (Type 3).
+        // Legacy untextured box birds removed; replaced by PBR egrets & wetland groves in KeralaZone4KitBuilder.
     }
 
     // =========================================================================
@@ -1248,12 +1168,6 @@ internal object Zone4KoleRailHeritageRenderer {
         val cx = BHARATHAPPUZHA_CENTER_X
         val hw = BHARATHAPPUZHA_DECK_HALF_W
         val deckY = BHARATHAPPUZHA_DECK_Y
-        val riverSign = Zone4ArchitecturalTextures.createZone4PwdBridgeSignSpec(
-            cacheKey = "ZONE4_BHARATHAPPUZHA_PWD_SIGN_V1",
-            titleText = "ഭാരതപ്പുഴ (നിള) • BHARATHAPPUZHA RIVER",
-            subText = "CHERUTHURUTHY – SHORANUR DUAL BRIDGES • SH 22 NORTHERN BOUNDARY",
-            bgColorInt = 0xFF0369A1.toInt()
-        )
         val cochin1902Plaque = Zone4ArchitecturalTextures.createCochinBridge1902PlaqueSpec()
 
         // ---- A. MODERN 2-LANE PRESTRESSED CONCRETE ROADWAY BRIDGE (X = 100.0, Z = 2630..2950) ----
@@ -1330,22 +1244,7 @@ internal object Zone4KoleRailHeritageRenderer {
                 addAxisBox(out, armEnd - 0.22f, ly + 4.56f, lz - 0.14f, armEnd + 0.22f, ly + 4.68f, lz + 0.14f, MatFlameWarm, MatFlameWarm, MatFlameWarm)
             }
         }
-        for (portalZ in floatArrayOf(BHARATHAPPUZHA_RAMP_SOUTH_Z - 6f, BHARATHAPPUZHA_RAMP_NORTH_Z + 6f)) {
-            for (side in floatArrayOf(-1f, 1f)) {
-                val colX = cx + side * (hw + 1.25f)
-                addAxisBox(out, colX - 0.18f, 0.05f, portalZ - 0.18f, colX + 0.18f, 6.95f, portalZ + 0.18f, MatIndustrialSteel, MatIndustrialGreyDark, MatIndustrialSteel)
-            }
-            addAxisBox(out, cx - hw - 1.25f, 6.45f, portalZ - 0.16f, cx + hw + 1.25f, 6.95f, portalZ + 0.16f, MatIndustrialSteel, MatIndustrialGreyDark, MatIndustrialSteel)
-            out.add(
-                QuadFace3D(
-                    Vec3(cx - 5.4f, 5.65f, portalZ - 0.18f),
-                    Vec3(cx + 5.4f, 5.65f, portalZ - 0.18f),
-                    Vec3(cx + 5.4f, 7.25f, portalZ - 0.18f),
-                    Vec3(cx - 5.4f, 7.25f, portalZ - 0.18f),
-                    Color(0xFF0369A1), null, -0.22f, signboard = riverSign
-                )
-            )
-        }
+        // Bharathappuzha Bridge name boards are provided per-direction via KeralaRoadSignPrefabs (Type 3).
 
         // ---- B. THE HISTORIC COCHIN BRIDGE (1902) — PARALLEL AT X = 123.5f (23.5m EAST!) ----
         //         Classic British-Era 6-Span Red-Oxide & Black Steel Lattice Truss on Heavy Cut-Stone Masonry Piers!
@@ -1417,23 +1316,7 @@ internal object Zone4KoleRailHeritageRenderer {
             )
         )
 
-        // ---- C. TALL ELEPHANT GRASS CLUSTERS ON GOLDEN SANDBARS & RIVERBANKS ----
-        val grassClumps = arrayOf(
-            Pair(72f, 2705f), Pair(84f, 2786f), Pair(142f, 2792f), Pair(164f, 2776f),
-            Pair(192f, 2768f), Pair(224f, 2784f), Pair(148f, 2872f), Pair(184f, 2868f),
-            Pair(68f, 2882f), Pair(158f, 2702f), Pair(210f, 2708f), Pair(255f, 2865f)
-        )
-        for ((gx, gz) in grassClumps) {
-            for (b in 0 until 5) {
-                val ang = b * 1.25f
-                val bx = gx + cos(ang) * 2.4f
-                val bz = gz + sin(ang) * 2.4f
-                val h = 2.3f + (b % 3) * 0.65f
-                // Crisscrossing tall elephant grass blades (Kora / Eeta reed clumps)
-                out.add(QuadFace3D(Vec3(bx - 0.9f, 0.08f, bz), Vec3(bx + 0.9f, 0.08f, bz), Vec3(bx + 0.35f, h, bz), Vec3(bx - 0.35f, h, bz), if (b % 2 == 0) MatElephantGrass else MatElephantGrassTip, null, 0f))
-                out.add(QuadFace3D(Vec3(bx, 0.08f, bz - 0.9f), Vec3(bx, 0.08f, bz + 0.9f), Vec3(bx, h, bz + 0.35f), Vec3(bx, h, bz - 0.35f), if (b % 2 == 0) MatElephantGrassTip else MatElephantGrass, null, 0f))
-            }
-        }
+        // Legacy untextured flat elephant grass quads removed; replaced by PBR wetland reeds & groves in KeralaZone4KitBuilder.
     }
 
     // =========================================================================

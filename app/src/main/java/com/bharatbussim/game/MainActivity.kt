@@ -1,6 +1,8 @@
 package com.bharatbussim.game
 
+import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -24,9 +26,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -50,14 +52,68 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            val pm = getSystemService(PowerManager::class.java)
+            if (pm != null && pm.isSustainedPerformanceModeSupported) {
+                try {
+                    window.setSustainedPerformanceMode(true)
+                } catch (_: Throwable) {
+                }
+            }
+        }
         PremiumFonts.init(applicationContext)
         simViewModel.loadRoadsIfNeeded(applicationContext)
 
         setContent {
             BharatBusSimTheme {
-                val uiStateState = simViewModel.uiState.collectAsState()
-                val stateProvider: () -> SimUiState = remember(uiStateState) {
-                    { uiStateState.value }
+                // Part 3C: Keep GL renderer reading full 60 Hz live state, while throttling
+                // continuous Compose HUD telemetry to <= 15 Hz (discrete inputs pass immediately!).
+                val hudUiState = remember(simViewModel) { mutableStateOf(simViewModel.uiState.value) }
+                LaunchedEffect(simViewModel) {
+                    var lastEmitNs = 0L
+                    var prev = hudUiState.value
+                    simViewModel.uiState.collect { next ->
+                        val nowNs = System.nanoTime()
+                        val discreteChanged =
+                            next.isPaused != prev.isPaused ||
+                            next.showRouteModal != prev.showRouteModal ||
+                            next.cameraMode != prev.cameraMode ||
+                            next.gear != prev.gear ||
+                            next.isParkBrakeActive != prev.isParkBrakeActive ||
+                            next.doorsOpen != prev.doorsOpen ||
+                            next.engineRunning != prev.engineRunning ||
+                            next.isEngineCranking != prev.isEngineCranking ||
+                            next.engineStartPromptVisible != prev.engineStartPromptVisible ||
+                            next.hudHidden != prev.hudHidden ||
+                            next.showDebugOverlay != prev.showDebugOverlay ||
+                            next.refuel != prev.refuel ||
+                            (next.throttleInput > 0.05f) != (prev.throttleInput > 0.05f) ||
+                            (next.brakeInput > 0.05f) != (prev.brakeInput > 0.05f) ||
+                            next.hornActive != prev.hornActive ||
+                            next.headlightMode != prev.headlightMode ||
+                            next.wiperMode != prev.wiperMode ||
+                            next.hazardsOn != prev.hazardsOn ||
+                            next.turnLeftOn != prev.turnLeftOn ||
+                            next.turnRightOn != prev.turnRightOn ||
+                            next.blinkerPhase != prev.blinkerPhase ||
+                            next.isWorldReady != prev.isWorldReady ||
+                            next.graphicsQuality != prev.graphicsQuality ||
+                            next.roads.size != prev.roads.size ||
+                            next.activeRoadIndex != prev.activeRoadIndex ||
+                            next.minimapZoom != prev.minimapZoom ||
+                            next.statusBanner != prev.statusBanner ||
+                            next.loadingStageLabel != prev.loadingStageLabel ||
+                            next.autoSteerAssist != prev.autoSteerAssist ||
+                            next.rearViewActive != prev.rearViewActive
+                        if (discreteChanged || (nowNs - lastEmitNs) >= 66_000_000L) {
+                            hudUiState.value = next
+                            prev = next
+                            lastEmitNs = nowNs
+                        }
+                    }
+                }
+                val stateProvider: () -> SimUiState = remember(hudUiState) {
+                    { hudUiState.value }
                 }
                 val glStateProvider: () -> SimUiState = remember(simViewModel) {
                     { simViewModel.uiState.value }

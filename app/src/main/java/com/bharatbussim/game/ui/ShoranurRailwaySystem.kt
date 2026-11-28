@@ -123,6 +123,8 @@ internal object ShoranurRailwaySystem {
         if (zone4Y > y) y = zone4Y
         val zone5Y = Zone5Nh66CoastalRenderer.computeZone5RoadSurfaceY(x, z)
         if (zone5Y > y) y = zone5Y
+        val kuthiranY = KuthiranTunnelEnvironmentSystem.computeKuthiranRoadDeckY(x, z)
+        if (kuthiranY > y) y = kuthiranY
         return y
     }
 
@@ -804,17 +806,7 @@ internal fun DrawScope.drawWadakkancheryRobAndTownGround(
     val cz = ShoranurRailwaySystem.ROB_TRACK_CROSS_Z
     if (rig.recorder == null && hypot(camEye.x - cx, camEye.z - cz) > 480f) return
 
-    // Wadakkanchery Town paved roadside plaza North of the bridge (Z = 1860..1950)
-    if (rig.buildClippedQuadPath(
-            path,
-            Vec3(cx + 8.0f, 0.052f, 1862.0f),
-            Vec3(cx + 34.0f, 0.052f, 1862.0f),
-            Vec3(cx + 34.0f, 0.052f, 1945.0f),
-            Vec3(cx + 8.0f, 0.052f, 1945.0f)
-        )
-    ) {
-        drawPath(path, Color(0xFF8C877E))
-    }
+    WadakkancheryTown3DRenderer.run { drawWadakkancheryTownGround(rig, path, camEye) }
 }
 
 private val cachedWadakkancheryRobFaces: List<QuadFace3D> by lazy {
@@ -957,42 +949,9 @@ private val cachedWadakkancheryRobFaces: List<QuadFace3D> by lazy {
         }
     }
 
-    // 5. Wadakkanchery Town Welcome Bus Shelter & Commercial Shops North of ROB (X = cx+10..cx+32, Z = 1868..1940)
-    addBox(cx + 9.2f, 0.06f, 1882.0f, cx + 13.8f, 0.24f, 1898.0f, RobConcreteLight)
-    addBox(cx + 13.3f, 0.24f, 1882.4f, cx + 13.8f, 3.10f, 1897.6f, WadakTownPlaster, RobConcreteMid, WadakTownPlaster)
-    for (pz in floatArrayOf(1883.0f, 1890.0f, 1897.0f)) {
-        addBox(cx + 9.5f, 0.24f, pz - 0.12f, cx + 9.74f, 3.25f, pz + 0.12f, RobSteelGirder)
-    }
-    addBox(cx + 8.8f, 3.15f, 1881.2f, cx + 14.3f, 3.55f, 1898.8f, WadakTownTerracotta, WadakTownSlate, WadakTownTerracotta, RobConcreteDark)
-    addBox(cx + 12.1f, 0.24f, 1885.0f, cx + 13.1f, 0.72f, 1895.0f, Color(0xFF784B2A))
-
-    addBox(cx + 18.0f, 0.06f, 1866.0f, cx + 32.0f, 7.60f, 1896.0f, WadakTownTerracotta, WadakTownPlaster, WadakTownPlaster)
-    addBox(cx + 17.5f, 7.60f, 1865.5f, cx + 32.5f, 8.20f, 1896.5f, WadakTownTerracotta, WadakTownSlate, WadakTownTerracotta)
-    addBox(cx + 17.8f, 3.85f, 1868.0f, cx + 18.06f, 6.20f, 1894.0f, Color(0xFF1F3448))
-    addBox(cx + 18.0f, 0.06f, 1906.0f, cx + 32.5f, 6.80f, 1938.0f, WadakTownSlate, Color(0xFFEBD9C4), Color(0xFFEBD9C4))
-    addBox(cx + 17.5f, 6.80f, 1905.5f, cx + 33.0f, 7.35f, 1938.5f, WadakTownTerracotta, WadakTownSlate, WadakTownTerracotta)
-    addBox(cx + 17.8f, 3.35f, 1908.0f, cx + 18.06f, 5.55f, 1936.0f, Color(0xFF1F3448))
-
-    val robSignSpec = createShoranurBannerSignSpec(
-        cacheKey = "WADAKKANCHERY_ROB_SIGN_V1",
-        title = "WADAKKANCHERY RAILWAY OVERBRIDGE",
-        subtitle = "SH 22  •  SHORANUR 16 KM  •  THRISSUR 17 KM",
-        bgColorInt = 0xFF065F46.toInt()
-    )
-    addBox(cx - hw - 0.55f, 0.05f, 1513.7f, cx - hw - 0.05f, 6.85f, 1514.3f, RobSteelGirder)
-    addBox(cx + hw + 0.05f, 0.05f, 1513.7f, cx + hw + 0.55f, 6.85f, 1514.3f, RobSteelGirder)
-    addBox(cx - hw - 0.55f, 6.35f, 1513.75f, cx + hw + 0.55f, 6.85f, 1514.25f, RobSteelHighlight)
-    faces.add(
-        QuadFace3D(
-            Vec3(cx - 5.6f, 5.55f, 1513.70f),
-            Vec3(cx + 5.6f, 5.55f, 1513.70f),
-            Vec3(cx + 5.6f, 7.25f, 1513.70f),
-            Vec3(cx - 5.6f, 7.25f, 1513.70f),
-            baseColor = Color(0xFF065F46),
-            biasDist = -1.2f,
-            signboard = robSignSpec
-        )
-    )
+    // 5. Wadakkanchery Town authentic 3D roadside commercial buildings, footpaths & drains
+    //    are rendered by WadakkancheryTown3DRenderer (strictly clear of SH 22 & signs).
+    //    Wadakkanchery Overbridge & town name signs are provided via KeralaRoadSignPrefabs (Type 3).
 
     faces
 }
@@ -1001,8 +960,10 @@ internal fun collectWadakkancheryRobAndTownFaces(
     camEye: Vec3,
     outFaces: MutableList<QuadFace3D>
 ) {
-    if (hypot(camEye.x - ShoranurRailwaySystem.ROB_CENTER_X, camEye.z - ShoranurRailwaySystem.ROB_TRACK_CROSS_Z) > 520f) return
-    outFaces.addAll(cachedWadakkancheryRobFaces)
+    if (hypot(camEye.x - ShoranurRailwaySystem.ROB_CENTER_X, camEye.z - ShoranurRailwaySystem.ROB_TRACK_CROSS_Z) <= 520f) {
+        outFaces.addAll(cachedWadakkancheryRobFaces)
+    }
+    // WadakkancheryTown3DRenderer disabled for clean-slate scenery rebuild (ROB bridge preserved).
 }
 
 internal fun collectAllWadakkancheryRobStaticFaces(outFaces: MutableList<QuadFace3D>) {

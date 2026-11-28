@@ -1329,7 +1329,7 @@ fun Thrissur3DRoadViewport(
     val glSurfaceView = remember(context) {
         GLSurfaceView(context).apply {
             setEGLContextClientVersion(3)
-            setEGLConfigChooser(8, 8, 8, 8, 24, 0)
+            setEGLConfigChooser(MsaaEglConfigChooser())
             preserveEGLContextOnPause = true
             setRenderer(glRenderer)
             renderMode = GLSurfaceView.RENDERMODE_CONTINUOUSLY
@@ -1338,8 +1338,8 @@ fun Thrissur3DRoadViewport(
             addOnLayoutChangeListener { _, left, top, right, bottom, _, _, _, _ ->
                 val vw = right - left
                 val vh = bottom - top
-                if (vw > 0 && vh > 720) {
-                    val targetH = 720
+                if (vw > 0 && vh > 900) {
+                    val targetH = 900
                     val targetW = ((vw.toLong() * targetH) / vh).toInt().coerceAtLeast(1)
                     if (targetW != lastFixedW || targetH != lastFixedH) {
                         lastFixedW = targetW
@@ -1355,6 +1355,7 @@ fun Thrissur3DRoadViewport(
         glSurfaceView.onResume()
         onDispose {
             glSurfaceView.onPause()
+            glRenderer.release()
         }
     }
 
@@ -1382,8 +1383,10 @@ fun Thrissur3DRoadViewport(
             .pointerInput(cameraMode) {
                 if (cameraMode == CameraViewMode.Orbit) {
                     detectDragGestures { change, dragAmount ->
-                        change.consume()
-                        onOrbitDrag(dragAmount.x * 0.22f, dragAmount.y * 0.14f)
+                        if (!stateProvider().refuel.isCutsceneActive) {
+                            change.consume()
+                            onOrbitDrag(dragAmount.x * 0.22f, dragAmount.y * 0.14f)
+                        }
                     }
                 }
             }
@@ -1417,9 +1420,21 @@ fun Thrissur3DRoadViewport(
  * curb stones, junction bellmouths, road markings, zebra crossings, Sakthan 20-bay terminal yard,
  * and all 5 landmark ground plazas into a static GPU vertex array for OpenGL ES 3.0.
  */
-internal fun captureStaticRoadAndGroundTriangles(roads: List<ThrissurOsmRoad>): FloatArray {
-    if (roads.isEmpty()) return FloatArray(0)
-    val recorder = WorldGeometryRecorder(480_000)
+internal fun captureBuiltRoadNetwork(roads: List<ThrissurOsmRoad>): KeralaRoadMeshBuilder.BuiltRoadNetwork {
+    if (roads.isEmpty()) {
+        return KeralaRoadMeshBuilder.BuiltRoadNetwork(
+            vertexFloats = FloatArray(0),
+            vertexCount = 0,
+            corridorBarriers = emptyList(),
+            bellmouthCount = 0,
+            mergeGoreCount = 0,
+            endCapCount = 0
+        )
+    }
+    // Capture ONLY preserved landmark ground plazas (Shoranur rail ballast, Shoranur station yard,
+    // riverbeds, and Paliyekkara toll PQC overlay); 100% of roads, junctions, kerbs, drains,
+    // footpaths, shoulders, and markings are generated watertight by KeralaRoadMeshBuilder!
+    val recorder = WorldGeometryRecorder(96_000)
     val dummyEye = Vec3(0f, 50f, 0f)
     val rig = CameraRig(
         eye = dummyEye,
@@ -1434,20 +1449,6 @@ internal fun captureStaticRoadAndGroundTriangles(roads: List<ThrissurOsmRoad>): 
         recorder = recorder
     )
 
-    val allSpans = ArrayList<ContiguousRoadSpan>(256)
-    for (road in roads) {
-        val frames = road.frames
-        if (frames.size < 2) continue
-        val chunkSize = 16
-        var i = 0
-        while (i < frames.size - 1) {
-            val sIdx = i
-            val eIdx = min(i + chunkSize, frames.size - 1)
-            allSpans.add(ContiguousRoadSpan(road, sIdx, eIdx, 0f))
-            i += chunkSize
-        }
-    }
-
     val delegateCanvas = androidx.compose.ui.graphics.Canvas(ImageBitmap(1, 1))
     val recordingCanvas = RecordingComposeCanvas(delegateCanvas, recorder)
     val drawScope = CanvasDrawScope()
@@ -1459,49 +1460,24 @@ internal fun captureStaticRoadAndGroundTriangles(roads: List<ThrissurOsmRoad>): 
         canvas = recordingCanvas,
         size = Size(1000f, 1000f)
     ) {
-        // PASS 1A: Sakthan 20-Bay Terminal Yard
-        recorder.setPassLayer(yOffset = 0.000f, biasOffset = 0.016f, microStep = 0.00004f)
-        drawSakthan20BayTerminalYard(rig, sharedPath, Vec3(10f, 2f, -178f))
-
-        // PASS 1B: All 5 Landmark Ground Plazas
-        recorder.setPassLayer(yOffset = 0.001f, biasOffset = 0.012f, microStep = 0.00003f)
+        // Preserved Landmark Ground Plazas (railway ballast, Shoranur station yard, riverbeds, toll aprons)
+        recorder.setPassLayer(yOffset = 0.001f, biasOffset = 0.015f, microStep = 0.00003f)
         drawAllLandmarkGroundPlazasUnconditional(rig, sharedPath, roads)
 
-        // PASS 1C: Flared Junction Laterite Shoulders & Lips
-        recorder.setPassLayer(yOffset = 0.003f, biasOffset = 0.008f, microStep = 0.00002f)
-        drawJunctionShoulders(rig, sharedPath, dummyEye)
-
-        // PASS 1D: Continuous Road Shoulders, Footpaths & Curb Stones
-        recorder.setPassLayer(yOffset = 0.005f, biasOffset = 0.005f, microStep = 0.00001f)
-        for (span in allSpans) {
-            drawContinuousShouldersAndCurbs(rig, sharedPath, span)
-        }
-
-        // PASS 2A: Seamless Bezier Junction Plazas
-        recorder.setPassLayer(yOffset = 0.012f, biasOffset = 0.000f, microStep = 0.00002f)
-        drawJunctionPlazas(rig, sharedPath, dummyEye)
-
-        // PASS 2B: Continuous Crack-Free Asphalt Carriageway Ribbons + Crown
-        recorder.setPassLayer(yOffset = 0.014f, biasOffset = -0.002f, microStep = 0.00001f)
-        for (span in allSpans) {
-            drawContinuousAsphaltRibbon(rig, sharedPath, span)
-        }
-
-        // PASS 2C: Paliyekkara 12-Lane Toll Plaza Rigid PQC Concrete Pavement, Fan-Out Lane Guides & FASTag Strips
-        //          (Layered directly above the continuous S-curve flared asphalt ribbon & below outer edge lines!)
-        recorder.setPassLayer(yOffset = 0.017f, biasOffset = -0.005f, microStep = 0.00001f)
+        // Paliyekkara 12-Lane Toll Plaza Rigid PQC Concrete Pavement, Fan-Out Lane Guides & FASTag Strips
+        recorder.setPassLayer(yOffset = 0.015f, biasOffset = -0.006f, microStep = 0.00001f)
         Zone3Nh544SouthRenderer.run { drawPaliyekkaraTollPavementOverlay(rig, sharedPath, dummyEye) }
-
-        // PASS 3A/3B/3C: Continuous IRC Road Markings, Junction Edge Fillets & 8 Swaraj Zebra Crossings
-        recorder.setPassLayer(yOffset = 0.020f, biasOffset = -0.008f, microStep = 0.000005f)
-        for (span in allSpans) {
-            drawContinuousRoadMarkings(rig, sharedPath, span)
-        }
-        drawJunctionEdgeFilletMarkings(rig, dummyEye)
-        drawSwarajRound8ZebraCrossings(rig, sharedPath, Vec3(3.1f, 2f, 18.0f), roads)
     }
 
-    return recorder.toTrimmedFloatArray()
+    val legacyPlazas8 = recorder.toTrimmedFloatArray()
+    return KeralaRoadMeshBuilder.build(
+        roads = roads,
+        legacyPlaza8FloatVerts = legacyPlazas8
+    )
+}
+
+internal fun captureStaticRoadAndGroundTriangles(roads: List<ThrissurOsmRoad>): FloatArray {
+    return captureBuiltRoadNetwork(roads).vertexFloats
 }
 
 /**

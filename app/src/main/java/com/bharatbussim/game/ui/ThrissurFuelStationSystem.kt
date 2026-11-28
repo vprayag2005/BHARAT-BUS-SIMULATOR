@@ -73,14 +73,14 @@ internal object ThrissurFuelStationSystem {
     const val DISPENSER_HOSE_OUTLET_Z_OFF = 0.03f
     const val DISPENSER_HOLSTER_SIDE_OFFSET_X = 0.635f
     const val DISPENSER_HOLSTER_Y = 1.24f
-    const val DISPENSER_HOLSTER_Z_OFF = 0.12f
+    const val DISPENSER_HOLSTER_Z_OFF = 0.20f
 
     // Exact Hino RM2 exterior side wall & hinged fuel filler door geometry (measured from hino_rm2_real_mesh.bin)
     const val BUS_SIDE_WALL_X = 1.242f
     const val BUS_FUEL_DOOR_CENTER_Y = 1.06f
     const val BUS_FUEL_DOOR_WIDTH = 0.34f
     const val BUS_FUEL_DOOR_HEIGHT = 0.32f
-    const val BUS_FUEL_DOOR_MAX_OPEN_DEG = 112f
+    const val BUS_FUEL_DOOR_MAX_OPEN_DEG = 108f
 
     // TWO Roadside Fuel_Price_Signboard monoliths placed OUTSIDE the station compound right beside
     // the highway edge (one outside Entry, one outside Exit), rotated PERPENDICULAR to the highway
@@ -483,9 +483,9 @@ internal object ThrissurFuelStationSystem {
             addLocalCircle(-5.60f, 3.50f, 0.48f, ImpactMaterial.METAL_SIGN_POLE, "Canopy Pillar")
             addLocalCircle(5.60f, 3.50f, 0.48f, ImpactMaterial.METAL_SIGN_POLE, "Canopy Pillar")
 
-            // 5. Entry (upstream -X) & Exit (downstream +X) direction sign posts
-            addLocalCircle(-11.60f, -8.90f, 0.25f, ImpactMaterial.METAL_SIGN_POLE, "Fuel Entry Sign")
-            addLocalCircle(11.60f, -8.90f, 0.25f, ImpactMaterial.METAL_SIGN_POLE, "Fuel Exit Sign")
+            // 5. Entry (upstream -X) & Exit (downstream +X) direction sign posts seated inside center curb
+            addLocalCircle(-11.00f, -8.90f, 0.22f, ImpactMaterial.METAL_SIGN_POLE, "Fuel Entry Sign")
+            addLocalCircle(11.00f, -8.90f, 0.22f, ImpactMaterial.METAL_SIGN_POLE, "Fuel Exit Sign")
 
             // 6. Entry & Exit Roadside 9.22m Fuel Price Signboard monolith bases
             buildingObbs.add(

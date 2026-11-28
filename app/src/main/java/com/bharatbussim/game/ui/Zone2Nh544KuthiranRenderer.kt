@@ -45,15 +45,15 @@ internal object Zone2Nh544KuthiranRenderer {
     const val KUTHIRAN_RIGHT_WEST_X = 2165.0f
     const val KUTHIRAN_RIGHT_EAST_X = 3109.0f        // 944 m Right Tube
 
-    const val KUTHIRAN_LEFT_CENTER_Z = 1154.0f       // Eastbound 3-lane tube (Thrissur -> Palakkad)
-    const val KUTHIRAN_RIGHT_CENTER_Z = 1126.0f      // Westbound 3-lane tube (Palakkad -> Thrissur)
+    const val KUTHIRAN_LEFT_CENTER_Z = 1162.0f       // Eastbound tube (44m center-to-center from Right tube)
+    const val KUTHIRAN_RIGHT_CENTER_Z = 1118.0f      // Westbound tube (44m center-to-center from Left tube)
     const val KUTHIRAN_CORRIDOR_CENTER_Z = 1140.0f
 
-    const val KUTHIRAN_TUBE_HALF_WIDTH = 7.00f       // 14.0m clear width (10.5m asphalt + 2 x 1.75m walkways)
-    const val KUTHIRAN_ASPHALT_HALF_W = 5.25f        // 10.5m (3 x 3.5m lanes)
-    const val KUTHIRAN_WALKWAY_H = 0.42f
-    const val KUTHIRAN_WALL_HAUNCH_Y = 3.50f
-    const val KUTHIRAN_VAULT_CROWN_Y = 8.40f
+    const val KUTHIRAN_TUBE_HALF_WIDTH = 7.00f       // 14.0m clear rounded arch width (12.0m 3-lane asphalt + 2 x 1.0m walkways)
+    const val KUTHIRAN_ASPHALT_HALF_W = 6.00f        // 12.0m (full 3-lane carriageway both at portals & approach)
+    const val KUTHIRAN_WALKWAY_H = 0.80f             // 0.8m continuous raised walkway with yellow-white kerb
+    const val KUTHIRAN_WALL_HAUNCH_Y = 3.20f
+    const val KUTHIRAN_VAULT_CROWN_Y = 9.00f         // 9.0m arch crown height
 
     // Peechi-Vazhani Wildlife Sanctuary Check-Post anchor on ROAD_MANNUTHY_TO_PEECHI_DAM (idx 396)
     const val PEECHI_CHECKPOST_X = 3123.09f
@@ -250,7 +250,7 @@ internal object Zone2Nh544KuthiranRenderer {
         // Mannuthy 4-Way Interchange & Landscaped Quadrant Islands
         if (px in 985f..1130f && pz in 55f..355f) return false
         // Kuthiran Approach Cuttings, Twin Tunnel Mountain Massif & East Portal Approach
-        if (px in 1970f..3310f && pz in 1010f..1270f) return false
+        if (px in 1940f..3340f && pz in 1000f..1280f) return false
         // Peechi Wildlife Check-Post
         if (hypot(px - PEECHI_CHECKPOST_X, pz - PEECHI_CHECKPOST_Z) < 28f) return false
         // Peechi Dam Walled Bus Terminal Compound, Masonry Dam Wall & Reservoir Lake
@@ -266,262 +266,8 @@ internal object Zone2Nh544KuthiranRenderer {
         path: Path,
         camEye: Vec3
     ) {
-        val drawAll = rig.recorder != null
-
-        // 1. Mannuthy 4-Way Interchange Landscaped Green Quadrant Islands
-        if (drawAll || hypot(camEye.x - MANNUTHY_X, camEye.z - MANNUTHY_Z) < 550f) {
-            val islands = arrayOf(
-                Triple(1012.0f, 238.0f, 14.5f), // NW High-Mast Floodlight Island
-                Triple(1086.0f, 256.0f, 13.0f), // NE Landscaped Island
-                Triple(1014.0f, 144.0f, 12.5f), // SW Landscaped Island
-                Triple(1096.0f, 162.0f, 13.5f)  // SE Landscaped Island
-            )
-            for ((ix, iz, rad) in islands) {
-                val curbPts = ArrayList<Vec3>(16)
-                val grassPts = ArrayList<Vec3>(16)
-                for (k in 0 until 16) {
-                    val a = (k.toFloat() / 16f) * (2f * PI.toFloat())
-                    curbPts.add(Vec3(ix + cos(a) * (rad + 0.65f), 0.055f, iz + sin(a) * (rad + 0.65f)))
-                    grassPts.add(Vec3(ix + cos(a) * rad, 0.075f, iz + sin(a) * rad))
-                }
-                if (rig.buildWorldPolygonPath(path, curbPts)) {
-                    drawPath(path, MatNhConcreteLight)
-                }
-                if (rig.buildWorldPolygonPath(path, grassPts)) {
-                    drawPath(path, MatLawnIsland)
-                }
-            }
-        }
-
-        // 2. Kuthiran West & East Bifurcation Approach: Lush Emerald Grass Central Median Island,
-        //    Diagonal Paved Emergency Crossover Slip-Road, Laterite Earth Cut & Concrete Drain!
-        if (drawAll || hypot(camEye.x - 2640f, camEye.z - KUTHIRAN_CORRIDOR_CENTER_Z) < 1200f) {
-            val matCrossoverAsphalt = Color(0xFF9AA3AD)
-            // --- WEST APPROACH (X = 2018 .. 2160) ---
-            // A. Wide lush bright-green grass central median island between Left & Right tubes
-            val westGrassIsland = listOf(
-                Vec3(2018.0f, 0.064f, 1140.0f),
-                Vec3(2052.0f, 0.064f, 1136.4f),
-                Vec3(2094.0f, 0.064f, 1134.2f),
-                Vec3(2136.0f, 0.064f, 1131.8f),
-                Vec3(2160.0f, 0.064f, 1131.6f),
-                Vec3(2160.0f, 0.064f, 1148.4f),
-                Vec3(2136.0f, 0.064f, 1148.2f),
-                Vec3(2094.0f, 0.064f, 1145.8f),
-                Vec3(2052.0f, 0.064f, 1143.6f)
-            )
-            if (rig.buildWorldPolygonPath(path, westGrassIsland)) {
-                drawPath(path, MatMedianGrassBright)
-            }
-            // Sunlit emerald grass core accent
-            val westGrassCore = listOf(
-                Vec3(2030.0f, 0.067f, 1140.0f),
-                Vec3(2086.0f, 0.067f, 1135.8f),
-                Vec3(2086.0f, 0.067f, 1144.2f)
-            )
-            if (rig.buildWorldPolygonPath(path, westGrassCore)) {
-                drawPath(path, MatMedianGrassRich)
-            }
-            // B. Diagonal Paved Concrete Emergency Crossover Slip-Road (exact real Kuthiran photo layout!)
-            val westDiagSlip1 = listOf(
-                Vec3(2086.0f, 0.070f, 1145.6f),
-                Vec3(2098.0f, 0.070f, 1146.4f),
-                Vec3(2138.0f, 0.070f, 1131.8f),
-                Vec3(2124.0f, 0.070f, 1131.8f)
-            )
-            if (rig.buildWorldPolygonPath(path, westDiagSlip1)) {
-                drawPath(path, matCrossoverAsphalt)
-            }
-            // Upper portal-side crossover spur linking back to Left Tube (forming the signature green triangle!)
-            val westDiagSlip2 = listOf(
-                Vec3(2127.0f, 0.070f, 1132.2f),
-                Vec3(2137.5f, 0.070f, 1132.2f),
-                Vec3(2143.5f, 0.070f, 1148.2f),
-                Vec3(2134.5f, 0.070f, 1148.2f)
-            )
-            if (rig.buildWorldPolygonPath(path, westDiagSlip2)) {
-                drawPath(path, matCrossoverAsphalt)
-            }
-            // Control House gravel/concrete forecourt pad right between the twin portals (X=2141..2158, Z=1133..1147)
-            val westControlYard = listOf(
-                Vec3(2140.0f, 0.068f, 1133.5f),
-                Vec3(2159.0f, 0.068f, 1133.5f),
-                Vec3(2159.0f, 0.068f, 1146.5f),
-                Vec3(2140.0f, 0.068f, 1146.5f)
-            )
-            if (rig.buildWorldPolygonPath(path, westControlYard)) {
-                drawPath(path, MatMedianGrassBright)
-            }
-            // C. Authentic Kerala Reddish-Ochre Laterite Earth Shoulder Embankment along South (Right) Approach Cut!
-            val westLateriteStrip = listOf(
-                Vec3(2005.0f, 0.058f, 1114.0f),
-                Vec3(2155.0f, 0.058f, 1111.5f),
-                Vec3(2155.0f, 0.058f, 1120.2f),
-                Vec3(2005.0f, 0.058f, 1124.2f)
-            )
-            if (rig.buildWorldPolygonPath(path, westLateriteStrip)) {
-                drawPath(path, MatLateriteRed)
-            }
-            // Concrete stormwater drain channel along foot of laterite cut
-            val westDrainChannel = listOf(
-                Vec3(2008.0f, 0.063f, 1117.2f),
-                Vec3(2152.0f, 0.063f, 1114.6f),
-                Vec3(2152.0f, 0.063f, 1116.2f),
-                Vec3(2008.0f, 0.063f, 1118.8f)
-            )
-            if (rig.buildWorldPolygonPath(path, westDrainChannel)) {
-                drawPath(path, MatNhConcreteLight)
-            }
-
-            // --- EAST APPROACH (Mirrored X = 3115 .. 3258) ---
-            val eastGrassIsland = listOf(
-                Vec3(3115.0f, 0.064f, 1131.6f),
-                Vec3(3139.0f, 0.064f, 1131.8f),
-                Vec3(3181.0f, 0.064f, 1134.2f),
-                Vec3(3223.0f, 0.064f, 1136.4f),
-                Vec3(3258.0f, 0.064f, 1140.0f),
-                Vec3(3223.0f, 0.064f, 1143.6f),
-                Vec3(3181.0f, 0.064f, 1145.8f),
-                Vec3(3139.0f, 0.064f, 1148.2f),
-                Vec3(3115.0f, 0.064f, 1148.4f)
-            )
-            if (rig.buildWorldPolygonPath(path, eastGrassIsland)) {
-                drawPath(path, MatMedianGrassBright)
-            }
-            val eastDiagSlip1 = listOf(
-                Vec3(3137.0f, 0.070f, 1131.8f),
-                Vec3(3151.0f, 0.070f, 1131.8f),
-                Vec3(3189.0f, 0.070f, 1145.6f),
-                Vec3(3177.0f, 0.070f, 1146.4f)
-            )
-            if (rig.buildWorldPolygonPath(path, eastDiagSlip1)) {
-                drawPath(path, matCrossoverAsphalt)
-            }
-            val eastLateriteStrip = listOf(
-                Vec3(3120.0f, 0.058f, 1111.5f),
-                Vec3(3270.0f, 0.058f, 1114.0f),
-                Vec3(3270.0f, 0.058f, 1124.2f),
-                Vec3(3120.0f, 0.058f, 1120.2f)
-            )
-            if (rig.buildWorldPolygonPath(path, eastLateriteStrip)) {
-                drawPath(path, MatLateriteRed)
-            }
-        }
-
-        // 3. Peechi Dam Walled Bus Terminal Courtyard, Botanical Gardens, Stilling Basin & Peechi Reservoir Lake
-        if (drawAll || hypot(camEye.x - PEECHI_DAM_PLAZA_X, camEye.z - PEECHI_DAM_PLAZA_Z) < 980f) {
-            // Outer Approach Forecourt Apron connecting SH 51 to Entry (Z=98) and Exit (Z=152) Gates
-            val forecourtApron = listOf(
-                Vec3(3384.0f, 0.056f, 92.0f),
-                Vec3(PEECHI_COMPOUND_WEST_X + 0.5f, 0.056f, 91.0f),
-                Vec3(PEECHI_COMPOUND_WEST_X + 0.5f, 0.056f, 159.0f),
-                Vec3(3384.0f, 0.056f, 158.0f)
-            )
-            if (rig.buildWorldPolygonPath(path, forecourtApron)) {
-                drawPath(path, Color(0xFF333942))
-            }
-
-            // Full Walled Compound Concrete Perimeter Pad (X = 3412 .. 3454, Z = 72 .. 178)
-            val compoundBase = listOf(
-                Vec3(PEECHI_COMPOUND_WEST_X, 0.058f, PEECHI_COMPOUND_SOUTH_Z),
-                Vec3(PEECHI_COMPOUND_EAST_X, 0.058f, PEECHI_COMPOUND_SOUTH_Z),
-                Vec3(PEECHI_COMPOUND_EAST_X, 0.058f, PEECHI_COMPOUND_NORTH_Z),
-                Vec3(PEECHI_COMPOUND_WEST_X, 0.058f, PEECHI_COMPOUND_NORTH_Z)
-            )
-            if (rig.buildWorldPolygonPath(path, compoundBase)) {
-                drawPath(path, MatNhConcreteLight)
-            }
-
-            // Inner Drivable Bus Courtyard Asphalt Surface (Z = 90 .. 160, X = 3412 .. 3443.5)
-            val busCourtyard = listOf(
-                Vec3(PEECHI_COMPOUND_WEST_X, 0.064f, 90.0f),
-                Vec3(3443.5f, 0.064f, 90.0f),
-                Vec3(3443.5f, 0.064f, 160.0f),
-                Vec3(PEECHI_COMPOUND_WEST_X, 0.064f, 160.0f)
-            )
-            if (rig.buildWorldPolygonPath(path, busCourtyard)) {
-                drawPath(path, Color(0xFF2F353F))
-            }
-
-            // Painted Bus Bay Lines inside Peechi Dam Courtyard (Bays 1..4 at Z = 109, 119, 129, 139)
-            for (b in 0..4) {
-                val lz = 104.5f + b * 10.0f
-                val linePts = listOf(
-                    Vec3(3426.0f, 0.070f, lz - 0.16f),
-                    Vec3(3442.0f, 0.070f, lz - 0.16f),
-                    Vec3(3442.0f, 0.070f, lz + 0.16f),
-                    Vec3(3426.0f, 0.070f, lz + 0.16f)
-                )
-                if (rig.buildWorldPolygonPath(path, linePts)) {
-                    drawPath(path, MatChevronYellow)
-                }
-            }
-
-            // South & North Peechi Botanical Garden Landscaped Lawns inside Compound Walls
-            val southGarden = listOf(
-                Vec3(3414.0f, 0.068f, 73.5f),
-                Vec3(3452.0f, 0.068f, 73.5f),
-                Vec3(3452.0f, 0.068f, 88.5f),
-                Vec3(3414.0f, 0.068f, 88.5f)
-            )
-            if (rig.buildWorldPolygonPath(path, southGarden)) {
-                drawPath(path, MatLawnIsland)
-            }
-            val northGarden = listOf(
-                Vec3(3414.0f, 0.068f, 161.5f),
-                Vec3(3452.0f, 0.068f, 161.5f),
-                Vec3(3452.0f, 0.068f, 176.5f),
-                Vec3(3414.0f, 0.068f, 176.5f)
-            )
-            if (rig.buildWorldPolygonPath(path, northGarden)) {
-                drawPath(path, MatLawnIsland)
-            }
-
-            // Elevated Dam-Viewpoint Pedestrian Promenade Deck (X = 3443.5 .. 3454.0, Z = 90 .. 160)
-            val promenade = listOf(
-                Vec3(3443.5f, 0.074f, 90.0f),
-                Vec3(3454.0f, 0.074f, 90.0f),
-                Vec3(3454.0f, 0.074f, 160.0f),
-                Vec3(3443.5f, 0.074f, 160.0f)
-            )
-            if (rig.buildWorldPolygonPath(path, promenade)) {
-                drawPath(path, Color(0xFFD6CEBE))
-            }
-
-            // Dark Wet Riverbed Stilling Basin & Tailrace Channel Bed (underneath animated flowing GPU water)
-            val stillingBasinBed = listOf(
-                Vec3(3454.0f, 0.036f, 180.0f),
-                Vec3(PEECHI_DAM_WALL_WEST_X, 0.036f, 180.0f),
-                Vec3(PEECHI_DAM_WALL_WEST_X, 0.036f, 285.0f),
-                Vec3(3380.0f, 0.036f, 305.0f),
-                Vec3(3325.0f, 0.036f, 265.0f),
-                Vec3(3388.0f, 0.036f, 205.0f)
-            )
-            if (rig.buildWorldPolygonPath(path, stillingBasinBed)) {
-                drawPath(path, Color(0xFF192B32))
-            }
-            // Dark Concrete Apron Floor directly below spillway gates (animated boiling plunge pool floats cleanly above at Y=0.135m)
-            val dischargeBed = listOf(
-                Vec3(3454.0f, 0.040f, 65.0f),
-                Vec3(PEECHI_DAM_WALL_WEST_X, 0.040f, 65.0f),
-                Vec3(PEECHI_DAM_WALL_WEST_X, 0.040f, 205.0f),
-                Vec3(3454.0f, 0.040f, 205.0f)
-            )
-            if (rig.buildWorldPolygonPath(path, dischargeBed)) {
-                drawPath(path, Color(0xFF152933))
-            }
-
-            // Submerged Dark Reservoir Basin Floor (animated sunlit Peechi Reservoir surface waves at Y = 19.22m above)
-            val resBasinFloor = listOf(
-                Vec3(PEECHI_DAM_WALL_EAST_X - 1f, 18.60f, -155.0f),
-                Vec3(3945.0f, 18.60f, -155.0f),
-                Vec3(3945.0f, 18.60f, 415.0f),
-                Vec3(PEECHI_DAM_WALL_EAST_X - 1f, 18.60f, 415.0f)
-            )
-            if (rig.buildWorldPolygonPath(path, resBasinFloor)) {
-                drawPath(path, Color(0xFF0A2E3F))
-            }
-        }
+        // Legacy Mannuthy landscaped grass islands & Peechi Dam compound/lawns disabled for clean-slate rebuild.
+        // Kuthiran West & East tunnel approaches are rendered by KuthiranTunnelEnvironmentSystem.
     }
 
     // =========================================================================
@@ -541,11 +287,9 @@ internal object Zone2Nh544KuthiranRenderer {
             outFaces.addAll(existing)
             return
         }
-        val built = ArrayList<QuadFace3D>(6400)
-        buildMannuthyElevatedFlyoverAndInterchange(built)
-        buildNh544MedianBarrierAndLighting(roads, built)
+        val built = ArrayList<QuadFace3D>(3200)
+        // Preserved landmark ONLY: Kuthiran Twin-Tube Tunnel & Mountain Cut
         buildKuthiranTwinTubeTunnelAndMountain(built)
-        buildPeechiForestRoadAndDamSpillway(roads, built)
         cachedZone2Faces = built
         cachedRoadsCount = roads.size
         outFaces.addAll(built)
@@ -586,63 +330,7 @@ internal object Zone2Nh544KuthiranRenderer {
             addAxisBox(out, px - 2.4f, 0.06f, pz - 2.4f, px + 2.4f, 0.65f, pz + 2.4f, MatLawnIsland, MatNhConcreteWhite, MatNhConcreteLight)
         }
 
-        // Official #057A55 Green Overhead Directional Gantry spanning NH 544 Northbound leaving Mannuthy toward Kuthiran
-        // Columns at +-14.8m strictly outside 24m 6-lane carriageway!
-        val gZ = 365.0f
-        val gCx = 1041.2f
-        val gColHalfSpan = 14.8f
-        addAxisBox(out, gCx - gColHalfSpan - 0.45f, 0f, gZ - 0.45f, gCx - gColHalfSpan + 0.45f, 8.8f, gZ + 0.45f, MatGalvanizedSteel, MatGalvanizedSteel, MatGalvanizedDark)
-        addAxisBox(out, gCx + gColHalfSpan - 0.45f, 0f, gZ - 0.45f, gCx + gColHalfSpan + 0.45f, 8.8f, gZ + 0.45f, MatGalvanizedSteel, MatGalvanizedSteel, MatGalvanizedDark)
-        // Overhead steel truss beam
-        addAxisBox(out, gCx - gColHalfSpan, 8.15f, gZ - 0.35f, gCx + gColHalfSpan, 8.65f, gZ + 0.35f, MatGalvanizedSteel, MatGalvanizedDark, MatGalvanizedSteel)
-        addAxisBox(out, gCx - gColHalfSpan, 6.25f, gZ - 0.30f, gCx + gColHalfSpan, 6.55f, gZ + 0.30f, MatGalvanizedSteel, MatGalvanizedDark, MatGalvanizedSteel)
-
-        val mannuthyNorthGantrySpec = createZone2NhaiGantrySpec(
-            cacheKey = "ZONE2_MANNUTHY_NORTH_GANTRY_V1",
-            header = "NH 544 • MANNUTHY 4-WAY INTERCHANGE (ZONE 2)",
-            col1Mal = "കുതിരാൻ / പാലക്കാട്",
-            col1Eng = "KUTHIRAN / PALAKKAD",
-            col1Dist = "68 KM ↑",
-            col2Mal = "പീച്ചി ഡാം",
-            col2Eng = "PEECHI DAM (SH 51)",
-            col2Dist = "15 KM ↗",
-            col3Mal = "തൃശ്ശൂർ നഗരം",
-            col3Eng = "THRISSUR CITY",
-            col3Dist = "6 KM ↖"
-        )
-        // South-facing board (visible driving Northbound toward Kuthiran)
-        out.add(
-            QuadFace3D(
-                Vec3(gCx - 11.5f, 6.35f, gZ - 0.40f),
-                Vec3(gCx + 11.5f, 6.35f, gZ - 0.40f),
-                Vec3(gCx + 11.5f, 8.55f, gZ - 0.40f),
-                Vec3(gCx - 11.5f, 8.55f, gZ - 0.40f),
-                MatNhaiSignGreen, null, -0.25f, signboard = mannuthyNorthGantrySpec
-            )
-        )
-        // North-facing board (visible returning Southbound into Mannuthy)
-        val mannuthyReturnGantrySpec = createZone2NhaiGantrySpec(
-            cacheKey = "ZONE2_MANNUTHY_RETURN_GANTRY_V1",
-            header = "NH 544 • MANNUTHY INTERCHANGE AHEAD",
-            col1Mal = "പീച്ചി ഡാം",
-            col1Eng = "PEECHI DAM",
-            col1Dist = "15 KM ↖",
-            col2Mal = "പാലിയേക്കര / കൊച്ചി",
-            col2Eng = "KOCHI / TOLL NH 544",
-            col2Dist = "16 KM ↑",
-            col3Mal = "തൃശ്ശൂർ നഗരം (ഈസ്റ്റ് ഫോർട്ട്)",
-            col3Eng = "THRISSUR CITY",
-            col3Dist = "6 KM ↗"
-        )
-        out.add(
-            QuadFace3D(
-                Vec3(gCx + 11.5f, 6.35f, gZ + 0.40f),
-                Vec3(gCx - 11.5f, 6.35f, gZ + 0.40f),
-                Vec3(gCx - 11.5f, 8.55f, gZ + 0.40f),
-                Vec3(gCx + 11.5f, 8.55f, gZ + 0.40f),
-                MatNhaiSignGreen, null, -0.25f, signboard = mannuthyReturnGantrySpec
-            )
-        )
+        // Mannuthy NH 544 directional overhead gantries are provided per-direction via KeralaRoadSignPrefabs (Type 2).
     }
 
     // =========================================================================
@@ -770,42 +458,21 @@ internal object Zone2Nh544KuthiranRenderer {
     //      - Red-Ochre Kerala Laterite Cut + Towering Forested Western Ghats Cliffs
     // =========================================================================
     private fun buildKuthiranTwinTubeTunnelAndMountain(out: MutableList<QuadFace3D>) {
-        // A. Twin Standalone Terracotta Arched Portals + Central Blasted Granite Cliff + Coral/Sky-Blue Control House
-        buildTunnelPortalFacade(out, portalX = KUTHIRAN_WEST_PORTAL_X, facingWest = true)
-        buildTunnelPortalFacade(out, portalX = KUTHIRAN_EAST_PORTAL_X, facingWest = false)
+        // A. Both West & East Kuthiran Twin Tunnel Entrances (19x13m terracotta brick portals 44m apart,
+        //    14x9m rounded arches, jagged mossy rock cliffs, dense multi-clump 5-green monsoon forest,
+        //    curved 3-lane roads, tapered grass island, rough laterite bank, gravel shoulder & control building)
+        //    AND the full 955m drivable textured 3-lane tunnel interior (pale concrete lining, 2m dark-grey
+        //    tiled dado, 0.8m yellow-white walkways, warm-white LED strips, wet-sheen asphalt, jet fans,
+        //    wall safety stations, cross-passage doors, 3-lane green arrows & cat-eyes) are rendered by
+        //    KuthiranTunnelEnvironmentSystem using its dual 1024x1024 exterior + interior atlases.
 
-        // B. Approach Central Median Black/White Painted Kerbs, Crossover Retaining Wall & Shrubs
-        buildKuthiranApproachMedianDetails(out, isWestApproach = true)
-        buildKuthiranApproachMedianDetails(out, isWestApproach = false)
+        // B. Overhead VMS Gantries placed well before the valley approach (1985 / 3295) so the
+        //    panoramic view of both terracotta portals & tapered grass island stays 100% unobstructed!
+        buildKuthiranVmsGantry(out, gantryX = 1985.0f, facingWest = true)
+        buildKuthiranVmsGantry(out, gantryX = 3295.0f, facingWest = false)
 
-        // C. Overhead VMS Gantries placed well before the bifurcation (2014 / 3266) so the
-        //    panoramic approach view of both terracotta portals & control house stays 100% unobstructed!
-        buildKuthiranVmsGantry(out, gantryX = 2014.0f, facingWest = true)
-        buildKuthiranVmsGantry(out, gantryX = 3266.0f, facingWest = false)
-
-        // D. Twin-Tube Interior Vaults (10-segment smooth horseshoe arch), Walkways, Chevrons,
-        //    5000K LED Strips, Adaptation Banks, Jet Fans, Cross-Passage Doors & SOS/Hydrant Niches
-        buildSingleTunnelTubeInterior(
-            out = out,
-            xStart = KUTHIRAN_WEST_PORTAL_X,
-            xEnd = KUTHIRAN_EAST_PORTAL_X,
-            centerZ = KUTHIRAN_LEFT_CENTER_Z,
-            isLeftTube = true
-        )
-        buildSingleTunnelTubeInterior(
-            out = out,
-            xStart = KUTHIRAN_RIGHT_WEST_X,
-            xEnd = KUTHIRAN_RIGHT_EAST_X,
-            centerZ = KUTHIRAN_RIGHT_CENTER_Z,
-            isLeftTube = false
-        )
-
-        // E. Dramatic Dark Blasted-Granite Approach Rock Cuttings + Lush Western Ghats Forest Trees
-        //    Strictly >= 6.0m OUTSIDE both Left and Right tube outer asphalt edges!
-        buildApproachRockCuttings(out, xStart = 2008.0f, xEnd = KUTHIRAN_WEST_PORTAL_X, isWestApproach = true)
-        buildApproachRockCuttings(out, xStart = KUTHIRAN_EAST_PORTAL_X, xEnd = 3272.0f, isWestApproach = false)
-
-        // F. Towering Kuthiran Mala Granite Mountain Massif & Dense Western Ghats Rainforest Ridge above Tunnel
+        // C. Central Kuthiran Mala Mountain Massif spanning the interior ridge (X = 2212..3063)
+        //    seamlessly behind the sculpted West & East jagged rock cliff environments!
         buildKuthiranMalaMountainMassif(out)
     }
 
@@ -1201,14 +868,14 @@ internal object Zone2Nh544KuthiranRenderer {
     ) {
         val dir = if (facingWest) -1f else 1f
         // Spans cleanly over BOTH Left & Right approach carriageways with 3 columns strictly outside asphalt:
-        // South outer column (Z = 1117.0), Central divider column (Z = 1140.0), North outer column (Z = 1163.0)
-        val colZs = floatArrayOf(1117.0f, KUTHIRAN_CORRIDOR_CENTER_Z, 1163.0f)
+        // South outer column (Z = 1102.0), Central divider column (Z = 1140.0), North outer column (Z = 1178.0)
+        val colZs = floatArrayOf(1102.0f, KUTHIRAN_CORRIDOR_CENTER_Z, 1178.0f)
         for (cz in colZs) {
             addAxisBox(out, gantryX - 0.42f, 0f, cz - 0.42f, gantryX + 0.42f, 8.7f, cz + 0.42f, MatGalvanizedSteel, MatGalvanizedSteel, MatGalvanizedDark)
         }
         // Overhead galvanized truss span across both tubes
-        addAxisBox(out, gantryX - 0.35f, 8.15f, 1116.8f, gantryX + 0.35f, 8.60f, 1163.2f, MatGalvanizedSteel, MatGalvanizedDark, MatGalvanizedSteel)
-        addAxisBox(out, gantryX - 0.30f, 6.25f, 1116.8f, gantryX + 0.30f, 6.55f, 1163.2f, MatGalvanizedSteel, MatGalvanizedDark, MatGalvanizedSteel)
+        addAxisBox(out, gantryX - 0.35f, 8.15f, 1101.8f, gantryX + 0.35f, 8.60f, 1178.2f, MatGalvanizedSteel, MatGalvanizedDark, MatGalvanizedSteel)
+        addAxisBox(out, gantryX - 0.30f, 6.25f, 1101.8f, gantryX + 0.30f, 6.55f, 1178.2f, MatGalvanizedSteel, MatGalvanizedDark, MatGalvanizedSteel)
 
         val vmsSpec = createKuthiranVmsSignSpec("ZONE2_KUTHIRAN_VMS_LED_V1")
         val faceX = gantryX + dir * 0.42f
@@ -1665,15 +1332,16 @@ internal object Zone2Nh544KuthiranRenderer {
     }
 
     private fun buildKuthiranMalaMountainMassif(out: MutableList<QuadFace3D>) {
-        // Multi-peak, 16-segment, 4-contour-tier Sculpted 3D Western Ghats Granite Mountain Massif
-        // rising organically up to Y = 68m over Kuthiran Twin-Tube Tunnel (X = 2160 .. 3115, Z = 1025 .. 1255).
-        // Real 3D textured instanced trees & grass sit directly on kuthiranMountainSurfaceY(x, z)!
-        val segCount = 16
-        val dx = (KUTHIRAN_EAST_PORTAL_X - KUTHIRAN_WEST_PORTAL_X) / segCount
+        // Multi-peak Sculpted 3D Western Ghats Granite Mountain Massif spanning the interior ridge
+        // between West & East sculpted tunnel entrance cliffs (X = 2202 .. 3073, Z = 1025 .. 1255).
+        val segCount = 14
+        val massifStartX = KUTHIRAN_WEST_PORTAL_X + 42.0f
+        val massifEndX = KUTHIRAN_EAST_PORTAL_X - 42.0f
+        val dx = (massifEndX - massifStartX) / segCount
         val zOffsets = floatArrayOf(-115f, -86f, -54f, -22f, 0f, 22f, 54f, 86f, 115f)
 
         for (i in 0 until segCount) {
-            val x0 = KUTHIRAN_WEST_PORTAL_X + i * dx
+            val x0 = massifStartX + i * dx
             val x1 = x0 + dx
             for (k in 0 until zOffsets.size - 1) {
                 val z0 = KUTHIRAN_CORRIDOR_CENTER_Z + zOffsets[k]
@@ -1701,59 +1369,6 @@ internal object Zone2Nh544KuthiranRenderer {
             }
         }
 
-        // West & East Natural Faceted Mountain End-Slopes wrapping seamlessly around the concrete portals!
-        for ((endX, innerX) in arrayOf(Pair(KUTHIRAN_WEST_PORTAL_X, KUTHIRAN_WEST_PORTAL_X + dx), Pair(KUTHIRAN_EAST_PORTAL_X, KUTHIRAN_EAST_PORTAL_X - dx))) {
-            // Faceted green ridge slopes rising directly above the concrete portal crown (Y = 18.8m -> 38m+)
-            val portalZs = floatArrayOf(1108f, 1126f, 1140f, 1154f, 1172f)
-            for (p in 0 until portalZs.size - 1) {
-                val za = portalZs[p]
-                val zb = portalZs[p + 1]
-                val yInA = kuthiranMountainSurfaceY(innerX, za)
-                val yInB = kuthiranMountainSurfaceY(innerX, zb)
-                out.add(
-                    QuadFace3D(
-                        Vec3(endX, 18.8f, za),
-                        Vec3(endX, 18.8f, zb),
-                        Vec3(innerX, yInB, zb),
-                        Vec3(innerX, yInA, za),
-                        if (p % 2 == 0) MatGhatsForestDark else MatGhatsForestMid, null, 0f
-                    )
-                )
-            }
-            // Stepped granite shoulder cheeks flanking South (1025..1108) & North (1172..1255) of portal headwalls
-            val southCheekZs = floatArrayOf(1025f, 1054f, 1086f, 1108f)
-            for (s in 0 until southCheekZs.size - 1) {
-                val za = southCheekZs[s]
-                val zb = southCheekZs[s + 1]
-                val yEndA = if (s == 0) 0f else kuthiranMountainSurfaceY(endX, za).coerceAtMost(18.8f)
-                val yEndB = if (s == southCheekZs.size - 2) 18.8f else kuthiranMountainSurfaceY(endX, zb).coerceAtMost(18.8f)
-                out.add(
-                    QuadFace3D(
-                        Vec3(endX, yEndA, za),
-                        Vec3(endX, yEndB, zb),
-                        Vec3(innerX, kuthiranMountainSurfaceY(innerX, zb), zb),
-                        Vec3(innerX, kuthiranMountainSurfaceY(innerX, za), za),
-                        if (s % 2 == 0) MatGraniteRock else MatGraniteRockLight, null, 0f
-                    )
-                )
-            }
-            val northCheekZs = floatArrayOf(1172f, 1194f, 1226f, 1255f)
-            for (n in 0 until northCheekZs.size - 1) {
-                val za = northCheekZs[n]
-                val zb = northCheekZs[n + 1]
-                val yEndA = if (n == 0) 18.8f else kuthiranMountainSurfaceY(endX, za).coerceAtMost(18.8f)
-                val yEndB = if (n == northCheekZs.size - 2) 0f else kuthiranMountainSurfaceY(endX, zb).coerceAtMost(18.8f)
-                out.add(
-                    QuadFace3D(
-                        Vec3(endX, yEndA, za),
-                        Vec3(endX, yEndB, zb),
-                        Vec3(innerX, kuthiranMountainSurfaceY(innerX, zb), zb),
-                        Vec3(innerX, kuthiranMountainSurfaceY(innerX, za), za),
-                        if (n % 2 == 0) MatGraniteRockLight else MatGraniteRock, null, 0f
-                    )
-                )
-            }
-        }
     }
 
     // =========================================================================
@@ -2360,83 +1975,9 @@ internal object Zone2Nh544KuthiranRenderer {
     }
 
     // =========================================================================
-    // CUSTOM HIGH-RES ZONE 2 SIGNBOARD TEXTURES (NHAI #057A55, KUTHIRAN PORTAL, VMS, EXIT)
+    // CUSTOM HIGH-RES ZONE 2 ARCHITECTURAL SIGNAGE (KUTHIRAN PORTAL, VMS, EXIT)
     // =========================================================================
-    private fun createZone2NhaiGantrySpec(
-        cacheKey: String,
-        header: String,
-        col1Mal: String, col1Eng: String, col1Dist: String,
-        col2Mal: String, col2Eng: String, col2Dist: String,
-        col3Mal: String, col3Eng: String, col3Dist: String
-    ): SignboardQuadSpec = SignboardQuadSpec(
-        cacheKey = cacheKey,
-        bmpWidth = 1024,
-        bmpHeight = 256,
-        isDoubleSided = false,
-        backplateColor = Color(0xFF64748B),
-        backplateBorderColor = Color(0xFF334155)
-    ) {
-        val bmp = Bitmap.createBitmap(1024, 256, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bmp)
-        val w = 1024f; val h = 256f
 
-        canvas.drawColor(0xFF057A55.toInt())
-        val hdrBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF034E37.toInt() }
-        canvas.drawRect(10f, 10f, w - 10f, 62f, hdrBg)
-
-        val border = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = android.graphics.Color.WHITE
-            style = Paint.Style.STROKE
-            strokeWidth = 7f
-        }
-        canvas.drawRoundRect(RectF(8f, 8f, w - 8f, h - 8f), 14f, 14f, border)
-        border.strokeWidth = 4f
-        canvas.drawLine(10f, 62f, w - 10f, 62f, border)
-
-        val colW = (w - 20f) / 3f
-        canvas.drawLine(10f + colW, 62f, 10f + colW, h - 10f, border)
-        canvas.drawLine(10f + colW * 2f, 62f, 10f + colW * 2f, h - 10f, border)
-
-        val hdrPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFFFEF08A.toInt()
-            typeface = PremiumFonts.displayTypefaceFor(header, bold = true)
-            textAlign = Paint.Align.CENTER
-            textSize = 27f
-        }
-        canvas.drawText(header, w * 0.5f, 45f, hdrPaint)
-
-        val cols = arrayOf(
-            Triple(col1Mal, col1Eng, col1Dist),
-            Triple(col2Mal, col2Eng, col2Dist),
-            Triple(col3Mal, col3Eng, col3Dist)
-        )
-        for (i in 0..2) {
-            val cxCol = 10f + (i + 0.5f) * colW
-            val (mal, eng, dist) = cols[i]
-            val malP = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = 0xFFFEF08A.toInt()
-                typeface = PremiumFonts.displayTypefaceFor(mal, bold = true)
-                textAlign = Paint.Align.CENTER
-                textSize = 28f
-            }
-            val engP = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = android.graphics.Color.WHITE
-                typeface = PremiumFonts.displayTypefaceFor(eng, bold = true)
-                textAlign = Paint.Align.CENTER
-                textSize = 27f
-            }
-            val distP = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = 0xFFFFFFFF.toInt()
-                typeface = PremiumFonts.monoTypeface(bold = true)
-                textAlign = Paint.Align.CENTER
-                textSize = 31f
-            }
-            drawFitCentered(canvas, mal, cxCol, 110f, colW - 24f, malP)
-            drawFitCentered(canvas, eng, cxCol, 162f, colW - 24f, engP)
-            drawFitCentered(canvas, dist, cxCol, 220f, colW - 24f, distP)
-        }
-        bmp
-    }
 
     private fun createKuthiranPortalHeaderSpec(
         cacheKey: String,

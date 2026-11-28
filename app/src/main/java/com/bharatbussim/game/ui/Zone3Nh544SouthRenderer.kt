@@ -329,32 +329,7 @@ internal object Zone3Nh544SouthRenderer {
             }
         }
 
-        // 5. CHALAKUDY SOUTH NH 544 BUS BAY & TURNAROUND APRON
-        if (drawAll || hypot(camEye.x - CHALAKUDY_TERM_X, camEye.z - CHALAKUDY_TERM_Z) < 420f) {
-            val termPad = listOf(
-                Vec3(CHALAKUDY_TERM_X - 20f, 0.056f, -5330f),
-                Vec3(CHALAKUDY_TERM_X + 36f, 0.056f, -5330f),
-                Vec3(CHALAKUDY_TERM_X + 36f, 0.056f, -5412f),
-                Vec3(CHALAKUDY_TERM_X - 20f, 0.056f, -5412f)
-            )
-            if (rig.buildWorldPolygonPath(path, termPad)) {
-                drawPath(path, MatConcreteApron)
-            }
-            for (b in 0..4) {
-                val bz = -5348f - b * 11.0f
-                val stripe = listOf(
-                    Vec3(2610f, 0.064f, bz - 0.16f),
-                    Vec3(2630f, 0.064f, bz - 0.16f),
-                    Vec3(2630f, 0.064f, bz + 0.16f),
-                    Vec3(2610f, 0.064f, bz + 0.16f)
-                )
-                if (rig.buildWorldPolygonPath(path, stripe)) {
-                    drawPath(path, MatHazardYellow)
-                }
-            }
-        }
-
-        // 6. DEDICATED 5.5m ONE-WAY SERVICE ROADS ON BOTH SIDES OF NH 544 SOUTH
+        // 5. DEDICATED 5.5m ONE-WAY SERVICE ROADS ON BOTH SIDES OF NH 544 SOUTH
         drawNh544SouthServiceRoads(rig, path, camEye, roads, drawAll)
     }
 
@@ -590,7 +565,7 @@ internal object Zone3Nh544SouthRenderer {
                         Vec3(f1.pos.x + f1.right.x * side * svcInner, 0.056f, f1.pos.z + f1.right.z * side * svcInner),
                         Vec3(f1.pos.x + f1.right.x * side * vergeInner, 0.056f, f1.pos.z + f1.right.z * side * vergeInner)
                     )
-                    if (rig.buildWorldPolygonPath(path, vPts)) drawPath(path, MatMedianGrass)
+                    if (rig.buildWorldPolygonPath(path, vPts)) drawPath(path, MatConcreteApron)
 
                     val sPts = listOf(
                         Vec3(f0.pos.x + f0.right.x * side * svcInner, 0.058f, f0.pos.z + f0.right.z * side * svcInner),
@@ -622,13 +597,12 @@ internal object Zone3Nh544SouthRenderer {
             outFaces.addAll(existing)
             return
         }
-        val built = ArrayList<QuadFace3D>(9200)
+        val built = ArrayList<QuadFace3D>(6400)
+        // Preserved landmarks ONLY: Paliyekkara Toll Plaza, Ollur ROB, Kurumali & Chalakudy River Bridges
         buildPaliakkaraTollPlaza3D(built)
         buildOllurRailwayOverbridge3D(roads, built)
         buildKurumaliRiverBridge3D(built)
         buildChalakudyRiverBridge3D(built)
-        buildNh544SouthMedianBougainvilleaAndGantries(roads, built)
-        buildChalakudySouthTerminus3D(built)
 
         cachedZone3Faces = built
         cachedRoadsCount = roads.size
@@ -1383,20 +1357,7 @@ internal object Zone3Nh544SouthRenderer {
             }
         }
 
-        // Overhead NHAI ROB Signboard Gantries at North & South approaches + 25kV Danger Warning Plaque
-        val robSign = createBannerSignSpec(
-            cacheKey = "ZONE3_OLLUR_ROB_SIGN_V2",
-            bgColorInt = 0xFF057A55.toInt(),
-            borderColorInt = 0xFFFFFFFF.toInt(),
-            titleText = "ഒല്ലൂർ റെയിൽവേ മേൽപ്പാലം • OLLUR ROB",
-            subText = "SOUTHERN RAILWAY 25kV MAINLINE • NH 544 • PALIYEKKARA TOLL 1.8 KM ↑",
-            titleColorInt = 0xFFFFFFFF.toInt(),
-            subColorInt = 0xFFFEF08A.toInt(),
-            bmpWidth = 960,
-            bmpHeight = 160
-        )
-        addOverheadHighwayGantry(out, ollurRobCenterXAt(-1324f), -1324f, 0.06f, 13.8f, robSign, facingNorth = true)
-        addOverheadHighwayGantry(out, ollurRobCenterXAt(-1536f), -1536f, 0.06f, 13.8f, robSign, facingNorth = false)
+        // Ollur ROB approach signs are provided via KeralaRoadSignPrefabs (Type 3).
 
         // B. AUTHENTIC SOUTHERN RAILWAY 25kV AC DOUBLE-TRACK LATTICE OHE PORTAL MASTS & CATENARY WIRES
         //    (Real 3D textured broad-gauge tracks & 2 live 8-unit WAG-9 trains are rendered underneath
@@ -1732,20 +1693,7 @@ internal object Zone3Nh544SouthRenderer {
             addAxisBox(out, centerX - outerEdge + 0.9f, deckY - 1.64f, pz - 0.28f, centerX + outerEdge - 0.9f, deckY - 0.36f, pz + 0.28f, MatConcretePierDark, MatConcretePierDark, MatConcretePierDark)
         }
 
-        // 9. Blue Kerala PWD River Name Signboards at Both North & South Bridge Approaches!
-        val riverSign = createBannerSignSpec(
-            cacheKey = signKey,
-            bgColorInt = 0xFF1D4ED8.toInt(),
-            borderColorInt = 0xFFFFFFFF.toInt(),
-            titleText = malayalamTitle,
-            subText = englishSub,
-            titleColorInt = 0xFFFFFFFF.toInt(),
-            subColorInt = 0xFFFEF08A.toInt(),
-            bmpWidth = 768,
-            bmpHeight = 160
-        )
-        addOverheadHighwayGantry(out, centerX, rampNorthZ + 6f, 0.06f, 12.6f, riverSign, facingNorth = true)
-        addOverheadHighwayGantry(out, centerX, rampSouthZ - 6f, 0.06f, 12.6f, riverSign, facingNorth = false)
+        // River bridge name signboards are provided per-direction via KeralaRoadSignPrefabs (Type 3).
     }
 
     /**
@@ -1931,19 +1879,7 @@ internal object Zone3Nh544SouthRenderer {
             }
         }
 
-        // Kodakara Junction NHAI Overhead Directional Gantry (X = 2016, Z = -3437)
-        val kodakaraSign = createBannerSignSpec(
-            cacheKey = "ZONE3_KODAKARA_NH544_GANTRY_V2",
-            bgColorInt = 0xFF057A55.toInt(),
-            borderColorInt = 0xFFFFFFFF.toInt(),
-            titleText = "കൊടകര • KODAKARA JUNCTION • NH 544",
-            subText = "ചാലക്കുടി / CHALAKUDY 11 KM ↑  •  ഇരിങ്ങാലക്കുട / IRINJALAKUDA 12 KM ↘",
-            titleColorInt = 0xFFFFFFFF.toInt(),
-            subColorInt = 0xFFFEF08A.toInt(),
-            bmpWidth = 960,
-            bmpHeight = 160
-        )
-        addOverheadHighwayGantry(out, KODAKARA_X, KODAKARA_Z, 0.06f, 12.2f, kodakaraSign, facingNorth = true)
+        // Kodakara NH 544 directional gantries & junction boards are provided via KeralaRoadSignPrefabs (Type 1, 2 & 3).
     }
 
     /**
@@ -2412,48 +2348,7 @@ internal object Zone3Nh544SouthRenderer {
         }
     }
 
-    private fun addOverheadHighwayGantry(
-        out: MutableList<QuadFace3D>,
-        cx: Float,
-        cz: Float,
-        baseY: Float,
-        halfSpanX: Float,
-        signSpec: SignboardQuadSpec,
-        facingNorth: Boolean
-    ) {
-        // Tapered steel gantry columns with concrete plinth bases
-        for (side in floatArrayOf(-1f, 1f)) {
-            val lx = cx + side * halfSpanX
-            addAxisBox(out, lx - 0.42f, baseY, cz - 0.42f, lx + 0.42f, baseY + 0.65f, cz + 0.42f, MatHazardYellow, MatHazardBlack, MatHazardYellow)
-            addTaperedOctagonalPillar(out, lx, cz, baseY + 0.65f, baseY + 7.5f, 0.28f, 0.20f, MatGalvanized, MatGalvanizedDark)
-        }
-        // Open double-chord steel overhead truss girder
-        addAxisBox(out, cx - halfSpanX - 0.3f, baseY + 5.85f, cz - 0.20f, cx + halfSpanX + 0.3f, baseY + 6.08f, cz + 0.20f, MatGalvanized, MatGalvanizedDark, MatGalvanized)
-        addAxisBox(out, cx - halfSpanX - 0.3f, baseY + 6.75f, cz - 0.20f, cx + halfSpanX + 0.3f, baseY + 6.98f, cz + 0.20f, MatGalvanized, MatGalvanizedDark, MatGalvanized)
-        val boardW = min(9.8f, halfSpanX - 1.5f)
-        val sz = if (facingNorth) cz + 0.28f else cz - 0.28f
-        if (facingNorth) {
-            out.add(
-                QuadFace3D(
-                    Vec3(cx + boardW, baseY + 5.75f, sz),
-                    Vec3(cx - boardW, baseY + 5.75f, sz),
-                    Vec3(cx - boardW, baseY + 7.55f, sz),
-                    Vec3(cx + boardW, baseY + 7.55f, sz),
-                    Color(0xFF057A55), null, -0.22f, signboard = signSpec
-                )
-            )
-        } else {
-            out.add(
-                QuadFace3D(
-                    Vec3(cx - boardW, baseY + 5.75f, sz),
-                    Vec3(cx + boardW, baseY + 5.75f, sz),
-                    Vec3(cx + boardW, baseY + 7.55f, sz),
-                    Vec3(cx - boardW, baseY + 7.55f, sz),
-                    Color(0xFF057A55), null, -0.22f, signboard = signSpec
-                )
-            )
-        }
-    }
+
 
     private fun addOctagonalPillar(
         out: MutableList<QuadFace3D>,

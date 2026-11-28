@@ -28,9 +28,13 @@ import androidx.compose.material.icons.filled.DirectionsBus
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -53,10 +57,15 @@ import com.bharatbussim.game.ui.theme.HudEmerald
 import com.bharatbussim.game.ui.theme.HudRed
 import com.bharatbussim.game.ui.theme.HudTextMuted
 import com.bharatbussim.game.ui.theme.HudTextPrimary
+import com.bharatbussim.game.scenery.GraphicsQualityPreset
+import com.bharatbussim.game.scenery.RenderDebugFlags
+import com.bharatbussim.game.scenery.RenderDebugSnapshot
+import com.bharatbussim.game.scenery.RenderPerformanceTelemetry
 import com.bharatbussim.game.ui.theme.JetBrainsMonoFamily
 import com.bharatbussim.game.ui.theme.OutfitDisplayFamily
 import com.bharatbussim.game.viewmodel.SimUiState
 import com.bharatbussim.game.viewmodel.ThrissurSimViewModel
+import kotlinx.coroutines.delay
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -67,15 +76,15 @@ fun BusDashboardHudOverlay(
     viewModel: ThrissurSimViewModel,
     modifier: Modifier = Modifier
 ) {
+    val hudComposeStartNs = System.nanoTime()
+    SideEffect {
+        RenderPerformanceTelemetry.recordComposeHudMs((System.nanoTime() - hudComposeStartNs) * 1e-6f)
+    }
     val showRouteModal by remember { derivedStateOf { stateProvider().showRouteModal } }
     val isPaused by remember { derivedStateOf { stateProvider().isPaused } }
     val hudHidden by remember { derivedStateOf { stateProvider().hudHidden } }
     val cameraMode by remember { derivedStateOf { stateProvider().cameraMode } }
     val hornActive by remember { derivedStateOf { stateProvider().hornActive } }
-    val hazardsOn by remember { derivedStateOf { stateProvider().hazardsOn } }
-    val turnLeftOn by remember { derivedStateOf { stateProvider().turnLeftOn } }
-    val turnRightOn by remember { derivedStateOf { stateProvider().turnRightOn } }
-    val blinkerPhase by remember { derivedStateOf { stateProvider().blinkerPhase } }
     val wiperMode by remember { derivedStateOf { stateProvider().wiperMode } }
     val headlightMode by remember { derivedStateOf { stateProvider().headlightMode } }
     val doorsOpen by remember { derivedStateOf { stateProvider().doorsOpen } }
@@ -86,6 +95,7 @@ fun BusDashboardHudOverlay(
     val brakeActive by remember { derivedStateOf { stateProvider().brakeInput > 0.05f } }
     val throttleActive by remember { derivedStateOf { stateProvider().throttleInput > 0.05f } }
     val engineStartPromptVisible by remember { derivedStateOf { stateProvider().engineStartPromptVisible } }
+    val showDebugOverlay by remember { derivedStateOf { stateProvider().showDebugOverlay } }
 
     if (showRouteModal) {
         BackHandler {
@@ -187,44 +197,13 @@ fun BusDashboardHudOverlay(
                     onClick = { viewModel.cycleCameraMode() }
                 ) { tint -> drawCameraIcon(tint) }
 
-                val hazardLit = hazardsOn && blinkerPhase
-                HudGlassSquareButton(
-                    width = gridBtnW,
-                    height = gridBtnH,
-                    cornerRadius = 10.dp,
-                    active = hazardsOn,
-                    activeTint = if (hazardLit) ActiveRedGlow else ActiveOrangeStart,
-                    contentDesc = "Hazard Lights",
-                    testTag = "hazard_toggle_button",
-                    onClick = { viewModel.toggleHazards() }
-                ) { tint -> drawHazardTriangleIcon(tint) }
-
-                // Left & Right Turn Indicators positioned below the Left Mirror height (just above Steering Wheel)
-                Row(horizontalArrangement = Arrangement.spacedBy(gridGap)) {
-                    val leftLit = (turnLeftOn || hazardsOn) && blinkerPhase
-                    HudGlassSquareButton(
-                        width = gridBtnW,
-                        height = gridBtnH,
-                        cornerRadius = 10.dp,
-                        active = leftLit,
-                        activeTint = ActiveOrangeStart,
-                        contentDesc = "Left Indicator",
-                        testTag = "turn_left_button",
-                        onClick = { viewModel.toggleTurnLeft() }
-                    ) { tint -> drawIndicatorArrowIcon(tint, isLeft = true) }
-
-                    val rightLit = (turnRightOn || hazardsOn) && blinkerPhase
-                    HudGlassSquareButton(
-                        width = gridBtnW,
-                        height = gridBtnH,
-                        cornerRadius = 10.dp,
-                        active = rightLit,
-                        activeTint = ActiveOrangeStart,
-                        contentDesc = "Right Indicator",
-                        testTag = "turn_right_button",
-                        onClick = { viewModel.toggleTurnRight() }
-                    ) { tint -> drawIndicatorArrowIcon(tint, isLeft = false) }
-                }
+                IndicatorAndHazardButtons(
+                    stateProvider = stateProvider,
+                    gridBtnW = gridBtnW,
+                    gridBtnH = gridBtnH,
+                    gridGap = gridGap,
+                    viewModel = viewModel
+                )
             }
 
             // Bottom-Left: Large Full-Proportion Realistic Bus Steering Wheel
@@ -445,7 +424,7 @@ fun BusDashboardHudOverlay(
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
-                        .padding(top = 6.dp)
+                        .padding(top = if (showDebugOverlay) 40.dp else 6.dp)
                         .clip(RoundedCornerShape(999.dp))
                         .background(Color(0xDF181E29))
                         .border(1.2.dp, ActiveOrangeStart, RoundedCornerShape(999.dp))
@@ -465,6 +444,15 @@ fun BusDashboardHudOverlay(
             }
         }
 
+        // Compact 4 Hz Performance Debug Overlay (FPS, ms, draw calls, tris, chunks, quality tier, legacy=0)
+        if (showDebugOverlay) {
+            PerfDebugOverlay(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 2.dp)
+            )
+        }
+
         // ==========================================
         // MODAL: PAUSE & QUICK ACTIONS MENU
         // ==========================================
@@ -478,6 +466,8 @@ fun BusDashboardHudOverlay(
                 },
                 onToggleCruise = { viewModel.toggleAutoPilot() },
                 onToggleShowcase = { viewModel.toggleFrontShowcaseView() },
+                onSelectGraphicsQuality = { viewModel.setGraphicsQuality(it) },
+                onToggleDebugOverlay = { viewModel.toggleDebugOverlay() },
                 onResetStand = {
                     viewModel.resetBusToActiveCorridorStart()
                     viewModel.setPaused(false)
@@ -542,12 +532,376 @@ private fun BottomSpeedFuelBarHost(
 }
 
 @Composable
+private fun IndicatorAndHazardButtons(
+    stateProvider: () -> SimUiState,
+    gridBtnW: androidx.compose.ui.unit.Dp,
+    gridBtnH: androidx.compose.ui.unit.Dp,
+    gridGap: androidx.compose.ui.unit.Dp,
+    viewModel: ThrissurSimViewModel
+) {
+    val hazardsOn by remember { derivedStateOf { stateProvider().hazardsOn } }
+    val turnLeftOn by remember { derivedStateOf { stateProvider().turnLeftOn } }
+    val turnRightOn by remember { derivedStateOf { stateProvider().turnRightOn } }
+    val blinkerPhase by remember { derivedStateOf { stateProvider().blinkerPhase } }
+
+    val hazardLit = hazardsOn && blinkerPhase
+    HudGlassSquareButton(
+        width = gridBtnW,
+        height = gridBtnH,
+        cornerRadius = 10.dp,
+        active = hazardsOn,
+        activeTint = if (hazardLit) ActiveRedGlow else ActiveOrangeStart,
+        contentDesc = "Hazard Lights",
+        testTag = "hazard_toggle_button",
+        onClick = { viewModel.toggleHazards() }
+    ) { tint -> drawHazardTriangleIcon(tint) }
+
+    Row(horizontalArrangement = Arrangement.spacedBy(gridGap)) {
+        val leftLit = (turnLeftOn || hazardsOn) && blinkerPhase
+        HudGlassSquareButton(
+            width = gridBtnW,
+            height = gridBtnH,
+            cornerRadius = 10.dp,
+            active = leftLit,
+            activeTint = ActiveOrangeStart,
+            contentDesc = "Left Indicator",
+            testTag = "turn_left_button",
+            onClick = { viewModel.toggleTurnLeft() }
+        ) { tint -> drawIndicatorArrowIcon(tint, isLeft = true) }
+
+        val rightLit = (turnRightOn || hazardsOn) && blinkerPhase
+        HudGlassSquareButton(
+            width = gridBtnW,
+            height = gridBtnH,
+            cornerRadius = 10.dp,
+            active = rightLit,
+            activeTint = ActiveOrangeStart,
+            contentDesc = "Right Indicator",
+            testTag = "turn_right_button",
+            onClick = { viewModel.toggleTurnRight() }
+        ) { tint -> drawIndicatorArrowIcon(tint, isLeft = false) }
+    }
+}
+
+private fun StringBuilder.appendTenths(value: Float): StringBuilder {
+    val v = value.coerceIn(0f, 999.9f)
+    val tenths = (v * 10f + 0.5f).toInt()
+    append(tenths / 10).append('.').append(tenths % 10)
+    return this
+}
+
+@Composable
+private fun PerfDebugOverlay(modifier: Modifier = Modifier) {
+    var snap by remember { mutableStateOf(RenderDebugSnapshot()) }
+    val sb = remember { StringBuilder(220) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            val latest = RenderPerformanceTelemetry.snapshot
+            if (latest != snap) {
+                snap = latest
+            }
+            delay(250L)
+        }
+    }
+    val fpsColor = when {
+        snap.fps >= 55f -> HudEmerald
+        snap.fps >= 45f -> HudAmber
+        else -> HudRed
+    }
+    val resPct = (snap.renderScale * 100f).roundToInt()
+
+    val fpsText = remember(snap.fps, snap.frameMs) {
+        sb.setLength(0)
+        sb.append(snap.fps.roundToInt()).append(" FPS (").appendTenths(snap.frameMs).append("ms)").toString()
+    }
+    val cpuGpuText = remember(snap.glCpuTotalMs, snap.gpuTotalMs, snap.swapVsyncWaitMs, snap.gpuQuerySupported) {
+        sb.setLength(0)
+        sb.append("CPU:").appendTenths(snap.glCpuTotalMs)
+        if (snap.gpuQuerySupported) sb.append(" GPU:").appendTenths(snap.gpuTotalMs)
+        else sb.append(" SWP:").appendTenths(snap.swapVsyncWaitMs)
+        sb.toString()
+    }
+    val dcText = remember(snap.drawCalls) {
+        sb.setLength(0); sb.append("DC:").append(snap.drawCalls).toString()
+    }
+    val triText = remember(snap.triangles) {
+        sb.setLength(0); sb.append("TRI:").append((snap.triangles / 1000L)).append('K').toString()
+    }
+    val chkText = remember(snap.loadedChunks, snap.roadChunksInRange) {
+        sb.setLength(0); sb.append("CHK:").append(snap.loadedChunks).append('/').append(snap.roadChunksInRange).toString()
+    }
+    val tierText = remember(snap.qualityLabel, snap.showScaleDebug, snap.autoQualityStep, resPct, snap.totalOldSceneryDraws) {
+        sb.setLength(0)
+        sb.append(snap.qualityLabel.uppercase(Locale.ROOT)).append(' ')
+        when {
+            snap.showScaleDebug -> sb.append("R:100%(LCK)")
+            snap.autoQualityStep > 0 -> sb.append("R:").append(resPct).append("%(A").append(snap.autoQualityStep).append(')')
+            else -> sb.append("R:").append(resPct).append('%')
+        }
+        sb.append(" • OLD:").append(snap.totalOldSceneryDraws).toString()
+    }
+    val gpuPassLine = remember(
+        snap.gpuQuerySupported, snap.gpuShadowMs, snap.gpuTerrainMs, snap.gpuRoadMs,
+        snap.gpuOpaqueSceneryMs, snap.gpuBusTrafficMs, snap.gpuSkyMs,
+        snap.gpuFoliageNearMs, snap.gpuFoliageBillboardMs, snap.gpuBloomSsaoMs, snap.gpuTonemapCompositeMs
+    ) {
+        sb.setLength(0)
+        if (snap.gpuQuerySupported) {
+            sb.append("GPU ms SHD:").appendTenths(snap.gpuShadowMs)
+                .append(" TER:").appendTenths(snap.gpuTerrainMs)
+                .append(" RD:").appendTenths(snap.gpuRoadMs)
+                .append(" OPQ:").appendTenths(snap.gpuOpaqueSceneryMs)
+                .append(" BTR:").appendTenths(snap.gpuBusTrafficMs)
+                .append(" SKY:").appendTenths(snap.gpuSkyMs)
+                .append(" FOL:").appendTenths(snap.gpuFoliageNearMs)
+                .append(" BB:").appendTenths(snap.gpuFoliageBillboardMs)
+                .append(" BFX:").appendTenths(snap.gpuBloomSsaoMs)
+                .append(" TON:").appendTenths(snap.gpuTonemapCompositeMs)
+        } else {
+            sb.append("GL ms CHK:").appendTenths(snap.stageChunkUpdateMs)
+                .append(" CUL:").appendTenths(snap.stageCullMs)
+                .append(" UPL:").appendTenths(snap.stageUploadMs)
+                .append(" SHD:").appendTenths(snap.stageShadowMs)
+                .append(" MN:").appendTenths(snap.stageMainPassMs)
+                .append(" FOL:").appendTenths(snap.stageFoliageMs)
+                .append(" BUS:").appendTenths(snap.stageBusMs)
+                .append(" TRF:").appendTenths(snap.stageTrafficMs)
+                .append(" PFX:").appendTenths(snap.stagePostFxMs)
+                .append(" SWP:").appendTenths(snap.swapVsyncWaitMs)
+        }
+        sb.toString()
+    }
+    val sysLine = remember(
+        snap.cpuPhysicsMs, snap.cpuComposeHudMs, snap.hudRecomposeHz, snap.cpuMinimapMs,
+        snap.gpuClockMhz, snap.gpuGovernor, snap.cpuClockMhz, snap.thermalTempC,
+        snap.gcPauseCount, snap.etc2CompressedArrays, snap.etc2TotalTextureArrays
+    ) {
+        sb.setLength(0)
+        sb.append("UI PHY:").appendTenths(snap.cpuPhysicsMs)
+            .append(" HUD:").appendTenths(snap.cpuComposeHudMs)
+            .append('(').append(snap.hudRecomposeHz.roundToInt()).append("Hz) MAP:").appendTenths(snap.cpuMinimapMs)
+            .append(" | GCLK:").append(snap.gpuClockMhz).append("MHz(").append(snap.gpuGovernor).append(')')
+            .append(" TMP:").append(snap.thermalTempC.roundToInt()).append("C GC:").append(snap.gcPauseCount)
+            .append(" ETC2:").append(snap.etc2CompressedArrays).append('/').append(snap.etc2TotalTextureArrays)
+            .toString()
+    }
+
+    val treeDiagLine = remember(
+        snap.treeDraws, snap.treeVertsSubmitted, snap.loadedTreesInChunks, snap.postCullTrees,
+        snap.lod0TreesDrawn, snap.lod1TreesDrawn, snap.lod2TreesDrawn, snap.lod3ImpostorsDrawn,
+        snap.lastTreeGlError, snap.treeAtlasSummary, snap.treeSelfTestSummary
+    ) {
+        sb.setLength(0)
+        sb.append("TR DC:").append(snap.treeDraws)
+            .append(" V:").append(snap.treeVertsSubmitted / 1000L).append('K')
+            .append(" CHKx:").append(snap.loadedTreesInChunks).append("->").append(snap.postCullTrees)
+            .append(" L:").append(snap.lod0TreesDrawn).append('/').append(snap.lod1TreesDrawn)
+            .append('/').append(snap.lod2TreesDrawn).append('/').append(snap.lod3ImpostorsDrawn)
+        if (snap.lastTreeGlError != 0) {
+            sb.append(" GLERR:0x").append(Integer.toHexString(snap.lastTreeGlError))
+        }
+        if (snap.treeAtlasSummary.isNotEmpty()) {
+            sb.append(" | ").append(snap.treeAtlasSummary)
+        }
+        if (snap.treeSelfTestSummary.isNotEmpty()) {
+            sb.append(" | ST:").append(snap.treeSelfTestSummary)
+        }
+        sb.toString()
+    }
+
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(Color(0xCC0B1018))
+            .border(1.dp, Color(0x38FFFFFF), RoundedCornerShape(10.dp))
+            .padding(horizontal = 9.dp, vertical = 4.dp)
+            .testTag("perf_debug_overlay"),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        if (snap.zeroTreesAnomaly) {
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(5.dp))
+                    .background(HudRed.copy(alpha = 0.85f))
+                    .padding(horizontal = 8.dp, vertical = 2.dp)
+                    .testTag("zero_trees_warning")
+            ) {
+                Text(
+                    text = "WARN: 0 TREES DRAWN (CHKx=${snap.loadedTreesInChunks}, GLERR=0x${Integer.toHexString(snap.lastTreeGlError)})",
+                    color = Color.White,
+                    fontFamily = JetBrainsMonoFamily,
+                    fontSize = 8.5.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+            }
+        }
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = fpsText,
+                color = fpsColor,
+                fontFamily = JetBrainsMonoFamily,
+                fontSize = 9.5.sp,
+                fontWeight = FontWeight.ExtraBold
+            )
+            Text(
+                text = cpuGpuText,
+                color = Color(0xFF93C5FD),
+                fontFamily = JetBrainsMonoFamily,
+                fontSize = 9.5.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = dcText,
+                color = HudCyan,
+                fontFamily = JetBrainsMonoFamily,
+                fontSize = 9.5.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = triText,
+                color = HudTextPrimary,
+                fontFamily = JetBrainsMonoFamily,
+                fontSize = 9.5.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = chkText,
+                color = HudAmber,
+                fontFamily = JetBrainsMonoFamily,
+                fontSize = 9.5.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = tierText,
+                color = if (snap.totalOldSceneryDraws == 0) HudEmerald else HudRed,
+                fontFamily = JetBrainsMonoFamily,
+                fontSize = 9.5.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(if (snap.showScaleDebug) HudCyan.copy(alpha = 0.30f) else Color(0x28FFFFFF))
+                    .border(
+                        1.dp,
+                        if (snap.showScaleDebug) HudCyan else Color(0x45FFFFFF),
+                        RoundedCornerShape(6.dp)
+                    )
+                    .clickable { RenderDebugFlags.toggleRenderScaleDebug() }
+                    .padding(horizontal = 5.dp, vertical = 2.dp)
+                    .testTag("render_scale_debug_toggle")
+            ) {
+                Text(
+                    text = if (snap.showScaleDebug) "RES:100%" else "RES:AUTO",
+                    color = if (snap.showScaleDebug) HudCyan else HudTextPrimary,
+                    fontFamily = JetBrainsMonoFamily,
+                    fontSize = 8.5.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(if (snap.overdrawDebug) HudRed.copy(alpha = 0.35f) else Color(0x28FFFFFF))
+                    .border(
+                        1.dp,
+                        if (snap.overdrawDebug) HudRed else Color(0x45FFFFFF),
+                        RoundedCornerShape(6.dp)
+                    )
+                    .clickable { RenderDebugFlags.toggleOverdrawDebug() }
+                    .padding(horizontal = 5.dp, vertical = 2.dp)
+                    .testTag("overdraw_debug_toggle")
+            ) {
+                Text(
+                    text = if (snap.overdrawDebug) "OVD:ON" else "OVD",
+                    color = if (snap.overdrawDebug) HudAmber else HudTextPrimary,
+                    fontFamily = JetBrainsMonoFamily,
+                    fontSize = 8.5.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(if (snap.lodDebugEnabled) HudEmerald.copy(alpha = 0.35f) else Color(0x28FFFFFF))
+                    .border(
+                        1.dp,
+                        if (snap.lodDebugEnabled) HudEmerald else Color(0x45FFFFFF),
+                        RoundedCornerShape(6.dp)
+                    )
+                    .clickable { RenderDebugFlags.toggleLodDebug() }
+                    .padding(horizontal = 5.dp, vertical = 2.dp)
+                    .testTag("lod_debug_toggle")
+            ) {
+                Text(
+                    text = if (snap.lodDebugEnabled) "LOD:ON" else "LOD",
+                    color = if (snap.lodDebugEnabled) HudEmerald else HudTextPrimary,
+                    fontFamily = JetBrainsMonoFamily,
+                    fontSize = 8.5.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(if (snap.opaqueSolidTreeDebug) ActiveOrangeStart.copy(alpha = 0.42f) else Color(0x28FFFFFF))
+                    .border(
+                        1.dp,
+                        if (snap.opaqueSolidTreeDebug) ActiveOrangeStart else Color(0x45FFFFFF),
+                        RoundedCornerShape(6.dp)
+                    )
+                    .clickable { RenderDebugFlags.toggleOpaqueSolidTreeDebug() }
+                    .padding(horizontal = 5.dp, vertical = 2.dp)
+                    .testTag("solid_tree_debug_toggle")
+            ) {
+                Text(
+                    text = if (snap.opaqueSolidTreeDebug) "SOLID:ON" else "SOLID",
+                    color = if (snap.opaqueSolidTreeDebug) HudAmber else HudTextPrimary,
+                    fontFamily = JetBrainsMonoFamily,
+                    fontSize = 8.5.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+            }
+        }
+        Text(
+            text = gpuPassLine,
+            color = HudTextMuted,
+            fontFamily = JetBrainsMonoFamily,
+            fontSize = 8.0.sp,
+            fontWeight = FontWeight.Medium
+        )
+        Text(
+            text = sysLine,
+            color = Color(0xFF94A3B8),
+            fontFamily = JetBrainsMonoFamily,
+            fontSize = 8.0.sp,
+            fontWeight = FontWeight.Medium
+        )
+        Text(
+            text = treeDiagLine,
+            color = if (snap.zeroTreesAnomaly) HudRed else Color(0xFF86EFAC),
+            fontFamily = JetBrainsMonoFamily,
+            fontSize = 7.8.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
 private fun PauseMenuModal(
     state: SimUiState,
     onResume: () -> Unit,
     onOpenRoutes: () -> Unit,
     onToggleCruise: () -> Unit,
     onToggleShowcase: () -> Unit,
+    onSelectGraphicsQuality: (GraphicsQualityPreset) -> Unit,
+    onToggleDebugOverlay: () -> Unit,
     onResetStand: () -> Unit
 ) {
     val isFrontShowcase = abs(state.cameraOrbitYawDeg) > 95f
@@ -617,8 +971,64 @@ private fun PauseMenuModal(
                 testTag = "front_showcase_button",
                 onClick = onToggleShowcase
             )
+            // Graphics Quality Setting (Low / High / Ultra — default Ultra)
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Text(
+                    text = "GRAPHICS QUALITY",
+                    color = HudTextMuted,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.2.sp
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    for (preset in GraphicsQualityPreset.values()) {
+                        val selected = state.graphicsQuality == preset
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(
+                                    if (selected) {
+                                        Brush.verticalGradient(listOf(HudEmerald, Color(0xFF0E7C5A)))
+                                    } else {
+                                        Brush.verticalGradient(listOf(Color(0xFF242D3B), Color(0xFF1A202B)))
+                                    }
+                                )
+                                .border(
+                                    1.dp,
+                                    if (selected) Color(0xFFA7F3D0) else Color(0x44FFFFFF),
+                                    RoundedCornerShape(10.dp)
+                                )
+                                .clickable { onSelectGraphicsQuality(preset) }
+                                .testTag("graphics_quality_${preset.name.lowercase(Locale.ROOT)}"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = preset.label.uppercase(Locale.ROOT),
+                                color = if (selected) Color(0xFF081410) else Color.White,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
+                    }
+                }
+            }
             PauseMenuButton(
-                label = "RESET TO STAND",
+                label = if (state.showDebugOverlay) "DEBUG TELEMETRY HUD: ON" else "DEBUG TELEMETRY HUD: OFF",
+                accent = if (state.showDebugOverlay) HudEmerald else HudTextMuted,
+                filled = false,
+                testTag = "toggle_debug_overlay_button",
+                onClick = onToggleDebugOverlay
+            )
+            PauseMenuButton(
+                label = "RESET TO CORRIDOR START",
                 accent = HudRed,
                 filled = false,
                 testTag = "reset_bus_button",
@@ -639,7 +1049,7 @@ private fun PauseMenuButton(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(44.dp)
+            .height(48.dp)
             .clip(RoundedCornerShape(10.dp))
             .background(
                 if (filled) {
@@ -686,7 +1096,8 @@ private fun ThrissurRoutesInspectorModal(
         Triple("MANNUTHY_FLYOVER", "Mannuthy NH 544", "4-Way Junction • 25m Mast"),
         Triple("KUTHIRAN_TUNNEL", "Kuthiran Tunnel", "6-Lane Twin • Mountain"),
         Triple("PEECHI_DAM", "Peechi Dam", "Entry/Exit Stand • Spillway"),
-        Triple("WADAKKANCHERY_ROB", "Wadakkanchery", "SH 22 ROB • 2 Trains"),
+        Triple("WADAKKANCHERY_ROB", "Wadakkanchery ROB", "SH 22 ROB • 2 Trains"),
+        Triple("WADAKKANCHERY_TOWN", "Wadakkanchery Town", "SH 22 • Kerala Roadside Shops"),
         Triple("SHORANUR_TERMINAL", "Shoranur Stand", "8 Bays • Sawtooth"),
         Triple("SHORANUR_STATION", "Shoranur Jn", "SRR • 2-Track Trains"),
         Triple("OLLUR_ROB", "Ollur ROB", "NH 544 • 25kV Train Below"),

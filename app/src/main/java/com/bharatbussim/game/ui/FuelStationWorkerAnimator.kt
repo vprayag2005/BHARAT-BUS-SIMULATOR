@@ -110,7 +110,8 @@ data class FuelWorkerWorldPose(
     val rightHandAimX: Float = 0f,
     val rightHandAimY: Float = 0f,
     val rightHandAimZ: Float = 1f,
-    val torsoLeanPitchRad: Float = 0f
+    val torsoLeanPitchRad: Float = 0f,
+    val hipDropM: Float = 0f
 )
 
 @Immutable
@@ -180,11 +181,12 @@ internal object FuelStationWorkerAnimator {
     const val BONE_COUNT = 17
 
     // Exact palm grip center relative to RightHand wrist joint (bone 10) in T-pose
-    // Verified from thrissur_fuel_workers.bin RightHand mesh extents:
-    //   wrist=(-0.705, 1.460, +0.035), mesh X=[-0.892..-0.698], Y=[1.400..1.485], Z=[-0.014..+0.133]
-    const val PALM_LOCAL_DX = -0.082f // Mid-palm along finger axis (-X)
-    const val PALM_LOCAL_DY = -0.026f // Cupped inner palm offset (-Y)
-    const val PALM_LOCAL_DZ = 0.012f  // Centered cleanly below thumb (+Z)
+    // Verified from thrissur_fuel_workers.bin RightHand vertex slices:
+    //   dX=[-0.192..0.00], dY=[-0.059..+0.028], dZ=[-0.048..+0.098]
+    // Centers the 19mm nozzle pistol grip inside the inner palm pocket with zero back-of-hand or finger poke-through.
+    const val PALM_LOCAL_DX = -0.095f // Knuckle-palm pocket along finger axis (-X); fingertips end at +0.095m
+    const val PALM_LOCAL_DY = -0.034f // Cupped inner palm center (-Y); keeps dorsal hand strictly outside grip
+    const val PALM_LOCAL_DZ = 0.006f  // Seated cleanly beneath thumb saddle (+Z)
 
     // 17-bone hierarchy matching tools/compile_fuel_workers.py
     private val BONE_PARENTS = intArrayOf(
@@ -488,6 +490,18 @@ internal object FuelStationWorkerAnimator {
             targetRotX[1] += pose.torsoLeanPitchRad * 0.45f
             targetRotX[2] += pose.torsoLeanPitchRad * 0.55f
         }
+        // Subtle natural knee flex & hip drop when leaning down to open/close the waist-low fuel door
+        if (pose.hipDropM > 0.002f && pose.animState != WorkerAnimState.WALKING) {
+            val drop = pose.hipDropM.coerceIn(0f, 0.08f)
+            targetHipOffsetY -= drop
+            val kneeRad = (drop / 0.05f) * 18f * deg
+            targetRotX[11] -= kneeRad * 0.55f
+            targetRotX[12] += kneeRad
+            targetRotX[13] -= kneeRad * 0.45f
+            targetRotX[14] -= kneeRad * 0.55f
+            targetRotX[15] += kneeRad
+            targetRotX[16] -= kneeRad * 0.45f
+        }
 
         // Smooth exponential joint blending per worker (eliminates all sudden snaps between states!)
         val wSlot = pose.workerIndex.coerceIn(0, 1)
@@ -670,9 +684,10 @@ internal object FuelStationWorkerAnimator {
         val sinA = sqrt((1f - cosA * cosA).coerceAtLeast(0f))
 
         // Anatomically natural right-elbow pole vector: downward, outward-right (-X), slightly rear (-Z)
-        val poleX = -0.56f
-        val poleY = -0.78f
-        val poleZ = -0.28f
+        // Keeps the elbow clear of both the worker's torso and the bus exterior wall.
+        val poleX = -0.62f
+        val poleY = -0.74f
+        val poleZ = -0.26f
         val pDot = poleX * dirX + poleY * dirY + poleZ * dirZ
         var px = poleX - dirX * pDot
         var py = poleY - dirY * pDot

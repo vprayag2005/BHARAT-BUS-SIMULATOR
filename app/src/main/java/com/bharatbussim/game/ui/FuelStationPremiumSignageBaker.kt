@@ -33,7 +33,7 @@ internal object FuelStationPremiumSignageBaker {
 
     const val WIDE_TEX_W = 2048
     const val WIDE_TEX_H = 256
-    const val WIDE_LAYER_COUNT = 13
+    const val WIDE_LAYER_COUNT = 15
 
     const val TALL_TEX_W = 1024
     const val TALL_TEX_H = 2048
@@ -204,9 +204,11 @@ internal object FuelStationPremiumSignageBaker {
             7 -> bakeRestroomSign(outBmp, isMen = false) // Layer 15 (WOMEN RESTROOM, W/H = 2.22)
             8 -> bakeElectricalRoomSign(outBmp)        // Layer 16 (ELECTRICAL ROOM / DANGER 415V, W/H = 2.65)
             9 -> bakeStorageAreaSign(outBmp)           // Layer 17 (STORAGE AREA / AUTHORIZED ONLY, W/H = 2.65)
-            10 -> bakeFreeAirWaterSign(outBmp)         // Layer 18 (FREE AIR & WATER / TYRE INFLATION, W/H = 3.87)
-            11 -> bakeEntryExitSign(outBmp, isEntry = true)  // Layer 20 (ENTRY →, W/H = 2.73)
-            12 -> bakeEntryExitSign(outBmp, isEntry = false) // Layer 21 (← EXIT, W/H = 2.73)
+            10 -> bakeFreeAirWaterSign(outBmp)                                    // Layer 18 (FREE AIR & WATER, W/H = 3.87)
+            11 -> bakeEntryExitSign(outBmp, isEntry = true, arrowPointsRight = false)  // Layer 21 -Z highway face: ← ENTRY (points -X into Entry opening)
+            12 -> bakeEntryExitSign(outBmp, isEntry = true, arrowPointsRight = true)   // Layer 24 +Z inside face:  ENTRY → (points -X into Entry opening)
+            13 -> bakeEntryExitSign(outBmp, isEntry = false, arrowPointsRight = true)  // Layer 25 -Z highway face: EXIT →  (points +X into Exit opening)
+            14 -> bakeEntryExitSign(outBmp, isEntry = false, arrowPointsRight = false) // Layer 20 +Z inside face:  ← EXIT  (points +X into Exit opening)
         }
     }
 
@@ -625,19 +627,21 @@ internal object FuelStationPremiumSignageBaker {
         }
     }
 
-    private fun bakeEntryExitSign(outBmp: Bitmap, isEntry: Boolean) {
+    private fun bakeEntryExitSign(outBmp: Bitmap, isEntry: Boolean, arrowPointsRight: Boolean) {
         withAspectCanvas(outBmp, worldAspect = 2.73f, designH = 340f) { c, w, h ->
             val topCol = if (isEntry) 0xFF10B981.toInt() else 0xFFDC2626.toInt()
             val botCol = if (isEntry) 0xFF047857.toInt() else 0xFF991B1B.toInt()
             drawBoardBase(c, w, h, topCol, botCol, borderColor = 0xFFFFFFFF.toInt(), outerFrameColor = 0xFFF8FAFC.toInt(), cornerR = 24f, strokeW = 11f)
 
+            val label = if (isEntry) "ENTRY" else "EXIT"
+            val titleSize = if (isEntry) 148f else 152f
             val titlePaint = displayPaint(0xFFFFFFFF.toInt(), letterSpacingEm = 0.08f)
-            if (isEntry) {
-                drawFittedCenteredText(c, "ENTRY", w * 0.36f, h * 0.50f, w * 0.54f, 148f, titlePaint, 0x55000000, 5f)
+            if (arrowPointsRight) {
+                drawFittedCenteredText(c, label, w * 0.36f, h * 0.50f, w * 0.54f, titleSize, titlePaint, 0x55000000, 5f)
                 drawVectorArrow(c, cx = w * 0.78f, cy = h * 0.50f, pointingRight = true, length = 210f, thickness = 46f)
             } else {
                 drawVectorArrow(c, cx = w * 0.22f, cy = h * 0.50f, pointingRight = false, length = 210f, thickness = 46f)
-                drawFittedCenteredText(c, "EXIT", w * 0.62f, h * 0.50f, w * 0.54f, 152f, titlePaint, 0x55000000, 5f)
+                drawFittedCenteredText(c, label, w * 0.64f, h * 0.50f, w * 0.54f, titleSize, titlePaint, 0x55000000, 5f)
             }
         }
     }

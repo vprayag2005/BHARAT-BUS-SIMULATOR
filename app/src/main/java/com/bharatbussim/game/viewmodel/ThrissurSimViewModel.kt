@@ -12,6 +12,7 @@ import com.bharatbussim.game.model.CircleObstacleInput
 import com.bharatbussim.game.model.HeadlightBeamMode
 import com.bharatbussim.game.model.ImpactMaterial
 import com.bharatbussim.game.model.ObbObstacleInput
+import com.bharatbussim.game.model.RoadsideBarrierInput
 import com.bharatbussim.game.model.ThrissurCollisionSystem
 import com.bharatbussim.game.model.ThrissurOsmRoad
 import com.bharatbussim.game.model.ThrissurRoadRepository
@@ -21,6 +22,11 @@ import com.bharatbussim.game.model.TrafficSignalAspect
 import com.bharatbussim.game.model.TransmissionGear
 import com.bharatbussim.game.model.Vec3
 import com.bharatbussim.game.model.WiperSpeedMode
+import com.bharatbussim.game.scenery.GraphicsQualityPreset
+import com.bharatbussim.game.scenery.KeralaScenerySeededPlacer
+import com.bharatbussim.game.scenery.KeralaTreeCorridorProvider
+import com.bharatbussim.game.scenery.KeralaWorldSceneryProvider
+import com.bharatbussim.game.scenery.RenderPerformanceTelemetry
 import com.bharatbussim.game.ui.FuelStationVoiceManager
 import com.bharatbussim.game.ui.FuelStationWorkerAnimator
 import com.bharatbussim.game.ui.FuelType
@@ -36,6 +42,7 @@ import com.bharatbussim.game.ui.SHORANUR_STATION_BAY_X
 import com.bharatbussim.game.ui.SHORANUR_TERM_BAY_1_CENTER_Z
 import com.bharatbussim.game.ui.SHORANUR_TERM_BAY_CENTER_X
 import com.bharatbussim.game.ui.SHORANUR_TERM_BAY_PITCH_Z
+import com.bharatbussim.game.ui.KuthiranTunnelEnvironmentSystem
 import com.bharatbussim.game.ui.ShoranurRailwaySystem
 import com.bharatbussim.game.ui.ThrissurFuelStationSystem
 import com.bharatbussim.game.ui.ThrissurPrebuiltWorldCache
@@ -77,6 +84,7 @@ private const val MAX_STEERING_WHEEL_DEG = 360f // Full 360° left / 360° right
 private const val CINEMATIC_FOLLOW_FOV_DEG = 58.0f
 private const val CINEMATIC_COCKPIT_FOV_DEG = 80.0f
 private const val MIN_ROAD_CAMERA_CLEARANCE_M = 1.42f
+private val HINO_GEAR_THRESHOLDS_KMH = floatArrayOf(0f, 16f, 32f, 50f, 68f, 86f, 110f)
 
 @Immutable
 data class SimUiState(
@@ -106,7 +114,7 @@ data class SimUiState(
     val turnRightOn: Boolean = false,
     val blinkerPhase: Boolean = false,
     val hornActive: Boolean = false,
-    val engineRunning: Boolean = false,
+    val engineRunning: Boolean = true,
     val isEngineCranking: Boolean = false,
     val engineStartPromptVisible: Boolean = false,
     val cameraMode: CameraViewMode = CameraViewMode.Chase,
@@ -125,12 +133,13 @@ data class SimUiState(
     val distanceToRouteEndKm: Float = 0.48f,
     val hudHidden: Boolean = false,
     val isPaused: Boolean = false,
+    val graphicsQuality: GraphicsQualityPreset = GraphicsQualityPreset.ULTRA,
     val doorsOpen: Boolean = false,
     val doorOpenFrac: Float = 0f,
     val wheelSpinRad: Float = 0f,
     val bodyPitchRad: Float = 0f,
     val bodyRollRad: Float = 0f,
-    val engineRpm: Int = 0,
+    val engineRpm: Int = 650,
     val displayGearNumber: Int = 1,
     val fuelLiters: Float = 67.0f,
     val refuel: RefuelLiveState = RefuelLiveState(),
@@ -157,7 +166,8 @@ data class SimUiState(
     val isWorldReady: Boolean = false,
     val loadingStageLabel: String = "Loading Thrissur District...",
     val showRouteModal: Boolean = false,
-    val statusBanner: String = "Hino RM 2 Coach Parked in Sakthan Terminal (Bay 1) • Press ENGINE START to Crank Diesel",
+    val showDebugOverlay: Boolean = false,
+    val statusBanner: String = "Hino RM 2 Coach Ready on Thrissur Road • Press Accelerator to Drive",
     val vehicleModelName: String = "Hino RM 2 Bus (12m Rear-Engine AC Luxury Coach)",
     val vehicleCreator: String = "asrafullislamsiam (CGTrader)",
     val vehicleSourceUrl: String = "https://www.cgtrader.com/free-3d-models/vehicle/bus/hino-rm-2-bus",
@@ -293,13 +303,10 @@ class ThrissurSimViewModel : ViewModel() {
                 if (fuelVoiceManager == null) {
                     fuelVoiceManager = FuelStationVoiceManager(appContext, viewModelScope)
                 }
-                _uiState.update { it.copy(loadingStageLabel = "Building Terminals, Swaraj Round & Landmarks...") }
-                // Precompute highway fuel station footprints first so guardrails, trees & scenery leave clear aprons
+                _uiState.update { it.copy(loadingStageLabel = "Building Preserved Landmarks, Bridges & Rail...") }
+                // Precompute highway fuel station footprints first so guardrails & scenery leave clear aprons
                 ThrissurFuelStationSystem.ensurePlacements(loaded)
                 coroutineScope {
-                    val zone1Job = async(Dispatchers.Default) {
-                        Zone1GDriveEnvironmentRenderer.ensureLoaded(appContext, loaded)
-                    }
                     val fuelStationJob = async(Dispatchers.IO) {
                         ThrissurFuelStationSystem.ensureLoaded(appContext, loaded)
                         FuelStationWorkerAnimator.ensureLoaded(appContext)
@@ -307,6 +314,7 @@ class ThrissurSimViewModel : ViewModel() {
                     val railwayJob = async(Dispatchers.IO) {
                         ShoranurRailwaySystem.ensureLoaded(appContext)
                         ShoranurRailwaySystem.getStaticTrackInstances()
+                        KuthiranTunnelEnvironmentSystem.ensureLoaded(appContext)
                     }
                     val worldVboJob = async(Dispatchers.Default) {
                         ThrissurPrebuiltWorldCache.buildIfNeeded(loaded)
@@ -321,7 +329,6 @@ class ThrissurSimViewModel : ViewModel() {
                         cachedTreeHitPcm
                         cachedMetalPoleHitPcm
                     }
-                    zone1Job.await()
                     fuelStationJob.await()
                     railwayJob.await()
                     worldVboJob.await()
@@ -329,61 +336,12 @@ class ThrissurSimViewModel : ViewModel() {
                     audioJob.await()
                 }
 
-                // Register all solid colliders (Zone 1 buildings, trees, roadside trees, direction signposts, terminals)
-                val placed = Zone1GDriveEnvironmentRenderer.getPlacedInstances()
-                val buildingObbs = ArrayList<ObbObstacleInput>(128)
-                val treeCircles = ArrayList<CircleObstacleInput>(512)
-                for (i in 0 until placed.size) {
-                    val inst = placed[i]
-                    when (inst.model.category) {
-                        Zone1GDriveEnvironmentRenderer.CAT_BUILDING -> {
-                            buildingObbs.add(
-                                ObbObstacleInput(
-                                    cx = inst.cx,
-                                    cz = inst.cz,
-                                    cosYaw = inst.cosYaw,
-                                    sinYaw = inst.sinYaw,
-                                    halfX = (inst.scaledHalfX * 0.94f).coerceAtLeast(0.8f),
-                                    halfZ = (inst.scaledHalfZ * 0.94f).coerceAtLeast(0.8f),
-                                    material = ImpactMaterial.CONCRETE_BUILDING,
-                                    label = "Building"
-                                )
-                            )
-                        }
-                        Zone1GDriveEnvironmentRenderer.CAT_TREE -> {
-                            // Mountain-top trees perched above Kuthiran Tunnel / Reservoir Hills (baseY >= 3.0m)
-                            // must NEVER create ground-level 2D colliders inside the tunnel!
-                            if (inst.baseY < 3.0f) {
-                                val trunkRadius = (min(inst.scaledHalfX, inst.scaledHalfZ) * 0.24f)
-                                    .coerceIn(0.32f, 0.78f)
-                                treeCircles.add(
-                                    CircleObstacleInput(
-                                        cx = inst.cx,
-                                        cz = inst.cz,
-                                        radius = trunkRadius,
-                                        material = ImpactMaterial.TREE_WOOD,
-                                        label = "Tree"
-                                    )
-                                )
-                            }
-                        }
-                    }
-                }
-                val roadsideTrees = getRoadsideTreeColliders(loaded)
-                for (i in 0 until roadsideTrees.size) {
-                    val t = roadsideTrees[i]
-                    treeCircles.add(
-                        CircleObstacleInput(
-                            cx = t.first,
-                            cz = t.second,
-                            radius = t.third,
-                            material = ImpactMaterial.TREE_WOOD,
-                            label = "Roadside Tree"
-                        )
-                    )
-                }
+                // Register preserved fuel station colliders + all town buildings, poles & 27-species Kerala tree colliders.
+                val buildingObbs = ArrayList<ObbObstacleInput>(2600)
+                buildingObbs.addAll(KeralaWorldSceneryProvider.getBuildingColliders(loaded))
+                val treeCircles = KeralaWorldSceneryProvider.getPropAndTreeColliders(loaded)
                 val rawSignPosts = getRoadSignPostColliders(loaded)
-                val signPostCircles = ArrayList<CircleObstacleInput>(rawSignPosts.size)
+                val signPostCircles = ArrayList<CircleObstacleInput>(rawSignPosts.size + 16)
                 for (i in 0 until rawSignPosts.size) {
                     val p = rawSignPosts[i]
                     signPostCircles.add(
@@ -400,15 +358,39 @@ class ThrissurSimViewModel : ViewModel() {
                     buildingObbs = buildingObbs,
                     signPostCircles = signPostCircles
                 )
+                val corridorBarriers = ThrissurPrebuiltWorldCache.latestCorridorBarriers.ifEmpty {
+                    com.bharatbussim.game.ui.KeralaRoadMeshBuilder.build(loaded).corridorBarriers
+                }
                 ThrissurCollisionSystem.rebuild(
                     buildingObbs = buildingObbs,
                     treeCircles = treeCircles,
-                    signPostCircles = signPostCircles
+                    signPostCircles = signPostCircles,
+                    barrierSegments = corridorBarriers
                 )
 
                 val startIdx = loaded.indexOfFirst { it.id == "ROAD_SAKTHAN_TO_SWARAJ" }.coerceAtLeast(0)
                 val startRoad = loaded.getOrNull(startIdx)
-                val (pos, heading, bayNum) = createSakthanBaySpawn()
+                val startFrame = startRoad?.frames?.firstOrNull { it.cumulativeDist >= 18f }
+                    ?: startRoad?.frames?.firstOrNull()
+                val spawnLatOff = if ((startRoad?.widthM ?: 7f) >= 7.0f) -1.65f else 0f
+                val pos = if (startFrame != null) {
+                    val sx = startFrame.pos.x + startFrame.right.x * spawnLatOff
+                    val sz = startFrame.pos.z + startFrame.right.z * spawnLatOff
+                    Vec3(
+                        sx,
+                        ShoranurRailwaySystem.computeRoadSurfaceY(sx, sz),
+                        sz
+                    )
+                } else {
+                    Vec3(0f, 0.06f, 0f)
+                }
+                ThrissurTrafficSystem.clearVehiclesNear(pos, 32f)
+                val heading = if (startFrame != null) {
+                    atan2(startFrame.tangent.x, startFrame.tangent.z)
+                } else {
+                    0f
+                }
+                val bayNum = 1
                 entryBarrierLatchOpen = false
                 exitBarrierLatchOpen = false
                 vadakkeEntryBarrierLatchOpen = false
@@ -437,9 +419,9 @@ class ThrissurSimViewModel : ViewModel() {
                         stationEntryBarrierOpenFrac = 0f,
                         stationExitBarrierOpenFrac = 0f,
                         loadingStageLabel = "Uploading 3D Scene to GPU...",
-                        currentRoadStreetName = "Sakthan Bus Terminal • Bay $bayNum (DEPARTURE)",
+                        currentRoadStreetName = startRoad?.name ?: "Thrissur City Corridor",
                         distanceToRouteEndKm = (startRoad?.realDistanceM ?: 480f) / 1000f,
-                        statusBanner = "Hino RM 2 Coach Parked at Bay $bayNum • Press ENGINE START & Exit via Back Gate"
+                        statusBanner = "Hino RM 2 Coach Ready • Press Accelerator to Drive"
                     )
                     snapCameraToBus(snapped)
                 }
@@ -450,6 +432,7 @@ class ThrissurSimViewModel : ViewModel() {
     }
 
     fun stepPhysics(dtSeconds: Float) {
+        val physStartNs = System.nanoTime()
         val dt = dtSeconds.coerceIn(0.001f, 0.05f)
         val s = _uiState.value
         if (s.roads.isEmpty() || s.isPaused) {
@@ -691,10 +674,9 @@ class ThrissurSimViewModel : ViewModel() {
             idleAudioHoldSec = 0f
         }
 
-        val gearThresholds = floatArrayOf(0f, 16f, 32f, 50f, 68f, 86f, 110f)
         var gearIdx = 0
         for (g in 0 until 6) {
-            if (curSpeedKmh >= gearThresholds[g]) gearIdx = g
+            if (curSpeedKmh >= HINO_GEAR_THRESHOLDS_KMH[g]) gearIdx = g
         }
         if (gearIdx != lastAudioGearIdx && curSpeedKmh > 2.5f) {
             lastAudioGearIdx = gearIdx
@@ -704,8 +686,8 @@ class ThrissurSimViewModel : ViewModel() {
             gearShiftCutSec = (gearShiftCutSec - dt).coerceAtLeast(0f)
         }
 
-        val gStart = gearThresholds[gearIdx]
-        val gSpan = (gearThresholds[gearIdx + 1] - gStart).coerceAtLeast(1f)
+        val gStart = HINO_GEAR_THRESHOLDS_KMH[gearIdx]
+        val gSpan = (HINO_GEAR_THRESHOLDS_KMH[gearIdx + 1] - gStart).coerceAtLeast(1f)
         val inGearFrac = ((curSpeedKmh - gStart) / gSpan).coerceIn(0f, 1f)
 
         val baseGearRpm = 520f + gearIdx * 78f + speedNorm * 340f
@@ -865,12 +847,17 @@ class ThrissurSimViewModel : ViewModel() {
         var newWallet = s.walletInr
         var newBanner = s.statusBanner
 
-        // 3B. Solid 3D World Collision Resolution (buildings, terminal walls, gate pillars, trees, signboard posts)
+        // 3B. Solid 3D World Collision Resolution (road kerbs, corridor boundaries, bridges, tunnels, toll plazas, fuel stations, signposts)
         val colRes = ThrissurCollisionSystem.resolveBusCollision(newPos, newHeading, vx, vz)
         if (colRes.hit) {
             val rxCol = colRes.resolvedPos.x
             val rzCol = colRes.resolvedPos.z
             newPos = Vec3(rxCol, ShoranurRailwaySystem.computeRoadSurfaceY(rxCol, rzCol), rzCol)
+            val actualMovedM = hypot(newPos.x - s.busPos.x, newPos.z - s.busPos.z)
+            if (colRes.material == ImpactMaterial.TRAFFIC_VEHICLE && actualMovedM < 0.04f && smoothedThrottle > 0.35f) {
+                // Prevent a wedged AI vehicle from permanently deadlocking the player bus under throttle
+                ThrissurTrafficSystem.clearVehiclesNear(newPos, 11.5f)
+            }
             val nx = colRes.normalX
             val nz = colRes.normalZ
             val vn = vx * nx + vz * nz
@@ -879,271 +866,66 @@ class ThrissurSimViewModel : ViewModel() {
                 val fwdZCol = cos(newHeading)
                 val fwdDotN = fwdXCol * nx + fwdZCol * nz
                 val headOnFactor = abs(fwdDotN)
-                if (headOnFactor > 0.58f) {
+                val isKerb = colRes.material == ImpactMaterial.ROAD_KERB
+                val headOnThreshold = if (isKerb) 0.74f else 0.58f
+                if (headOnFactor > headOnThreshold) {
                     // Direct or steep frontal/rear impact: halt with a subtle chassis rebound at speed
                     speedMps = if (colRes.impactSpeedMps > 3.6f) {
-                        -speedMps * 0.14f
+                        -speedMps * (if (isKerb) 0.06f else 0.14f)
                     } else {
                         0f
                     }
                     smoothedYawRate *= 0.35f
                 } else {
-                    // Shallow side scrape: allow smooth tangential wall sliding with realistic friction
-                    val tangentKeep = (1f - headOnFactor * 0.72f).coerceIn(0.22f, 0.90f)
+                    // Shallow side scrape: smooth tangential sliding along kerbs & guardrails with zero sticking
+                    val tangentKeep = if (isKerb) {
+                        (1f - headOnFactor * 0.32f).coerceIn(0.68f, 0.96f)
+                    } else {
+                        (1f - headOnFactor * 0.72f).coerceIn(0.22f, 0.90f)
+                    }
                     speedMps *= tangentKeep
-                    smoothedYawRate *= 0.65f
+                    smoothedYawRate *= if (isKerb) 0.80f else 0.65f
                 }
+                // Clamp speedMps to actual displacement achieved so speedometer never climbs while physically blocked
+                val maxAchievedSpeedMps = (actualMovedM / dt) + 0.35f
+                speedMps = speedMps.coerceIn(-maxAchievedSpeedMps, maxAchievedSpeedMps)
 
                 val impactNorm = (colRes.impactSpeedMps / 11.0f).coerceIn(0.08f, 1.0f)
+                val joltScale = if (isKerb) 0.45f else 1.0f
                 val pitchSign = if (speedMps >= 0f) 1f else -1f
-                collisionJoltPitch = (collisionJoltPitch + pitchSign * 0.022f * impactNorm)
+                collisionJoltPitch = (collisionJoltPitch + pitchSign * 0.022f * impactNorm * joltScale)
                     .coerceIn(-0.026f, 0.026f)
                 val rightDotN = cos(newHeading) * nx - sin(newHeading) * nz
-                collisionJoltRoll = (collisionJoltRoll + rightDotN * 0.026f * impactNorm)
+                collisionJoltRoll = (collisionJoltRoll + rightDotN * 0.026f * impactNorm * joltScale)
                     .coerceIn(-0.030f, 0.030f)
 
-                if (colRes.impactSpeedMps >= 1.15f && collisionSoundCooldownSec <= 0f) {
-                    collisionSoundCooldownSec = 0.36f
-                    collisionBannerHoldSec = 2.2f
+                val minAlertSpeed = if (isKerb) 2.20f else 1.15f
+                if (colRes.impactSpeedMps >= minAlertSpeed && collisionSoundCooldownSec <= 0f) {
+                    collisionSoundCooldownSec = if (isKerb) 0.55f else 0.36f
+                    collisionBannerHoldSec = 2.0f
                     triggerCollisionImpactSound(colRes.material, colRes.impactSpeedMps)
                     val label = colRes.obstacleLabel.ifBlank { colRes.material.displayLabel }
-                    newBanner = "Impact! Hit $label"
+                    newBanner = if (isKerb) "Stay on Road • Brushed $label" else "Impact! Hit $label"
                 }
             }
         }
 
-        // 4B. Sakthan Terminal Direction-Aware Boom Barriers (Front ENTRY Z=-139.33, Back EXIT Z=-206.83)
-        // Bus forward Z component: cos(newHeading) < 0 means facing South (-Z).
+        // 4B..4E. Legacy removed terminal gates (Sakthan, Vadakke, Thrissur Station, Shoranur Bus Terminal)
+        // kept open/non-blocking so the rebuilt road network has zero invisible ghost barriers.
         val fwdZ = cos(newHeading)
-        val facingSouthIntoGate = fwdZ < -0.35f && s.gear != TransmissionGear.Reverse
-
-        // Front ENTRY Gate: open only when approaching from outside North side (-139.2..-127.0) facing South;
-        // close only after the entire 12m bus moves clear inside (-148.5) or backs clear away (-125.0).
-        if (!entryBarrierLatchOpen) {
-            if (newPos.x in -1.5f..15.8f && newPos.z in -139.2f..-127.0f && facingSouthIntoGate) {
-                entryBarrierLatchOpen = true
-            }
-        } else {
-            if (newPos.z < -148.5f || newPos.z > -125.0f || newPos.x !in -3.0f..17.2f) {
-                entryBarrierLatchOpen = false
-            }
-        }
-        val entryTargetFrac = if (entryBarrierLatchOpen) 1f else 0f
-        val entryStep = 2.8f * dt
-        val nextEntryBarrierFrac = when {
-            s.sakthanEntryBarrierOpenFrac < entryTargetFrac ->
-                min(entryTargetFrac, s.sakthanEntryBarrierOpenFrac + entryStep)
-            s.sakthanEntryBarrierOpenFrac > entryTargetFrac ->
-                max(entryTargetFrac, s.sakthanEntryBarrierOpenFrac - entryStep)
-            else -> entryTargetFrac
-        }
-
-        // Physical blocking when ENTRY barrier is closed (e.g., wrong direction from inside or reversing)
-        if (!entryBarrierLatchOpen && nextEntryBarrierFrac < 0.72f && newPos.x in 0.4f..14.0f) {
-            if (s.busPos.z <= -145.4f && newPos.z > -145.6f) {
-                newPos = newPos.copy(z = -145.6f)
-                speedMps = 0f
-                newBanner = "Wrong Way! ENTRY Gate Closed — Use Back EXIT Gate"
-            } else if (s.busPos.z >= -133.2f && newPos.z < -133.0f) {
-                newPos = newPos.copy(z = -133.0f)
-                speedMps = 0f
-                newBanner = "Wrong Direction at ENTRY Gate — Drive Forward Facing Gate"
-            }
-        }
-
-        // Back EXIT Gate: open only when approaching from inside courtyard (-206.7..-194.0) facing South (-Z);
-        // close only after the entire 12m bus moves clear outside (-215.5) or backs clear away (-192.0).
-        if (!exitBarrierLatchOpen) {
-            if (newPos.x in 18.0f..35.0f && newPos.z in -206.7f..-194.0f && facingSouthIntoGate) {
-                exitBarrierLatchOpen = true
-            }
-        } else {
-            if (newPos.z < -215.5f || newPos.z > -192.0f || newPos.x !in 16.5f..36.5f) {
-                exitBarrierLatchOpen = false
-            }
-        }
-        val exitTargetFrac = if (exitBarrierLatchOpen) 1f else 0f
-        val exitStep = 2.8f * dt
-        val nextExitBarrierFrac = when {
-            s.sakthanExitBarrierOpenFrac < exitTargetFrac ->
-                min(exitTargetFrac, s.sakthanExitBarrierOpenFrac + exitStep)
-            s.sakthanExitBarrierOpenFrac > exitTargetFrac ->
-                max(exitTargetFrac, s.sakthanExitBarrierOpenFrac - exitStep)
-            else -> exitTargetFrac
-        }
-
-        // Physical blocking when EXIT barrier is closed (e.g., wrong direction from outside road trying to enter)
-        if (!exitBarrierLatchOpen && nextExitBarrierFrac < 0.72f && newPos.x in 19.6f..33.4f) {
-            if (s.busPos.z <= -213.2f && newPos.z > -213.0f) {
-                newPos = newPos.copy(z = -213.0f)
-                speedMps = 0f
-                newBanner = "Wrong Way! EXIT Gate Closed — Enter via Front ENTRY Gate"
-            } else if (s.busPos.z >= -200.5f && newPos.z < -200.7f) {
-                newPos = newPos.copy(z = -200.7f)
-                speedMps = 0f
-                newBanner = "Wrong Direction at EXIT Gate — Drive Forward Facing EXIT"
-            }
-        }
-
-        // 4C. Vadakke Bus Stand Direction-Aware Boom Barriers (East ENTRY Z=199.82, West EXIT Z=201.18)
-        val facingNorthIntoVadakkeEntry = fwdZ > 0.35f && s.gear != TransmissionGear.Reverse
-        if (!vadakkeEntryBarrierLatchOpen) {
-            if (newPos.x in -28.0f..-15.0f && newPos.z in 187.5f..199.8f && facingNorthIntoVadakkeEntry) {
-                vadakkeEntryBarrierLatchOpen = true
-            }
-        } else {
-            if (newPos.z > 209.5f || newPos.z < 185.5f || newPos.x !in -29.5f..-13.5f) {
-                vadakkeEntryBarrierLatchOpen = false
-            }
-        }
-        val vadakkeEntryTargetFrac = if (vadakkeEntryBarrierLatchOpen) 1f else 0f
-        val nextVadakkeEntryFrac = when {
-            s.vadakkeEntryBarrierOpenFrac < vadakkeEntryTargetFrac ->
-                min(vadakkeEntryTargetFrac, s.vadakkeEntryBarrierOpenFrac + entryStep)
-            s.vadakkeEntryBarrierOpenFrac > vadakkeEntryTargetFrac ->
-                max(vadakkeEntryTargetFrac, s.vadakkeEntryBarrierOpenFrac - entryStep)
-            else -> vadakkeEntryTargetFrac
-        }
-        if (!vadakkeEntryBarrierLatchOpen && nextVadakkeEntryFrac < 0.72f && newPos.x in -27.5f..-15.5f) {
-            if (s.busPos.z >= 206.4f && newPos.z < 206.6f) {
-                newPos = newPos.copy(z = 206.6f)
-                speedMps = 0f
-                newBanner = "Wrong Way! Vadakke ENTRY Gate Closed — Use West EXIT Gate"
-            } else if (s.busPos.z <= 193.2f && newPos.z > 193.0f) {
-                newPos = newPos.copy(z = 193.0f)
-                speedMps = 0f
-                newBanner = "Wrong Direction at Vadakke ENTRY Gate — Drive Forward Facing Gate"
-            }
-        }
-
-        if (!vadakkeExitBarrierLatchOpen) {
-            if (newPos.x in -54.0f..-41.0f && newPos.z in 201.2f..214.0f && facingSouthIntoGate) {
-                vadakkeExitBarrierLatchOpen = true
-            }
-        } else {
-            if (newPos.z < 191.5f || newPos.z > 216.0f || newPos.x !in -55.5f..-39.5f) {
-                vadakkeExitBarrierLatchOpen = false
-            }
-        }
-        val vadakkeExitTargetFrac = if (vadakkeExitBarrierLatchOpen) 1f else 0f
-        val nextVadakkeExitFrac = when {
-            s.vadakkeExitBarrierOpenFrac < vadakkeExitTargetFrac ->
-                min(vadakkeExitTargetFrac, s.vadakkeExitBarrierOpenFrac + exitStep)
-            s.vadakkeExitBarrierOpenFrac > vadakkeExitTargetFrac ->
-                max(vadakkeExitTargetFrac, s.vadakkeExitBarrierOpenFrac - exitStep)
-            else -> vadakkeExitTargetFrac
-        }
-        if (!vadakkeExitBarrierLatchOpen && nextVadakkeExitFrac < 0.72f && newPos.x in -53.5f..-41.5f) {
-            if (s.busPos.z <= 193.8f && newPos.z > 193.6f) {
-                newPos = newPos.copy(z = 193.6f)
-                speedMps = 0f
-                newBanner = "Wrong Way! Vadakke EXIT Gate Closed — Enter via East ENTRY Gate"
-            } else if (s.busPos.z >= 207.2f && newPos.z < 207.4f) {
-                newPos = newPos.copy(z = 207.4f)
-                speedMps = 0f
-                newBanner = "Wrong Direction at Vadakke EXIT Gate — Drive Forward Facing EXIT"
-            }
-        }
-
-        // 4D. Thrissur Railway Station Direction-Aware Boom Barriers (East Wall X=-64: South ENTRY Z=-174..-162 Westbound, North EXIT Z=-114..-102 Eastbound)
         val fwdX = sin(newHeading)
         val facingWestIntoStationEntry = fwdX < -0.35f && s.gear != TransmissionGear.Reverse
         val facingEastOutStationExit = fwdX > 0.35f && s.gear != TransmissionGear.Reverse
-
-        if (!stationEntryBarrierLatchOpen) {
-            if (newPos.z in -174.2f..-161.8f && newPos.x in -63.5f..-50.5f && facingWestIntoStationEntry) {
-                stationEntryBarrierLatchOpen = true
-            }
-        } else {
-            if (newPos.x < -72.5f || newPos.x > -48.5f || newPos.z !in -175.5f..-160.5f) {
-                stationEntryBarrierLatchOpen = false
-            }
-        }
-        val stationEntryTargetFrac = if (stationEntryBarrierLatchOpen) 1f else 0f
-        val nextStationEntryFrac = when {
-            s.stationEntryBarrierOpenFrac < stationEntryTargetFrac ->
-                min(stationEntryTargetFrac, s.stationEntryBarrierOpenFrac + entryStep)
-            s.stationEntryBarrierOpenFrac > stationEntryTargetFrac ->
-                max(stationEntryTargetFrac, s.stationEntryBarrierOpenFrac - entryStep)
-            else -> stationEntryTargetFrac
-        }
-        if (!stationEntryBarrierLatchOpen && nextStationEntryFrac < 0.72f && newPos.z in -173.8f..-162.2f) {
-            if (s.busPos.x <= -69.5f && newPos.x > -69.7f) {
-                newPos = newPos.copy(x = -69.7f)
-                speedMps = 0f
-                newBanner = "Wrong Way! Station ENTRY Gate Closed — Use North EXIT Gate"
-            } else if (s.busPos.x >= -57.1f && newPos.x < -56.9f) {
-                newPos = newPos.copy(x = -56.9f)
-                speedMps = 0f
-                newBanner = "Wrong Direction at Station ENTRY Gate — Drive Forward Facing Gate"
-            }
-        }
-
-        if (!stationExitBarrierLatchOpen) {
-            if (newPos.z in -114.2f..-101.8f && newPos.x in -77.5f..-64.8f && facingEastOutStationExit) {
-                stationExitBarrierLatchOpen = true
-            }
-        } else {
-            if (newPos.x > -55.5f || newPos.x < -79.5f || newPos.z !in -115.5f..-100.5f) {
-                stationExitBarrierLatchOpen = false
-            }
-        }
-        val stationExitTargetFrac = if (stationExitBarrierLatchOpen) 1f else 0f
-        val nextStationExitFrac = when {
-            s.stationExitBarrierOpenFrac < stationExitTargetFrac ->
-                min(stationExitTargetFrac, s.stationExitBarrierOpenFrac + exitStep)
-            s.stationExitBarrierOpenFrac > stationExitTargetFrac ->
-                max(stationExitTargetFrac, s.stationExitBarrierOpenFrac - exitStep)
-            else -> stationExitTargetFrac
-        }
-        if (!stationExitBarrierLatchOpen && nextStationExitFrac < 0.72f && newPos.z in -113.8f..-102.2f) {
-            if (s.busPos.x >= -58.3f && newPos.x < -58.1f) {
-                newPos = newPos.copy(x = -58.1f)
-                speedMps = 0f
-                newBanner = "Wrong Way! Station EXIT Gate Closed — Enter via South ENTRY Gate"
-            } else if (s.busPos.x <= -71.0f && newPos.x > -71.2f) {
-                newPos = newPos.copy(x = -71.2f)
-                speedMps = 0f
-                newBanner = "Wrong Direction at Station EXIT Gate — Drive Forward Facing EXIT"
-            }
-        }
-
-        // 4E. Shoranur Bus Terminal Boom Barriers (West Wall X=126: South ENTRY Z=3038..3050 Eastbound, North EXIT Z=3100..3112 Westbound)
-        if (!shoranurTermEntryBarrierLatchOpen) {
-            if (newPos.z in 3037.5f..3050.5f && newPos.x in 113.0f..126.5f && facingEastOutStationExit) {
-                shoranurTermEntryBarrierLatchOpen = true
-            }
-        } else {
-            if (newPos.x > 136.0f || newPos.x < 110.0f || newPos.z !in 3036.0f..3052.0f) {
-                shoranurTermEntryBarrierLatchOpen = false
-            }
-        }
-        val shorTermEntryTarget = if (shoranurTermEntryBarrierLatchOpen) 1f else 0f
-        val nextShoranurTermEntryFrac = when {
-            s.shoranurTermEntryBarrierOpenFrac < shorTermEntryTarget ->
-                min(shorTermEntryTarget, s.shoranurTermEntryBarrierOpenFrac + entryStep)
-            s.shoranurTermEntryBarrierOpenFrac > shorTermEntryTarget ->
-                max(shorTermEntryTarget, s.shoranurTermEntryBarrierOpenFrac - entryStep)
-            else -> shorTermEntryTarget
-        }
-
-        if (!shoranurTermExitBarrierLatchOpen) {
-            if (newPos.z in 3099.5f..3112.5f && newPos.x in 125.5f..139.0f && facingWestIntoStationEntry) {
-                shoranurTermExitBarrierLatchOpen = true
-            }
-        } else {
-            if (newPos.x < 115.5f || newPos.x > 141.5f || newPos.z !in 3098.0f..3114.0f) {
-                shoranurTermExitBarrierLatchOpen = false
-            }
-        }
-        val shorTermExitTarget = if (shoranurTermExitBarrierLatchOpen) 1f else 0f
-        val nextShoranurTermExitFrac = when {
-            s.shoranurTermExitBarrierOpenFrac < shorTermExitTarget ->
-                min(shorTermExitTarget, s.shoranurTermExitBarrierOpenFrac + exitStep)
-            s.shoranurTermExitBarrierOpenFrac > shorTermExitTarget ->
-                max(shorTermExitTarget, s.shoranurTermExitBarrierOpenFrac - exitStep)
-            else -> shorTermExitTarget
-        }
+        val entryStep = 2.8f * dt
+        val exitStep = 2.8f * dt
+        val nextEntryBarrierFrac = 1f
+        val nextExitBarrierFrac = 1f
+        val nextVadakkeEntryFrac = 1f
+        val nextVadakkeExitFrac = 1f
+        val nextStationEntryFrac = 1f
+        val nextStationExitFrac = 1f
+        val nextShoranurTermEntryFrac = 1f
+        val nextShoranurTermExitFrac = 1f
 
         // 4F. Shoranur Junction Railway Station Boom Barriers (East Wall X=74: South ENTRY Z=3192..3204 Westbound, North EXIT Z=3266..3278 Eastbound)
         if (!shoranurStationEntryBarrierLatchOpen) {
@@ -1485,6 +1267,7 @@ class ThrissurSimViewModel : ViewModel() {
         }
 
         // 4I. Real-Time District AI Road Traffic + Paliyekkara/Nattika Toll Queues + Muthuvara LC-14 Railway Gate Blocks
+        val trafficAiStartNs = System.nanoTime()
         val trafficTelemetry = ThrissurTrafficSystem.step(
             dt = dt,
             simTimeSec = simTimeAccumulator,
@@ -1499,6 +1282,7 @@ class ThrissurSimViewModel : ViewModel() {
             playerNattikaLane = nattikaTollActiveLane,
             playerNattikaOpenFrac = nextNattikaTollBarrierFrac
         )
+        val trafficAiMs = (System.nanoTime() - trafficAiStartNs) * 1e-6f
         if (collisionBannerHoldSec <= 0f && trafficTelemetry.activeBlockBanner != null && newBanner == s.statusBanner) {
             newBanner = trafficTelemetry.activeBlockBanner
         }
@@ -1571,7 +1355,7 @@ class ThrissurSimViewModel : ViewModel() {
                 hypot(newPos.x - (-4500f), newPos.z - 1080f) < 85f -> "Chavakkad Beach & Azhi Estuary"
                 hypot(newPos.x - (-2220f), newPos.z - (-2410f)) < 85f -> "Triprayar - Nattika Beach Terminus"
                 newPos.x in 84f..100f && newPos.z in 1515f..1845f -> "Wadakkanchery Railway Overbridge (ROB) • SH 22"
-                newPos.x in 78f..128f && newPos.z in 1845f..1965f -> "Wadakkanchery Town • SH 22"
+                newPos.x in 76f..128f && newPos.z in 1845f..2030f -> "Wadakkanchery Town • SH 22"
                 newPos.x in 126f..196f && newPos.z in 3015f..3135f -> {
                     if (newPos.x in 156f..178f && newPos.z in 3048f..3098f) {
                         val bayIdx = (((newPos.z - 3048.4f) / SHORANUR_TERM_BAY_PITCH_Z).toInt() + 1).coerceIn(1, 8)
@@ -1839,6 +1623,10 @@ class ThrissurSimViewModel : ViewModel() {
                 statusBanner = newBanner
             )
         }
+        RenderPerformanceTelemetry.recordPhysicsStepMs(
+            totalMs = (System.nanoTime() - physStartNs) * 1e-6f,
+            trafficAiMs = trafficAiMs
+        )
     }
 
     // =========================================================================
@@ -1953,8 +1741,10 @@ class ThrissurSimViewModel : ViewModel() {
         val busHalfWid = 1.24f
         var dieselCorners = 0
         var petrolCorners = 0
-        for (signL in intArrayOf(-1, 1)) {
-            for (signW in intArrayOf(-1, 1)) {
+        var signL = -1
+        while (signL <= 1) {
+            var signW = -1
+            while (signW <= 1) {
                 val cWx = busPos.x + busFwdX * (signL * busHalfLen) + busRightX * (signW * busHalfWid)
                 val cWz = busPos.z + busFwdZ * (signL * busHalfLen) + busRightZ * (signW * busHalfWid)
                 val cdx = cWx - nearest.cx
@@ -1971,7 +1761,9 @@ class ThrissurSimViewModel : ViewModel() {
                 ) {
                     petrolCorners++
                 }
+                signW += 2
             }
+            signL += 2
         }
 
         val parkedSlotSide: FuelType? = when {
@@ -2082,11 +1874,11 @@ class ThrissurSimViewModel : ViewModel() {
         )
         val holsterY = nearest.baseY + ThrissurFuelStationSystem.DISPENSER_HOLSTER_Y
 
-        // Worker stand position right beside the side holster (clear of the 24cm raised island curb!)
+        // Worker stand position right beside the side holster (clear of the 24cm raised island curb, comfortable <0.48m reach!)
         val (workerAtPumpWx, workerAtPumpWz) = stationLocalToWorld(
             nearest,
-            activeDispenserX + hoseSideSign * 0.86f,
-            activeIslandZ + slotDir * 0.72f
+            activeDispenserX + hoseSideSign * 0.90f,
+            activeIslandZ + slotDir * 0.66f
         )
 
         // Exact side of the 12m Hino RM2 bus facing the active pump island
@@ -2107,13 +1899,13 @@ class ThrissurSimViewModel : ViewModel() {
         val fillerY = busPos.y + ThrissurFuelStationSystem.BUS_FUEL_DOOR_CENTER_Y
 
         // Ergonomic worker stand position beside bus fuel tank:
-        //   - 0.56m outward from bus wall (within natural 2-bone right-arm reach; zero bus/door clipping!)
-        //   - Shifted 0.16m toward worker's left so their RIGHT shoulder aligns dead-center with the filler hole!
+        //   - 0.53m outward from bus wall (clear of swinging 0.34m fuel door; natural <0.50m right-arm reach!)
+        //   - Shifted +pumpSideSign * 0.18m away from door hinge so the swinging door never brushes the worker's body
         //   - Clamped safely clear of the raised concrete pump island curb (|lz - activeIslandZ| >= 0.76m)
-        val rawTankStandWx = busPos.x + wallOutX * (ThrissurFuelStationSystem.BUS_SIDE_WALL_X + 0.56f) +
-            busFwdX * (fillerLongOffset + pumpSideSign * 0.16f)
-        val rawTankStandWz = busPos.z + wallOutZ * (ThrissurFuelStationSystem.BUS_SIDE_WALL_X + 0.56f) +
-            busFwdZ * (fillerLongOffset + pumpSideSign * 0.16f)
+        val rawTankStandWx = busPos.x + wallOutX * (ThrissurFuelStationSystem.BUS_SIDE_WALL_X + 0.53f) +
+            busFwdX * (fillerLongOffset + pumpSideSign * 0.18f)
+        val rawTankStandWz = busPos.z + wallOutZ * (ThrissurFuelStationSystem.BUS_SIDE_WALL_X + 0.53f) +
+            busFwdZ * (fillerLongOffset + pumpSideSign * 0.18f)
         val tRelX = rawTankStandWx - nearest.cx
         val tRelZ = rawTankStandWz - nearest.cz
         val tLx = tRelX * nearest.cosYaw + tRelZ * nearest.sinYaw
@@ -2134,10 +1926,25 @@ class ThrissurSimViewModel : ViewModel() {
         if (slotDir < 0f && gLz > minIslandClearZ) gLz = minIslandClearZ
         val (workerGreetWx, workerGreetWz) = stationLocalToWorld(nearest, gLx, gLz)
 
-        // Helper: Exact 3D world position of the hinged bus fuel door's handle at any open fraction [0..1]
-        // Door hinge is on the opposite vertical edge from the worker's stance (`hingeSign = -pumpSideSign`)
-        // so the door swings cleanly OUTWARD and AWAY from the worker without ever clipping!
-        fun fuelDoorHandleWorld(openFrac: Float): Vec3 {
+        // Helpers: Exact 3D world position, outward exterior normal, and tangential hand aim of the hinged
+        // bus fuel door handle at any open fraction [0..1].
+        // Using aim = cross(worldUp, doorNorm) ensures:
+        //   - Inner palm (-hy) faces -doorNorm (flush against the raised exterior pull handle)
+        //   - Back of hand (+hy) faces +doorNorm (strictly outside the door)
+        //   - Fingers (-hx) lie 100% tangential along the door panel — ZERO penetration into door or bus body!
+        fun fuelDoorNormalWorld(openFrac: Float): Vec3 {
+            val hingeSign = -pumpSideSign
+            val maxRad = Math.toRadians(ThrissurFuelStationSystem.BUS_FUEL_DOOR_MAX_OPEN_DEG.toDouble()).toFloat()
+            val theta = openFrac.coerceIn(0f, 1f) * maxRad
+            val doorNormX = pumpSideSign * cos(theta)
+            val doorNormZ = hingeSign * sin(theta)
+            val wx = busRightX * doorNormX + busFwdX * doorNormZ
+            val wz = busRightZ * doorNormX + busFwdZ * doorNormZ
+            val len = hypot(wx, wz).coerceAtLeast(1e-4f)
+            return Vec3(wx / len, 0f, wz / len)
+        }
+
+        fun fuelDoorHandleWorld(openFrac: Float, extraOutOffset: Float = 0f): Vec3 {
             val hingeSign = -pumpSideSign
             val halfW = ThrissurFuelStationSystem.BUS_FUEL_DOOR_WIDTH * 0.5f
             val maxRad = Math.toRadians(ThrissurFuelStationSystem.BUS_FUEL_DOOR_MAX_OPEN_DEG.toDouble()).toFloat()
@@ -2146,15 +1953,15 @@ class ThrissurSimViewModel : ViewModel() {
             val cosT = cos(theta)
             val hingeLocalX = pumpSideSign * (ThrissurFuelStationSystem.BUS_SIDE_WALL_X + 0.006f)
             val hingeLocalZ = fillerLongOffset + hingeSign * halfW
-            // Leaf vector runs from hinge toward latch edge (-hingeSign when closed, swinging outward along pumpSideSign)
             val leafDirX = pumpSideSign * sinT
             val leafDirZ = -hingeSign * cosT
-            // Exterior door normal (outward from bus when closed)
             val doorNormX = pumpSideSign * cosT
             val doorNormZ = hingeSign * sinT
             val handleDist = ThrissurFuelStationSystem.BUS_FUEL_DOOR_WIDTH * 0.84f
-            val hLx = hingeLocalX + leafDirX * handleDist + doorNormX * 0.022f
-            val hLz = hingeLocalZ + leafDirZ * handleDist + doorNormZ * 0.022f
+            // Door thickness (0.015m) + raised pull handle (0.016m) + palm clearance (0.016m) = 0.047m outside interior face
+            val nOff = 0.047f + extraOutOffset
+            val hLx = hingeLocalX + leafDirX * handleDist + doorNormX * nOff
+            val hLz = hingeLocalZ + leafDirZ * handleDist + doorNormZ * nOff
             return Vec3(
                 x = busPos.x + busRightX * hLx + busFwdX * hLz,
                 y = busPos.y + ThrissurFuelStationSystem.BUS_FUEL_DOOR_CENTER_Y,
@@ -2163,29 +1970,58 @@ class ThrissurSimViewModel : ViewModel() {
         }
 
         // Exact palm grip positions for pre-insertion alignment and deep nozzle insertion inside the tank opening:
-        // Spout tip sits at `P_palm + aimDir * 0.340f + up * 0.030f`, so:
-        //   - At inserted palm (`-0.230m` along intoTank), spout tip penetrates 11cm INSIDE the dark tank hole!
-        //   - At pre-insert palm (`-0.420m` along intoTank), spout tip aligns coaxially 8cm outside the hole!
+        // Spout tip sits at `P_palm + tankAim * 0.355f + tankUp * 0.055f`, so:
+        //   - At inserted palm (`-0.275m` along tankAim, `-0.055m` along tankUp), spout enters dead-center through
+        //     the tank opening plane (0.0mm error!) and reaches 8.0cm inside while hand & guard stay >15cm outside wall!
+        //   - At pre-insert palm (`-0.435m` along tankAim, `-0.055m` along tankUp), spout aligns coaxially 8.0cm outside!
         val nozzleAimY = -0.09f
         val nozzleAimNorm = sqrt(intoTankX * intoTankX + nozzleAimY * nozzleAimY + intoTankZ * intoTankZ)
         val tankAimX = intoTankX / nozzleAimNorm
         val tankAimY = nozzleAimY / nozzleAimNorm
         val tankAimZ = intoTankZ / nozzleAimNorm
 
-        val palmInsertedX = fillerWx - tankAimX * 0.230f
-        val palmInsertedY = fillerY - tankAimY * 0.230f - 0.030f
-        val palmInsertedZ = fillerWz - tankAimZ * 0.230f
+        var tankUpX = -tankAimX * tankAimY
+        var tankUpY = 1f - tankAimY * tankAimY
+        var tankUpZ = -tankAimZ * tankAimY
+        val tankUpLen = sqrt(tankUpX * tankUpX + tankUpY * tankUpY + tankUpZ * tankUpZ).coerceAtLeast(1e-4f)
+        tankUpX /= tankUpLen; tankUpY /= tankUpLen; tankUpZ /= tankUpLen
 
-        val palmPreInsertX = fillerWx - tankAimX * 0.420f
-        val palmPreInsertY = fillerY - tankAimY * 0.420f - 0.025f
-        val palmPreInsertZ = fillerWz - tankAimZ * 0.420f
+        val palmInsertedX = fillerWx - tankAimX * 0.275f - tankUpX * 0.055f
+        val palmInsertedY = fillerY - tankAimY * 0.275f - tankUpY * 0.055f
+        val palmInsertedZ = fillerWz - tankAimZ * 0.275f - tankUpZ * 0.055f
 
-        // Direction from pump stand toward side holster (for natural wrist alignment when picking up / docking nozzle)
-        val toHolsterDx = holsterWx - workerAtPumpWx
-        val toHolsterDz = holsterWz - workerAtPumpWz
-        val toHolsterLen = hypot(toHolsterDx, toHolsterDz).coerceAtLeast(0.01f)
-        val holsterAimX = toHolsterDx / toHolsterLen
-        val holsterAimZ = toHolsterDz / toHolsterLen
+        val palmPreInsertX = fillerWx - tankAimX * 0.435f - tankUpX * 0.055f
+        val palmPreInsertY = fillerY - tankAimY * 0.435f - tankUpY * 0.055f
+        val palmPreInsertZ = fillerWz - tankAimZ * 0.435f - tankUpZ * 0.055f
+
+        // Exact docked nozzle holster orientation (MUST match ThrissurGlWorldRenderer docked holster to 0.0°!)
+        val dispOutX = hoseSideSign * nearest.cosYaw
+        val dispOutZ = hoseSideSign * nearest.sinYaw
+        val rawDockAimX = -dispOutX * 0.62f
+        val rawDockAimY = 0.78f
+        val rawDockAimZ = -dispOutZ * 0.62f
+        val dockAimLen = sqrt(rawDockAimX * rawDockAimX + rawDockAimY * rawDockAimY + rawDockAimZ * rawDockAimZ).coerceAtLeast(1e-4f)
+        val dockAimX = rawDockAimX / dockAimLen
+        val dockAimY = rawDockAimY / dockAimLen
+        val dockAimZ = rawDockAimZ / dockAimLen
+
+        // Helper: Natural waist-height right-side nozzle carry target (keeps nozzle strictly clear of body/legs!)
+        fun computeCarryNozzlePose(walkBob: Float): FloatArray {
+            val wFwdX = sin(activeWorkerYaw)
+            val wFwdZ = cos(activeWorkerYaw)
+            // Worker local -X (worker's right side) maps to (-cosY, 0, +sinY) in world space
+            val wRightX = -cos(activeWorkerYaw)
+            val wRightZ = sin(activeWorkerYaw)
+            val cx = activeWorkerX + wRightX * 0.24f + wFwdX * 0.34f
+            val cy = workerBaseY + 1.08f + walkBob
+            val cz = activeWorkerZ + wRightZ * 0.24f + wFwdZ * 0.34f
+            var ax = wFwdX * 0.96f - wRightX * 0.14f
+            var ay = -0.06f
+            var az = wFwdZ * 0.96f - wRightZ * 0.14f
+            val al = sqrt(ax * ax + ay * ay + az * az).coerceAtLeast(1e-4f)
+            ax /= al; ay /= al; az /= al
+            return floatArrayOf(cx, cy, cz, ax, ay, az)
+        }
 
         val homeWx = if (isDiesel) dieselHomeWx else petrolHomeWx
         val homeWz = if (isDiesel) dieselHomeWz else petrolHomeWz
@@ -2240,6 +2076,7 @@ class ThrissurSimViewModel : ViewModel() {
         var ikAimY = tankAimY
         var ikAimZ = tankAimZ
         var torsoLeanRad = 0f
+        var hipDropM = 0f
 
         when (phase) {
             RefuelPhase.NONE, RefuelPhase.APPROACH_PROMPT -> {
@@ -2328,7 +2165,7 @@ class ThrissurSimViewModel : ViewModel() {
             }
 
             // =========================================================================
-            // STEP 2: REACH DOOR HANDLE & SMOOTHLY ROTATE HINGED FUEL DOOR OPEN (0° -> 112°)
+            // STEP 2: REACH DOOR HANDLE & SMOOTHLY ROTATE HINGED FUEL DOOR OPEN (0° -> 108°)
             // =========================================================================
             RefuelPhase.OPENING_FUEL_DOOR -> {
                 refuelPhaseTimerSec += dt
@@ -2336,26 +2173,32 @@ class ThrissurSimViewModel : ViewModel() {
                 activeAnim = WorkerAnimState.OPENING_DOOR
 
                 val reachT = smoothStep01(refuelPhaseTimerSec / 0.48f)
-                val swingT = smoothStep01((refuelPhaseTimerSec - 0.48f) / 0.82f)
-                val retractT = smoothStep01((refuelPhaseTimerSec - 1.32f) / 0.36f)
+                val swingT = smoothStep01((refuelPhaseTimerSec - 0.50f) / 0.84f)
+                val retractT = smoothStep01((refuelPhaseTimerSec - 1.38f) / 0.36f)
 
-                if (refuelPhaseTimerSec >= 0.46f && !fuelDoorSoundPlayed) {
+                if (refuelPhaseTimerSec >= 0.48f && !fuelDoorSoundPlayed) {
                     fuelDoorSoundPlayed = true
                     fuelVoiceManager?.playFuelDoorLatchSound(opening = true)
                 }
 
                 fuelDoorOpenFrac = swingT
-                val handlePos = fuelDoorHandleWorld(fuelDoorOpenFrac)
+                val doorNorm = fuelDoorNormalWorld(fuelDoorOpenFrac)
+                // Approach & retract cleanly along +doorNorm so hand NEVER brushes the door or bus body!
+                val standoffOut = 0.095f * (1f - reachT) + 0.115f * retractT
+                val handlePos = fuelDoorHandleWorld(fuelDoorOpenFrac, extraOutOffset = standoffOut)
+                // Tangential hand aim = cross(worldUp, doorNorm) = (doorNorm.z, 0, -doorNorm.x):
+                // Palm underside faces -doorNorm flush on handle exterior; fingers lie 100% parallel to door!
                 ikWeight = reachT * (1f - retractT)
                 ikTargetX = handlePos.x
                 ikTargetY = handlePos.y
                 ikTargetZ = handlePos.z
-                ikAimX = intoTankX
-                ikAimY = -0.18f
-                ikAimZ = intoTankZ
-                torsoLeanRad = 0.14f * ikWeight
+                ikAimX = doorNorm.z
+                ikAimY = 0f
+                ikAimZ = -doorNorm.x
+                torsoLeanRad = 0.24f * ikWeight
+                hipDropM = 0.045f * ikWeight
 
-                if (refuelPhaseTimerSec >= 1.72f) {
+                if (refuelPhaseTimerSec >= 1.78f) {
                     fuelDoorOpenFrac = 1f
                     phase = RefuelPhase.WALKING_TO_PUMP_FOR_NOZZLE
                     refuelPhaseTimerSec = 0f
@@ -2386,7 +2229,7 @@ class ThrissurSimViewModel : ViewModel() {
             }
 
             // =========================================================================
-            // STEP 3B: REACH SIDE HOLSTER, GRIP NOZZLE HANDLE & LIFT OUT SMOOTHLY
+            // STEP 3B: REACH SIDE HOLSTER, GRIP NOZZLE HANDLE AT EXACT DOCKED POSE & LIFT OUT SMOOTHLY
             // =========================================================================
             RefuelPhase.PICKING_UP_NOZZLE -> {
                 refuelPhaseTimerSec += dt
@@ -2394,32 +2237,45 @@ class ThrissurSimViewModel : ViewModel() {
                 faceWorkerToward(holsterWx, holsterWz, dt)
                 activeAnim = WorkerAnimState.REACHING_PUMP
 
-                val reachT = smoothStep01(refuelPhaseTimerSec / 0.52f)
-                val liftT = smoothStep01((refuelPhaseTimerSec - 0.54f) / 0.62f)
-                val settleT = smoothStep01((refuelPhaseTimerSec - 1.05f) / 0.25f)
+                val reachT = smoothStep01(refuelPhaseTimerSec / 0.48f)
+                val liftT = smoothStep01((refuelPhaseTimerSec - 0.50f) / 0.42f)
+                val carryBlendT = smoothStep01((refuelPhaseTimerSec - 0.88f) / 0.42f)
 
-                if (refuelPhaseTimerSec >= 0.52f && !nozzleActionSoundPlayed) {
+                if (refuelPhaseTimerSec >= 0.48f && !nozzleActionSoundPlayed) {
                     nozzleActionSoundPlayed = true
                     fuelVoiceManager?.playNozzleClick(inserting = true)
                 }
 
-                val grabbed = refuelPhaseTimerSec >= 0.52f
+                val grabbed = refuelPhaseTimerSec >= 0.48f
                 holdingNozzle = grabbed
                 nozzleDocked = !grabbed
 
-                // Smoothly lift nozzle up (+12cm) and out toward worker (+26cm) from side holster
-                val carryTargetX = holsterWx - holsterAimX * 0.26f
-                val carryTargetY = holsterY + 0.08f
-                val carryTargetZ = holsterWz - holsterAimZ * 0.26f
+                // Stage 1 (0..0.48s): Hand approaches exact docked holster from +dispOut so palm lands seamlessly
+                // Stage 2 (0.50..0.92s): Lift straight up (+13cm) & outward (+18cm) clear of holster cradle
+                // Stage 3 (0.88..1.30s): Smoothly lower & rotate into waist carry pose (0.0° snap into walk!)
+                val hoverX = holsterWx + dispOutX * 0.18f
+                val hoverY = holsterY + 0.13f
+                val hoverZ = holsterWz + dispOutZ * 0.18f
+                val carryPose = computeCarryNozzlePose(walkBob = 0f)
 
-                ikWeight = reachT * (1f - settleT * 0.72f)
-                ikTargetX = holsterWx + (carryTargetX - holsterWx) * liftT
-                ikTargetY = holsterY + (carryTargetY - holsterY) * liftT
-                ikTargetZ = holsterWz + (carryTargetZ - holsterWz) * liftT
-                ikAimX = holsterAimX
-                ikAimY = -0.15f + 0.10f * liftT
-                ikAimZ = holsterAimZ
-                torsoLeanRad = 0.11f * (1f - liftT) * reachT
+                val approachOut = 0.12f * (1f - reachT)
+                val liftedX = holsterWx + dispOutX * approachOut + (hoverX - holsterWx) * liftT
+                val liftedY = holsterY + (hoverY - holsterY) * liftT
+                val liftedZ = holsterWz + dispOutZ * approachOut + (hoverZ - holsterWz) * liftT
+
+                ikWeight = if (grabbed) 1f else reachT
+                ikTargetX = liftedX + (carryPose[0] - liftedX) * carryBlendT
+                ikTargetY = liftedY + (carryPose[1] - liftedY) * carryBlendT
+                ikTargetZ = liftedZ + (carryPose[2] - liftedZ) * carryBlendT
+
+                val rawAx = dockAimX + (carryPose[3] - dockAimX) * carryBlendT
+                val rawAy = dockAimY + (carryPose[4] - dockAimY) * carryBlendT
+                val rawAz = dockAimZ + (carryPose[5] - dockAimZ) * carryBlendT
+                val rawAl = sqrt(rawAx * rawAx + rawAy * rawAy + rawAz * rawAz).coerceAtLeast(1e-4f)
+                ikAimX = rawAx / rawAl
+                ikAimY = rawAy / rawAl
+                ikAimZ = rawAz / rawAl
+                torsoLeanRad = 0.18f * reachT * (1f - carryBlendT)
 
                 if (refuelPhaseTimerSec >= 1.32f) {
                     phase = RefuelPhase.WALKING_TO_TANK_WITH_NOZZLE
@@ -2429,23 +2285,34 @@ class ThrissurSimViewModel : ViewModel() {
             }
 
             // =========================================================================
-            // STEP 4A: WALK BACK TO BUS FUEL TANK CARRYING NOZZLE WITH DYNAMIC HOSE
+            // STEP 4A: WALK BACK TO BUS FUEL TANK CARRYING NOZZLE WITH CONTINUOUS IK
             // =========================================================================
             RefuelPhase.WALKING_TO_TANK_WITH_NOZZLE -> {
                 refuelPhaseTimerSec += dt
                 fuelDoorOpenFrac = 1f
                 holdingNozzle = true
                 nozzleDocked = false
-                val arrived = moveWorkerToward(workerAtTankWx, workerAtTankWz, speedMps = 1.50f, dt = dt)
+                val arrived = moveWorkerToward(workerAtTankWx, workerAtTankWz, speedMps = 1.48f, dt = dt)
                 activeAnim = if (arrived) WorkerAnimState.HOLDING_NOZZLE_IDLE else WorkerAnimState.WALKING
                 if (arrived) {
                     faceWorkerToward(fillerWx, fillerWz, dt * 1.4f)
                 }
+                val walkBob = if (arrived) 0f else abs(sin(activeWorkerWalkPhase * 6.8f)) * 0.018f
+                val carryPose = computeCarryNozzlePose(walkBob = walkBob)
+                ikWeight = 1f
+                ikTargetX = carryPose[0]
+                ikTargetY = carryPose[1]
+                ikTargetZ = carryPose[2]
+                ikAimX = carryPose[3]
+                ikAimY = carryPose[4]
+                ikAimZ = carryPose[5]
+                torsoLeanRad = 0.06f
+
                 val desiredYaw = atan2(fillerWx - activeWorkerX, fillerWz - activeWorkerZ)
                 var yawErr = desiredYaw - activeWorkerYaw
                 while (yawErr > PI) yawErr -= (2.0 * PI).toFloat()
                 while (yawErr < -PI) yawErr += (2.0 * PI).toFloat()
-                if ((arrived && abs(yawErr) < 0.16f) || refuelPhaseTimerSec >= 3.2f) {
+                if ((arrived && abs(yawErr) < 0.14f) || refuelPhaseTimerSec >= 3.2f) {
                     phase = RefuelPhase.INSERTING_NOZZLE
                     refuelPhaseTimerSec = 0f
                     nozzleActionSoundPlayed = false
@@ -2463,25 +2330,35 @@ class ThrissurSimViewModel : ViewModel() {
                 faceWorkerToward(fillerWx, fillerWz, dt)
                 activeAnim = WorkerAnimState.HOLDING_NOZZLE_IDLE
 
-                val alignT = smoothStep01(refuelPhaseTimerSec / 0.52f)
-                val insertT = smoothStep01((refuelPhaseTimerSec - 0.52f) / 0.68f)
+                val alignT = smoothStep01(refuelPhaseTimerSec / 0.56f)
+                val insertT = smoothStep01((refuelPhaseTimerSec - 0.56f) / 0.72f)
+                val carryPose = computeCarryNozzlePose(walkBob = 0f)
 
-                ikWeight = alignT
-                ikTargetX = palmPreInsertX + (palmInsertedX - palmPreInsertX) * insertT
-                ikTargetY = palmPreInsertY + (palmInsertedY - palmPreInsertY) * insertT
-                ikTargetZ = palmPreInsertZ + (palmInsertedZ - palmPreInsertZ) * insertT
-                ikAimX = tankAimX
-                ikAimY = tankAimY
-                ikAimZ = tankAimZ
+                val preX = carryPose[0] + (palmPreInsertX - carryPose[0]) * alignT
+                val preY = carryPose[1] + (palmPreInsertY - carryPose[1]) * alignT
+                val preZ = carryPose[2] + (palmPreInsertZ - carryPose[2]) * alignT
+
+                ikWeight = 1f
+                ikTargetX = preX + (palmInsertedX - palmPreInsertX) * insertT
+                ikTargetY = preY + (palmInsertedY - palmPreInsertY) * insertT
+                ikTargetZ = preZ + (palmInsertedZ - palmPreInsertZ) * insertT
+
+                val rawAx = carryPose[3] + (tankAimX - carryPose[3]) * alignT
+                val rawAy = carryPose[4] + (tankAimY - carryPose[4]) * alignT
+                val rawAz = carryPose[5] + (tankAimZ - carryPose[5]) * alignT
+                val rawAl = sqrt(rawAx * rawAx + rawAy * rawAy + rawAz * rawAz).coerceAtLeast(1e-4f)
+                ikAimX = rawAx / rawAl
+                ikAimY = rawAy / rawAl
+                ikAimZ = rawAz / rawAl
                 nozzleInsertedFrac = insertT
-                torsoLeanRad = 0.12f * alignT
+                torsoLeanRad = 0.06f + 0.12f * alignT
 
-                if (refuelPhaseTimerSec >= 1.18f && !nozzleActionSoundPlayed) {
+                if (refuelPhaseTimerSec >= 1.24f && !nozzleActionSoundPlayed) {
                     nozzleActionSoundPlayed = true
                     fuelVoiceManager?.playNozzleClick(inserting = true)
                     fuelVoiceManager?.startFuelFlowSound()
                 }
-                if (refuelPhaseTimerSec >= 1.28f) {
+                if (refuelPhaseTimerSec >= 1.32f) {
                     phase = RefuelPhase.FUELING_IN_PROGRESS
                     refuelPhaseTimerSec = 0f
                     speakerLabel = selectedFuel.attendantTitle.uppercase(Locale.ROOT)
@@ -2490,7 +2367,7 @@ class ThrissurSimViewModel : ViewModel() {
             }
 
             // =========================================================================
-            // STEP 5: REFUELLING IN PROGRESS (STABLE POSE, NOZZLE VISIBLY INSIDE TANK)
+            // STEP 5: REFUELLING IN PROGRESS (STABLE POSE, NOZZLE LOCKED CENTER IN TANK)
             // =========================================================================
             RefuelPhase.FUELING_IN_PROGRESS -> {
                 refuelPhaseTimerSec += dt
@@ -2501,8 +2378,8 @@ class ThrissurSimViewModel : ViewModel() {
                 faceWorkerToward(fillerWx, fillerWz, dt)
                 activeAnim = WorkerAnimState.FUELING
 
-                // Keep worker's cupped right hand & nozzle firmly locked inside the bus fuel opening!
-                val microPulse = sin(simTimeAccumulator * 9.5f) * 0.0025f
+                // Keep worker's cupped right hand & nozzle firmly locked dead-center inside the bus fuel opening!
+                val microPulse = sin(simTimeAccumulator * 9.5f) * 0.0012f
                 ikWeight = 1f
                 ikTargetX = palmInsertedX
                 ikTargetY = palmInsertedY + microPulse
@@ -2510,7 +2387,7 @@ class ThrissurSimViewModel : ViewModel() {
                 ikAimX = tankAimX
                 ikAimY = tankAimY
                 ikAimZ = tankAimZ
-                torsoLeanRad = 0.12f
+                torsoLeanRad = 0.18f
 
                 // Smooth realistic flow rate so the integrated pump dispenser meter counts clearly (~5.5-8s)
                 val flowRateLps = (targetL / 6.2f).coerceIn(3.8f, 8.5f)
@@ -2543,7 +2420,7 @@ class ThrissurSimViewModel : ViewModel() {
             }
 
             // =========================================================================
-            // STEP 6A: REMOVE NOZZLE SMOOTHLY STRAIGHT OUT OF FUEL TANK OPENING
+            // STEP 6A: REMOVE NOZZLE SMOOTHLY STRAIGHT OUT OF FUEL TANK TO CARRY POSE
             // =========================================================================
             RefuelPhase.REMOVING_NOZZLE -> {
                 refuelPhaseTimerSec += dt
@@ -2553,38 +2430,59 @@ class ThrissurSimViewModel : ViewModel() {
                 faceWorkerToward(fillerWx, fillerWz, dt)
                 activeAnim = WorkerAnimState.HOLDING_NOZZLE_IDLE
 
-                val pullT = smoothStep01(refuelPhaseTimerSec / 0.68f)
-                val releaseIkT = smoothStep01((refuelPhaseTimerSec - 0.68f) / 0.36f)
+                val pullT = smoothStep01(refuelPhaseTimerSec / 0.66f)
+                val toCarryT = smoothStep01((refuelPhaseTimerSec - 0.66f) / 0.48f)
+                val carryPose = computeCarryNozzlePose(walkBob = 0f)
 
-                ikWeight = 1f - releaseIkT
-                ikTargetX = palmInsertedX + (palmPreInsertX - palmInsertedX) * pullT
-                ikTargetY = palmInsertedY + (palmPreInsertY - palmInsertedY) * pullT
-                ikTargetZ = palmInsertedZ + (palmPreInsertZ - palmInsertedZ) * pullT
-                ikAimX = tankAimX
-                ikAimY = tankAimY
-                ikAimZ = tankAimZ
+                val pulledX = palmInsertedX + (palmPreInsertX - palmInsertedX) * pullT
+                val pulledY = palmInsertedY + (palmPreInsertY - palmInsertedY) * pullT
+                val pulledZ = palmInsertedZ + (palmPreInsertZ - palmInsertedZ) * pullT
+
+                ikWeight = 1f
+                ikTargetX = pulledX + (carryPose[0] - pulledX) * toCarryT
+                ikTargetY = pulledY + (carryPose[1] - pulledY) * toCarryT
+                ikTargetZ = pulledZ + (carryPose[2] - pulledZ) * toCarryT
+
+                val rawAx = tankAimX + (carryPose[3] - tankAimX) * toCarryT
+                val rawAy = tankAimY + (carryPose[4] - tankAimY) * toCarryT
+                val rawAz = tankAimZ + (carryPose[5] - tankAimZ) * toCarryT
+                val rawAl = sqrt(rawAx * rawAx + rawAy * rawAy + rawAz * rawAz).coerceAtLeast(1e-4f)
+                ikAimX = rawAx / rawAl
+                ikAimY = rawAy / rawAl
+                ikAimZ = rawAz / rawAl
                 nozzleInsertedFrac = 1f - pullT
-                torsoLeanRad = 0.12f * (1f - releaseIkT)
+                torsoLeanRad = 0.18f - 0.12f * toCarryT
 
-                if (refuelPhaseTimerSec >= 1.08f) {
+                if (refuelPhaseTimerSec >= 1.16f) {
                     phase = RefuelPhase.RETURNING_NOZZLE
                     refuelPhaseTimerSec = 0f
                 }
             }
 
             // =========================================================================
-            // STEP 6B: WALK BACK TO SIDE OF FUEL PUMP WITH NOZZLE
+            // STEP 6B: WALK BACK TO SIDE OF FUEL PUMP WITH CONTINUOUS NOZZLE CARRY IK
             // =========================================================================
             RefuelPhase.RETURNING_NOZZLE -> {
                 refuelPhaseTimerSec += dt
                 fuelDoorOpenFrac = 1f
                 holdingNozzle = true
                 nozzleDocked = false
-                val arrived = moveWorkerToward(workerAtPumpWx, workerAtPumpWz, speedMps = 1.55f, dt = dt)
+                val arrived = moveWorkerToward(workerAtPumpWx, workerAtPumpWz, speedMps = 1.50f, dt = dt)
                 activeAnim = if (arrived) WorkerAnimState.REACHING_PUMP else WorkerAnimState.WALKING
                 if (arrived) {
                     faceWorkerToward(holsterWx, holsterWz, dt * 1.4f)
                 }
+                val walkBob = if (arrived) 0f else abs(sin(activeWorkerWalkPhase * 6.8f)) * 0.018f
+                val carryPose = computeCarryNozzlePose(walkBob = walkBob)
+                ikWeight = 1f
+                ikTargetX = carryPose[0]
+                ikTargetY = carryPose[1]
+                ikTargetZ = carryPose[2]
+                ikAimX = carryPose[3]
+                ikAimY = carryPose[4]
+                ikAimZ = carryPose[5]
+                torsoLeanRad = 0.06f
+
                 val desiredYaw = atan2(holsterWx - activeWorkerX, holsterWz - activeWorkerZ)
                 var yawErr = desiredYaw - activeWorkerYaw
                 while (yawErr > PI) yawErr -= (2.0 * PI).toFloat()
@@ -2597,7 +2495,7 @@ class ThrissurSimViewModel : ViewModel() {
             }
 
             // =========================================================================
-            // STEP 6C: PLACE NOZZLE CLEANLY INTO SIDE HOLSTER & RELEASE
+            // STEP 6C: ALIGN TO SIDE HOLSTER, SEAT NOZZLE AT EXACT DOCKED POSE & RELEASE
             // =========================================================================
             RefuelPhase.PLACING_NOZZLE_IN_HOLDER -> {
                 refuelPhaseTimerSec += dt
@@ -2605,10 +2503,11 @@ class ThrissurSimViewModel : ViewModel() {
                 faceWorkerToward(holsterWx, holsterWz, dt)
                 activeAnim = WorkerAnimState.REACHING_PUMP
 
-                val dockT = smoothStep01(refuelPhaseTimerSec / 0.62f)
-                val retractT = smoothStep01((refuelPhaseTimerSec - 0.66f) / 0.42f)
+                val alignT = smoothStep01(refuelPhaseTimerSec / 0.46f)
+                val seatT = smoothStep01((refuelPhaseTimerSec - 0.46f) / 0.40f)
+                val retractT = smoothStep01((refuelPhaseTimerSec - 0.88f) / 0.38f)
 
-                val dockedNow = refuelPhaseTimerSec >= 0.62f
+                val dockedNow = refuelPhaseTimerSec >= 0.86f
                 if (dockedNow && !nozzleActionSoundPlayed) {
                     nozzleActionSoundPlayed = true
                     fuelVoiceManager?.playNozzleClick(inserting = false)
@@ -2617,20 +2516,31 @@ class ThrissurSimViewModel : ViewModel() {
                 holdingNozzle = !dockedNow
                 nozzleDocked = dockedNow
 
-                val carryTargetX = holsterWx - holsterAimX * 0.26f
-                val carryTargetY = holsterY + 0.08f
-                val carryTargetZ = holsterWz - holsterAimZ * 0.26f
+                val carryPose = computeCarryNozzlePose(walkBob = 0f)
+                val hoverX = holsterWx + dispOutX * 0.18f
+                val hoverY = holsterY + 0.13f
+                val hoverZ = holsterWz + dispOutZ * 0.18f
 
-                ikWeight = (0.35f + 0.65f * dockT) * (1f - retractT)
-                ikTargetX = carryTargetX + (holsterWx - carryTargetX) * dockT
-                ikTargetY = carryTargetY + (holsterY - carryTargetY) * dockT
-                ikTargetZ = carryTargetZ + (holsterWz - carryTargetZ) * dockT
-                ikAimX = holsterAimX
-                ikAimY = -0.05f - 0.10f * dockT
-                ikAimZ = holsterAimZ
-                torsoLeanRad = 0.10f * dockT * (1f - retractT)
+                val preSeatX = carryPose[0] + (hoverX - carryPose[0]) * alignT
+                val preSeatY = carryPose[1] + (hoverY - carryPose[1]) * alignT
+                val preSeatZ = carryPose[2] + (hoverZ - carryPose[2]) * alignT
 
-                if (refuelPhaseTimerSec >= 1.12f) {
+                val pullBackOut = 0.14f * retractT
+                ikWeight = 1f - retractT
+                ikTargetX = preSeatX + (holsterWx - hoverX) * seatT + dispOutX * pullBackOut
+                ikTargetY = preSeatY + (holsterY - hoverY) * seatT
+                ikTargetZ = preSeatZ + (holsterWz - hoverZ) * seatT + dispOutZ * pullBackOut
+
+                val rawAx = carryPose[3] + (dockAimX - carryPose[3]) * alignT
+                val rawAy = carryPose[4] + (dockAimY - carryPose[4]) * alignT
+                val rawAz = carryPose[5] + (dockAimZ - carryPose[5]) * alignT
+                val rawAl = sqrt(rawAx * rawAx + rawAy * rawAy + rawAz * rawAz).coerceAtLeast(1e-4f)
+                ikAimX = rawAx / rawAl
+                ikAimY = rawAy / rawAl
+                ikAimZ = rawAz / rawAl
+                torsoLeanRad = (0.06f + 0.12f * alignT) * (1f - retractT)
+
+                if (refuelPhaseTimerSec >= 1.28f) {
                     phase = RefuelPhase.WALKING_TO_TANK_TO_CLOSE_DOOR
                     refuelPhaseTimerSec = 0f
                 }
@@ -2659,34 +2569,37 @@ class ThrissurSimViewModel : ViewModel() {
             }
 
             // =========================================================================
-            // STEP 6E: GRAB OPEN FUEL DOOR HANDLE & SWING CLOSED AROUND HINGE (112° -> 0°)
+            // STEP 6E: GRAB OPEN FUEL DOOR HANDLE & SWING CLOSED AROUND HINGE (108° -> 0°)
             // =========================================================================
             RefuelPhase.CLOSING_FUEL_DOOR -> {
                 refuelPhaseTimerSec += dt
                 faceWorkerToward(fillerWx, fillerWz, dt)
                 activeAnim = WorkerAnimState.CLOSING_DOOR
 
-                val reachT = smoothStep01(refuelPhaseTimerSec / 0.44f)
-                val closeT = smoothStep01((refuelPhaseTimerSec - 0.44f) / 0.78f)
-                val retractT = smoothStep01((refuelPhaseTimerSec - 1.26f) / 0.34f)
+                val reachT = smoothStep01(refuelPhaseTimerSec / 0.46f)
+                val closeT = smoothStep01((refuelPhaseTimerSec - 0.48f) / 0.80f)
+                val retractT = smoothStep01((refuelPhaseTimerSec - 1.32f) / 0.36f)
 
                 fuelDoorOpenFrac = 1f - closeT
-                if (refuelPhaseTimerSec >= 1.20f && !fuelDoorSoundPlayed) {
+                if (refuelPhaseTimerSec >= 1.24f && !fuelDoorSoundPlayed) {
                     fuelDoorSoundPlayed = true
                     fuelVoiceManager?.playFuelDoorLatchSound(opening = false)
                 }
 
-                val handlePos = fuelDoorHandleWorld(fuelDoorOpenFrac)
+                val doorNorm = fuelDoorNormalWorld(fuelDoorOpenFrac)
+                val standoffOut = 0.095f * (1f - reachT) + 0.115f * retractT
+                val handlePos = fuelDoorHandleWorld(fuelDoorOpenFrac, extraOutOffset = standoffOut)
                 ikWeight = reachT * (1f - retractT)
                 ikTargetX = handlePos.x
                 ikTargetY = handlePos.y
                 ikTargetZ = handlePos.z
-                ikAimX = intoTankX
-                ikAimY = -0.16f
-                ikAimZ = intoTankZ
-                torsoLeanRad = 0.13f * ikWeight
+                ikAimX = doorNorm.z
+                ikAimY = 0f
+                ikAimZ = -doorNorm.x
+                torsoLeanRad = 0.24f * ikWeight
+                hipDropM = 0.045f * ikWeight
 
-                if (refuelPhaseTimerSec >= 1.64f) {
+                if (refuelPhaseTimerSec >= 1.72f) {
                     fuelDoorOpenFrac = 0f
                     phase = RefuelPhase.THANK_YOU_FAREWELL
                     refuelPhaseTimerSec = 0f
@@ -2792,7 +2705,8 @@ class ThrissurSimViewModel : ViewModel() {
                 rightHandAimX = ikAimX,
                 rightHandAimY = ikAimY,
                 rightHandAimZ = ikAimZ,
-                torsoLeanPitchRad = torsoLeanRad
+                torsoLeanPitchRad = torsoLeanRad,
+                hipDropM = hipDropM
             )
         } else {
             FuelWorkerWorldPose(
@@ -2824,7 +2738,8 @@ class ThrissurSimViewModel : ViewModel() {
                 rightHandAimX = ikAimX,
                 rightHandAimY = ikAimY,
                 rightHandAimZ = ikAimZ,
-                torsoLeanPitchRad = torsoLeanRad
+                torsoLeanPitchRad = torsoLeanRad,
+                hipDropM = hipDropM
             )
         } else {
             FuelWorkerWorldPose(
@@ -3262,21 +3177,6 @@ class ThrissurSimViewModel : ViewModel() {
 
     fun setThrottle(pressed: Boolean) {
         val prev = _uiState.value
-        if (pressed && !prev.engineRunning) {
-            enginePromptHoldSec = 2.6f
-            _uiState.update {
-                it.copy(
-                    throttleInput = 0f,
-                    engineStartPromptVisible = !it.isEngineCranking,
-                    statusBanner = if (it.isEngineCranking) {
-                        "Cranking Hino J08E Diesel Engine..."
-                    } else {
-                        "Engine OFF • Press ENGINE START Button"
-                    }
-                )
-            }
-            return
-        }
         if (pressed) {
             idleAudioHoldSec = 3.2f
             ensureEngineAudioStreamStarted()
@@ -3285,12 +3185,17 @@ class ThrissurSimViewModel : ViewModel() {
             }
         }
         _uiState.update { s ->
+            val autoStartEngine = if (pressed && !s.engineRunning) true else s.engineRunning
             val autoReleasePark = if (pressed && s.isParkBrakeActive) false else s.isParkBrakeActive
             val autoGear = if (pressed && s.gear == TransmissionGear.Park) TransmissionGear.Drive else s.gear
-            val banner = if (pressed && s.isParkBrakeActive) {
-                "Park Brake Auto-Released • Departing Sakthan Stand (Bay ${s.parkedBayNumber})"
-            } else s.statusBanner
+            val banner = when {
+                pressed && !s.engineRunning -> "Hino J08E Diesel Auto-Started • Departing Sakthan Stand"
+                pressed && s.isParkBrakeActive -> "Park Brake Auto-Released • Departing Sakthan Stand (Bay ${s.parkedBayNumber})"
+                else -> s.statusBanner
+            }
             s.copy(
+                engineRunning = autoStartEngine,
+                isEngineCranking = if (pressed) false else s.isEngineCranking,
                 throttleInput = if (pressed) 1f else 0f,
                 isParkBrakeActive = autoReleasePark,
                 gear = autoGear,
@@ -3539,6 +3444,14 @@ class ThrissurSimViewModel : ViewModel() {
         _uiState.update { it.copy(isPaused = paused) }
     }
 
+    fun setGraphicsQuality(preset: GraphicsQualityPreset) {
+        _uiState.update { it.copy(graphicsQuality = preset) }
+    }
+
+    fun toggleDebugOverlay() {
+        _uiState.update { it.copy(showDebugOverlay = !it.showDebugOverlay) }
+    }
+
     fun cycleCameraMode() {
         val modes = CameraViewMode.entries
         _uiState.update { s ->
@@ -3608,19 +3521,17 @@ class ThrissurSimViewModel : ViewModel() {
     fun teleportToRoad(index: Int) {
         val s = _uiState.value
         val road = s.roads.getOrNull(index) ?: return
-        val isSakthanStart = road.id == "ROAD_SAKTHAN_TO_SWARAJ"
-        val baySpawn = if (isSakthanStart) createSakthanBaySpawn() else null
-        val spawnFrame = if (!isSakthanStart) {
-            road.frames.firstOrNull { it.cumulativeDist >= 18f } ?: road.frames.firstOrNull()
-        } else null
-        if (!isSakthanStart && spawnFrame == null) return
-        val spawnPos = baySpawn?.first ?: Vec3(
-            spawnFrame!!.pos.x,
-            ShoranurRailwaySystem.computeRoadSurfaceY(spawnFrame.pos.x, spawnFrame.pos.z),
-            spawnFrame.pos.z
+        val spawnFrame = road.frames.firstOrNull { it.cumulativeDist >= 18f } ?: road.frames.firstOrNull() ?: return
+        val spawnLatOff = if (road.widthM >= 7.0f) -1.65f else 0f
+        val sx = spawnFrame.pos.x + spawnFrame.right.x * spawnLatOff
+        val sz = spawnFrame.pos.z + spawnFrame.right.z * spawnLatOff
+        val spawnPos = Vec3(
+            sx,
+            ShoranurRailwaySystem.computeRoadSurfaceY(sx, sz),
+            sz
         )
-        val heading = baySpawn?.second ?: atan2(spawnFrame!!.tangent.x, spawnFrame.tangent.z)
-        val bayNum = baySpawn?.third ?: s.parkedBayNumber
+        val heading = atan2(spawnFrame.tangent.x, spawnFrame.tangent.z)
+        val bayNum = s.parkedBayNumber
         cachedRoadScanIdx = -1
         cachedFrameScanIdx = 0
         entryBarrierLatchOpen = false
@@ -3643,7 +3554,7 @@ class ThrissurSimViewModel : ViewModel() {
         smoothedThrottle = 0f
         smoothedBrake = 0f
         smoothedDisplayRpm = if (s.engineRunning) 650f else 0f
-        ThrissurTrafficSystem.clearVehiclesNear(spawnPos)
+        ThrissurTrafficSystem.clearVehiclesNear(spawnPos, 32f)
         _uiState.update { current ->
             val updated = current.copy(
                 activeRoadIndex = index,
@@ -3670,18 +3581,10 @@ class ThrissurSimViewModel : ViewModel() {
                 isSteeringHeld = false,
                 gear = TransmissionGear.Drive,
                 isParkBrakeActive = false,
-                currentRoadStreetName = if (isSakthanStart) {
-                    "Sakthan Bus Terminal • Bay $bayNum (DEPARTURE)"
-                } else {
-                    road.stepNames.firstOrNull() ?: road.name
-                },
+                currentRoadStreetName = road.stepNames.firstOrNull() ?: road.name,
                 distanceToRouteEndKm = road.realDistanceM / 1000f,
                 showRouteModal = false,
-                statusBanner = if (isSakthanStart) {
-                    "Parked at Sakthan Stand (Bay $bayNum) • Exit via Back Gate onto M.O. Road"
-                } else {
-                    "Spawned on Blender OSM Route: ${road.name}"
-                }
+                statusBanner = "Spawned on Route: ${road.name}"
             )
             snapCameraToBus(updated)
         }
@@ -3929,6 +3832,13 @@ class ThrissurSimViewModel : ViewModel() {
                 streetLabel = "Wadakkanchery Railway Overbridge (ROB) • SH 22",
                 banner = "Wadakkanchery ROB • Crossing Over 2-Track Southern Railway Corridor (WAG-9 7-Coach Trains)"
             )
+            "WADAKKANCHERY_TOWN" -> LandmarkSpawn(
+                roadId = "ROAD_THRISSUR_TO_SHORANUR",
+                pos = Vec3(89.4f, 0.06f, 1860.0f),
+                headingRad = 0f,
+                streetLabel = "Wadakkanchery Town • SH 22",
+                banner = "Wadakkanchery Town • Authentic Kerala Roadside Shops, Chayakada, Textiles & Hotel"
+            )
             "SHORANUR_TERMINAL" -> {
                 val bayNum = 3
                 val bayZ = SHORANUR_TERM_BAY_1_CENTER_Z + (bayNum - 1) * SHORANUR_TERM_BAY_PITCH_Z
@@ -3959,10 +3869,10 @@ class ThrissurSimViewModel : ViewModel() {
             )
             "KUTHIRAN_TUNNEL" -> LandmarkSpawn(
                 roadId = "ROAD_NH544_KUTHIRAN_LEFT_TUBE",
-                pos = Vec3(2072.0f, 0.06f, 1150.2f),
+                pos = Vec3(2062.0f, 0.08f, 1163.5f),
                 headingRad = (PI * 0.5).toFloat(),
                 streetLabel = "Kuthiran 6-Lane Twin Tunnel • West Portal (960m)",
-                banner = "Zone 2 • Kuthiran Twin-Tube Tunnel (955m/944m) • Western Ghats Mountain & 3000-Lux LEDs"
+                banner = "Zone 2 • Kuthiran Twin-Tube Tunnel • Terracotta Brick Portals, Tapered Grass Island & Monsoon Hills"
             )
             "PEECHI_DAM" -> LandmarkSpawn(
                 roadId = "ROAD_PEECHI_DAM_ENTRY",
@@ -5046,6 +4956,8 @@ class ThrissurSimViewModel : ViewModel() {
                 when (material) {
                     ImpactMaterial.CONCRETE_BUILDING, ImpactMaterial.STONE_WALL ->
                         playStaticPcmTrack(cachedBuildingCrashPcm, 22050, 540L, volume = vol)
+                    ImpactMaterial.ROAD_KERB ->
+                        playStaticPcmTrack(cachedTreeHitPcm, 22050, 320L, volume = vol * 0.65f)
                     ImpactMaterial.TREE_WOOD ->
                         playStaticPcmTrack(cachedTreeHitPcm, 22050, 460L, volume = vol)
                     ImpactMaterial.METAL_SIGN_POLE, ImpactMaterial.TRAFFIC_VEHICLE ->

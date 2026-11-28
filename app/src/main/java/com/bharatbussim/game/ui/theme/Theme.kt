@@ -146,8 +146,11 @@ object PremiumFonts {
     @Volatile
     private var oswaldBold: Typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
 
-    private val malayalamBold: Typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-    private val malayalamRegular: Typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+    @Volatile
+    private var malayalamBold: Typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+
+    @Volatile
+    private var malayalamRegular: Typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
 
     fun init(context: Context) {
         if (initialized) return
@@ -168,6 +171,10 @@ object PremiumFonts {
             }
             ResourcesCompat.getFont(appCtx, R.font.oswald)?.let { base ->
                 oswaldBold = Typeface.create(base, Typeface.BOLD)
+            }
+            ResourcesCompat.getFont(appCtx, R.font.noto_sans_malayalam)?.let { base ->
+                malayalamRegular = base
+                malayalamBold = Typeface.create(base, Typeface.BOLD)
             }
             initialized = true
         }

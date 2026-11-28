@@ -478,17 +478,7 @@ internal object Zone5Nh66CoastalRenderer {
         ) {
             drawPath(path, Color(0xFF103B44))
         }
-        // Granite courtyard around Triprayar Sree Rama Temple Water Ghat (East bank, North of Canal)
-        if (rig.buildClippedQuadPath(
-                path,
-                Vec3(-2198f, 0.058f, -2620f),
-                Vec3(-2120f, 0.058f, -2620f),
-                Vec3(-2120f, 0.058f, -2565f),
-                Vec3(-2198f, 0.058f, -2565f)
-            )
-        ) {
-            drawPath(path, Color(0xFFA7A299))
-        }
+        // Legacy Triprayar Sree Rama Temple courtyard removed for clean-slate rebuild.
     }
 
     private fun DrawScope.drawKottapuramLagoonAndTerminusGround(rig: CameraRig, path: Path, camEye: Vec3) {
@@ -504,17 +494,7 @@ internal object Zone5Nh66CoastalRenderer {
         ) {
             drawPath(path, Color(0xFF0C2E3C))
         }
-        // Moothakunnam / Ernakulam Border South Turnaround Bus Bay Apron (West & East flare at Z = -4380..-4470)
-        if (rig.buildClippedQuadPath(
-                path,
-                Vec3(MOOTHAKUNNAM_TERM_X - 30f, 0.056f, -4470f),
-                Vec3(MOOTHAKUNNAM_TERM_X + 30f, 0.056f, -4470f),
-                Vec3(MOOTHAKUNNAM_TERM_X + 30f, 0.056f, -4380f),
-                Vec3(MOOTHAKUNNAM_TERM_X - 30f, 0.056f, -4380f)
-            )
-        ) {
-            drawPath(path, Color(0xFF3E444D))
-        }
+        // Legacy Moothakunnam waiting pavilion pad removed for clean-slate rebuild.
     }
 
     // =========================================================================
@@ -542,14 +522,12 @@ internal object Zone5Nh66CoastalRenderer {
     }
 
     private fun buildAllZone5StaticFaces(roads: List<ThrissurOsmRoad>): List<QuadFace3D> {
-        val out = ArrayList<QuadFace3D>(6400)
-        buildChavakkadSeawallAndBoats3D(out)
+        val out = ArrayList<QuadFace3D>(4096)
+        // Preserved landmarks ONLY: Chettuva Bridge, Nattika Toll Plaza, Canoli Canal Bridge, Kottapuram NW-3 Bridge
         buildChettuvaBackwatersBridgeAndEstuary3D(out)
         buildNattikaTollPlaza3D(out)
         buildTriprayarCanoliCanalBridgeAndTempleGhat3D(out)
         buildKottapuramNw3BridgeAndTerminus3D(out)
-        buildNh66HighwayFurniture3D(out, roads)
-        buildCoastalCorridorScenery3D(out, roads)
         return out
     }
 
@@ -893,12 +871,6 @@ internal object Zone5Nh66CoastalRenderer {
         val cx = CHETTUVA_CENTER_X
         val hw = CHETTUVA_DECK_HALF_W // 9.00m
         val railingTex = Zone3ArchitecturalTextures.createBridgeSlottedRailingSpec()
-        val pwdSign = Zone5ArchitecturalTextures.createZone5PwdBridgeSignSpec(
-            cacheKey = "ZONE5_CHETTUVA_BRIDGE_SIGN",
-            malayalamTitle = "ചേറ്റുവ പാലം • NH 66",
-            englishTitle = "CHETTUVA BACKWATERS BRIDGE",
-            subtitle = "350m ESTUARY SPAN • KERALA PWD / NHAI"
-        )
         val netMeshTex = Zone5ArchitecturalTextures.createChineseNetMeshSpec()
         val houseboatRoofTex = Zone5ArchitecturalTextures.createKettuvallamRoofSpec()
 
@@ -1020,145 +992,9 @@ internal object Zone5Nh66CoastalRenderer {
             lampZ += 40.0f
         }
 
-        // Blue Kerala PWD Bridge Signboards at North & South approaches (strictly outside ±10.8m!)
-        for (sz in floatArrayOf(CHETTUVA_RAMP_NORTH_Z + 6f, CHETTUVA_RAMP_SOUTH_Z - 6f)) {
-            val sx = cx - hw - 2.6f
-            addAxisBox(out, sx - 0.10f, 0.06f, sz - 0.10f, sx + 0.10f, 3.85f, sz + 0.10f, MatGalvanizedDark, MatGalvanized, MatGalvanized)
-            out.add(
-                QuadFace3D(
-                    Vec3(sx - 2.1f, 2.35f, sz),
-                    Vec3(sx + 2.1f, 2.35f, sz),
-                    Vec3(sx + 2.1f, 3.75f, sz),
-                    Vec3(sx - 2.1f, 3.75f, sz),
-                    Color(0xFF0A4E94),
-                    signboard = pwdSign
-                )
-            )
-        }
+        // Chettuva Bridge name boards are provided per-direction via KeralaRoadSignPrefabs (Type 3).
 
-        // C. SPRAWLING TIDAL MANGROVE ISLANDS (KANDAL KAADUKAL) WITH TANGLED AERIAL ROOTS
-        val mangroveIslands = arrayOf(
-            floatArrayOf(-3748f, 275f, 24f, 16f),
-            floatArrayOf(-3785f, 152f, 28f, 18f),
-            floatArrayOf(-3582f, 295f, 26f, 17f),
-            floatArrayOf(-3545f, 175f, 22f, 15f),
-            floatArrayOf(-3842f, 228f, 25f, 19f),
-            floatArrayOf(-3490f, 248f, 30f, 20f)
-        )
-        for ((idx, isl) in mangroveIslands.withIndex()) {
-            val ix = isl[0]; val iz = isl[1]; val rx = isl[2]; val rz = isl[3]
-            // Mud/silt tidal bank emerging above saltwater
-            addAxisBox(out, ix - rx, 0.06f, iz - rz, ix + rx, 0.52f, iz + rz, MatMangroveMud, MatMangroveMud, MatMangroveMud)
-            // Tangled arching aerial stilt roots around island perimeter
-            for (rIdx in 0 until 8) {
-                val ang = (rIdx.toFloat() / 8f) * (2f * PI.toFloat()) + idx * 0.4f
-                val rBaseX = ix + cos(ang) * (rx * 0.85f)
-                val rBaseZ = iz + sin(ang) * (rz * 0.85f)
-                val rOutX = ix + cos(ang) * (rx * 1.12f)
-                val rOutZ = iz + sin(ang) * (rz * 1.12f)
-                addDiagonalBeam(out, Vec3(rBaseX, 1.35f, rBaseZ), Vec3(rOutX, 0.06f, rOutZ), 0.14f, MatMangroveRoot, MatMangroveRoot)
-            }
-            // Layered glossy emerald mangrove canopy domes
-            addAxisBox(out, ix - rx * 0.88f, 0.52f, iz - rz * 0.84f, ix + rx * 0.88f, 3.15f, iz + rz * 0.84f, MatMangroveLeafDark, MatMangroveLeafDark, MatMangroveLeafBright)
-            addAxisBox(out, ix - rx * 0.56f, 3.15f, iz - rz * 0.54f, ix + rx * 0.56f, 5.10f, iz + rz * 0.54f, MatMangroveLeafBright, MatMangroveLeafBright, MatMangroveLeafDark)
-        }
-
-        // D. 4 GIANT TRADITIONAL CHINESE FISHING NETS (CHEENA VALA) WITH TEAK FULCRUMS & STONE COUNTERWEIGHTS!
-        val fishingNets = arrayOf(
-            floatArrayOf(-3704f, 316f, -1f), // West-North bank cantilevered South-West over water
-            floatArrayOf(-3714f, 118f, +1f), // West-South bank cantilevered North-West over water
-            floatArrayOf(-3620f, 314f, -1f), // East-North bank cantilevered South-East over water
-            floatArrayOf(-3616f, 120f, +1f)  // East-South bank cantilevered North-East over water
-        )
-        for (net in fishingNets) {
-            val nx = net[0]
-            val nz = net[1]
-            val dirZ = net[2] // Direction net booms reach over open water
-            // Wooden timber pile jetty platform
-            addAxisBox(out, nx - 2.8f, 0.08f, nz - 2.6f, nx + 2.8f, 1.15f, nz + 2.6f, MatTeakMid, MatTeakDark, MatTeakDark)
-            // Teak A-frame fulcrum posts
-            addDiagonalBeam(out, Vec3(nx - 2.0f, 1.10f, nz), Vec3(nx - 0.8f, 5.4f, nz + dirZ * 1.4f), 0.22f, MatTeakDark, MatTeakMid)
-            addDiagonalBeam(out, Vec3(nx + 2.0f, 1.10f, nz), Vec3(nx + 0.8f, 5.4f, nz + dirZ * 1.4f), 0.22f, MatTeakDark, MatTeakMid)
-            // Twin sweeping cantilevered bamboo main arms arching out 12.5m over the estuary!
-            val tipZ = nz + dirZ * 13.0f
-            val tailZ = nz - dirZ * 4.5f
-            addDiagonalBeam(out, Vec3(nx - 1.2f, 2.2f, tailZ), Vec3(nx - 4.2f, 8.2f, tipZ), 0.16f, MatBamboo, MatBambooDark)
-            addDiagonalBeam(out, Vec3(nx + 1.2f, 2.2f, tailZ), Vec3(nx + 4.2f, 8.2f, tipZ), 0.16f, MatBamboo, MatBambooDark)
-            // Cross bamboo spreader beam & 4 curved drooping ribs holding the square net
-            addDiagonalBeam(out, Vec3(nx - 4.2f, 8.2f, tipZ), Vec3(nx + 4.2f, 8.2f, tipZ), 0.14f, MatBamboo, MatBambooDark)
-            val netCenterZ = nz + dirZ * 12.4f
-            val netHalf = 4.6f
-            // 4 suspension ropes from boom tips down to the dipping square nylon fishing net
-            for (cxOff in floatArrayOf(-netHalf, netHalf)) {
-                for (czOff in floatArrayOf(-netHalf * 0.7f, netHalf * 0.7f)) {
-                    addDiagonalBeam(
-                        out,
-                        Vec3(nx + (if (cxOff < 0f) -4.0f else 4.0f), 8.1f, tipZ),
-                        Vec3(nx + cxOff, 0.75f, netCenterZ + czOff),
-                        0.06f,
-                        MatBambooDark,
-                        MatTeakDark
-                    )
-                }
-            }
-            // Alpha-cutout square dark nylon diamond fishing net dipped cleanly over the estuary water!
-            out.add(
-                QuadFace3D(
-                    Vec3(nx - netHalf, 0.72f, netCenterZ - netHalf * 0.7f),
-                    Vec3(nx + netHalf, 0.72f, netCenterZ - netHalf * 0.7f),
-                    Vec3(nx + netHalf, 0.72f, netCenterZ + netHalf * 0.7f),
-                    Vec3(nx - netHalf, 0.72f, netCenterZ + netHalf * 0.7f),
-                    Color(0xFF1C252E),
-                    signboard = netMeshTex
-                )
-            )
-            // Suspended granite boulder counterweights hanging from the shoreward tail boom
-            for (cwOff in floatArrayOf(-0.9f, 0.0f, 0.9f)) {
-                addDiagonalBeam(out, Vec3(nx + cwOff, 2.3f, tailZ), Vec3(nx + cwOff, 0.85f, tailZ), 0.05f, MatTeakDark, MatTeakDark)
-                addAxisBox(out, nx + cwOff - 0.34f, 0.38f, tailZ - 0.34f, nx + cwOff + 0.34f, 0.92f, tailZ + 0.34f, MatBoulderGrey, MatBoulderDark, MatBoulderWarm)
-            }
-        }
-
-        // E. 3 MOORED LUXURY KERALA HOUSEBOATS (KETTUVALLAM) WITH ARCHED WOVEN BAMBOO ROOFS
-        val houseboats = arrayOf(
-            floatArrayOf(-3628f, 224f),
-            floatArrayOf(-3604f, 188f),
-            floatArrayOf(-3632f, 162f)
-        )
-        for (hb in houseboats) {
-            val hx = hb[0]; val hz = hb[1]
-            // Curved dark-teak wooden Kettuvallam hull
-            addAxisBox(out, hx - 7.8f, 0.14f, hz - 2.15f, hx + 7.8f, 1.32f, hz + 2.15f, MatTeakDark, MatTeakMid, MatTeakDark)
-            // Tapered prow & stern peaks
-            addAxisBox(out, hx - 9.4f, 0.45f, hz - 1.25f, hx - 7.8f, 1.65f, hz + 1.25f, MatTeakMid, MatTeakDark, MatTeakDark)
-            addAxisBox(out, hx + 7.8f, 0.45f, hz - 1.25f, hx + 9.4f, 1.65f, hz + 1.25f, MatTeakMid, MatTeakDark, MatTeakDark)
-            // Open front viewing deck railing
-            addAxisBox(out, hx - 7.6f, 1.32f, hz - 2.0f, hx - 4.6f, 1.98f, hz + 2.0f, MatBamboo, MatTeakMid, MatTeakDark)
-            // Iconic arched woven bamboo & coir thatched roof cabin (Valavara)
-            addAxisBox(out, hx - 4.6f, 1.32f, hz - 1.95f, hx + 6.4f, 3.05f, hz + 1.95f, MatBamboo, MatTeakMid, MatTintedGlass)
-            // Curved bamboo thatched roof pitched crown (textured with woven bamboo!)
-            val roofRidgeY = 4.05f
-            out.add(
-                QuadFace3D(
-                    Vec3(hx - 5.0f, 2.95f, hz - 2.25f),
-                    Vec3(hx + 6.8f, 2.95f, hz - 2.25f),
-                    Vec3(hx + 6.8f, roofRidgeY, hz),
-                    Vec3(hx - 5.0f, roofRidgeY, hz),
-                    MatBamboo,
-                    signboard = houseboatRoofTex
-                )
-            )
-            out.add(
-                QuadFace3D(
-                    Vec3(hx + 6.8f, 2.95f, hz + 2.25f),
-                    Vec3(hx - 5.0f, 2.95f, hz + 2.25f),
-                    Vec3(hx - 5.0f, roofRidgeY, hz),
-                    Vec3(hx + 6.8f, roofRidgeY, hz),
-                    MatBamboo,
-                    signboard = houseboatRoofTex
-                )
-            )
-        }
+        // Legacy mangrove islands, Chinese fishing nets, and houseboats disabled for clean-slate scenery rebuild.
     }
 
     // =========================================================================
@@ -1168,12 +1004,6 @@ internal object Zone5Nh66CoastalRenderer {
         val cx = CANOLI_CENTER_X
         val hw = CANOLI_DECK_HALF_W
         val railingTex = Zone3ArchitecturalTextures.createBridgeSlottedRailingSpec()
-        val canalSign = Zone5ArchitecturalTextures.createZone5PwdBridgeSignSpec(
-            cacheKey = "ZONE5_CANOLI_BRIDGE_SIGN",
-            malayalamTitle = "തൃപ്രയാർ കനോലി കനാൽ പാലം",
-            englishTitle = "TRIPRAYAR CANOLI CANAL BRIDGE",
-            subtitle = "NH 66 • SREE RAMA TEMPLE GHAT"
-        )
         val templePlaque = Zone5ArchitecturalTextures.createTriprayarTemplePlaqueSpec()
 
         // A. Concrete Bridge Deck, Slotted Parapets & Piers over Canoli Canal
@@ -1218,63 +1048,9 @@ internal object Zone5Nh66CoastalRenderer {
             addAxisBox(out, cx - hw, CANOLI_DECK_Y - 1.70f, pz - 1.45f, cx + hw, CANOLI_DECK_Y - 1.12f, pz + 1.45f, MatConcreteDeck, MatConcretePier, MatConcretePierDark)
         }
 
-        // PWD Bridge Signboard at North approach
-        val sx = cx - hw - 2.6f
-        val sz = CANOLI_RAMP_NORTH_Z + 5f
-        addAxisBox(out, sx - 0.10f, 0.06f, sz - 0.10f, sx + 0.10f, 3.85f, sz + 0.10f, MatGalvanizedDark, MatGalvanized, MatGalvanized)
-        out.add(
-            QuadFace3D(
-                Vec3(sx - 2.1f, 2.35f, sz),
-                Vec3(sx + 2.1f, 2.35f, sz),
-                Vec3(sx + 2.1f, 3.75f, sz),
-                Vec3(sx - 2.1f, 3.75f, sz),
-                Color(0xFF0A4E94),
-                signboard = canalSign
-            )
-        )
+        // Triprayar Canoli Bridge name boards are provided per-direction via KeralaRoadSignPrefabs (Type 3).
 
-        // B. TRIPRAYAR SREE RAMA TEMPLE WATER GHAT (MEENOOTU KADAVU) — East Bank right beside Canoli Canal!
-        //    Positioned strictly East of the bridge (X = -2192 .. -2125, Z = -2632 .. -2570)
-        val gx0 = -2192.0f
-        val gx1 = -2134.0f
-        // 6 Broad Stepped Granite & Laterite Ghat Steps descending right down into the Canoli Canal!
-        for (step in 0 until 6) {
-            val stepY = 0.20f + step * 0.24f
-            val stepZ0 = -2631.0f + step * 1.45f
-            val stepZ1 = stepZ0 + 1.65f
-            addAxisBox(out, gx0, 0.04f, stepZ0, gx1, stepY, stepZ1, Color(0xFFB5B0A6), MatLaterite, MatLateriteDark)
-        }
-        // Ornamental laterite & whitewashed ghat pavilion piers flanking the steps
-        for (px in floatArrayOf(gx0 + 1.2f, gx0 + 18f, gx0 + 38f, gx1 - 1.2f)) {
-            addAxisBox(out, px - 0.85f, 0.06f, -2622f, px + 0.85f, 2.35f, -2620.4f, MatTempleCream, MatLaterite, MatLateriteDark)
-        }
-        // Iconic Kerala Temple Gopuram & Nalambalam Facade overlooking the Meenootu Water Ghat!
-        val tcx = -2163.0f
-        val tcz = -2594.0f
-        // Whitewashed granite plinth + Nalambalam outer wall with terracotta roof eaves
-        addAxisBox(out, tcx - 24f, 0.06f, tcz - 14f, tcx + 24f, 3.8f, tcz + 14f, MatTempleCream, MatTempleCream, MatLaterite)
-        // Central Two-Tier Kerala Temple Gopuram Entrance Tower facing the canal!
-        addAxisBox(out, tcx - 8.5f, 0.06f, tcz - 16.5f, tcx + 8.5f, 6.2f, tcz - 10.0f, MatTempleCream, MatTempleCream, MatTeakDark)
-        addSimplePitchedRoof(out, tcx - 10.2f, tcx + 10.2f, tcz - 18.2f, tcz - 8.4f, 6.1f, 9.6f, MatTerracotta)
-        addSimplePitchedRoof(out, tcx - 7.2f, tcx + 7.2f, tcz - 16.4f, tcz - 10.2f, 9.4f, 12.6f, MatTerracotta)
-        // Golden Stupikas on Gopuram ridge
-        for (stX in floatArrayOf(tcx - 2.6f, tcx, tcx + 2.6f)) {
-            addAxisBox(out, stX - 0.22f, 12.55f, tcz - 13.5f, stX + 0.22f, 13.75f, tcz - 13.1f, MatTempleGold, MatTempleGold, MatTempleGold)
-        }
-        // Tall Golden Flagstaff (Kodimaram) & Multi-Tier Brass Deepastambham Oil Lamp in front of Gopuram
-        addAxisBox(out, tcx - 0.34f, 0.06f, tcz - 21.5f, tcx + 0.34f, 16.8f, tcz - 20.8f, MatTempleGold, MatTempleGold, MatTempleGold)
-        addAxisBox(out, tcx + 5.2f, 0.06f, tcz - 21.6f, tcx + 6.4f, 6.4f, tcz - 20.4f, MatTempleGold, Color(0xFFB47808), MatTempleGold)
-        // Sacred Triprayar Sree Rama Temple Meenootu Ghat Signboard facing the NH 66 bridge!
-        out.add(
-            QuadFace3D(
-                Vec3(tcx - 5.2f, 3.8f, tcz - 16.7f),
-                Vec3(tcx + 5.2f, 3.8f, tcz - 16.7f),
-                Vec3(tcx + 5.2f, 5.45f, tcz - 16.7f),
-                Vec3(tcx - 5.2f, 5.45f, tcz - 16.7f),
-                Color(0xFF7F1D1D),
-                signboard = templePlaque
-            )
-        )
+        // Legacy Triprayar Sree Rama Temple & Water Ghat disabled for clean-slate scenery rebuild.
     }
 
     // =========================================================================
@@ -1286,13 +1062,6 @@ internal object Zone5Nh66CoastalRenderer {
         val cx = KOTTAPURAM_CENTER_X
         val hw = KOTTAPURAM_DECK_HALF_W
         val railingTex = Zone3ArchitecturalTextures.createBridgeSlottedRailingSpec()
-        val kottapuramSign = Zone5ArchitecturalTextures.createZone5PwdBridgeSignSpec(
-            cacheKey = "ZONE5_KOTTAPURAM_BRIDGE_SIGN",
-            malayalamTitle = "കൊടുങ്ങല്ലൂർ - കോട്ടപ്പുറം പാലം",
-            englishTitle = "KOTTAPURAM BRIDGE • NW-3",
-            subtitle = "PERIYAR LAGOON • THRISSUR–ERNAKULAM BORDER"
-        )
-        val moothaGantryTex = Zone5ArchitecturalTextures.createMoothakunnamGantrySpec()
 
         // A. Monumental Elevated Haunched Concrete Box-Girder Superstructure (540m total)
         val segs = 36
@@ -1396,40 +1165,8 @@ internal object Zone5Nh66CoastalRenderer {
             lampZ += 42.0f
         }
 
-        // Blue PWD / NHAI Bridge Signboard at North Approach (Kodungallur side)
-        val sx = cx - hw - 2.8f
-        val sz = KOTTAPURAM_RAMP_NORTH_Z + 6f
-        addAxisBox(out, sx - 0.12f, 0.06f, sz - 0.12f, sx + 0.12f, 4.10f, sz + 0.12f, MatGalvanizedDark, MatGalvanized, MatGalvanized)
-        out.add(
-            QuadFace3D(
-                Vec3(sx - 2.3f, 2.45f, sz),
-                Vec3(sx + 2.3f, 2.45f, sz),
-                Vec3(sx + 2.3f, 3.95f, sz),
-                Vec3(sx - 2.3f, 3.95f, sz),
-                Color(0xFF0A4E94),
-                signboard = kottapuramSign
-            )
-        )
-
-        // C. MOOTHAKUNNAM / ERNAKULAM BORDER OVERHEAD GREEN NHAI GANTRY & COASTAL BUS SHELTER
-        val gz = -4365.0f
-        for (gxSide in floatArrayOf(cx - hw - 2.2f, cx + hw + 2.2f)) {
-            addAxisBox(out, gxSide - 0.35f, 0.06f, gz - 0.35f, gxSide + 0.35f, 7.60f, gz + 0.35f, MatGalvanized, MatGalvanizedDark, MatGalvanized)
-        }
-        addAxisBox(out, cx - hw - 2.2f, 6.20f, gz - 0.32f, cx + hw + 2.2f, 7.55f, gz + 0.32f, MatGalvanized, MatNattikaNhaiGreen, MatNattikaNhaiGreen)
-        out.add(
-            QuadFace3D(
-                Vec3(cx + 8.5f, 6.10f, gz + 0.36f),
-                Vec3(cx - 8.5f, 6.10f, gz + 0.36f),
-                Vec3(cx - 8.5f, 7.85f, gz + 0.36f),
-                Vec3(cx + 8.5f, 7.85f, gz + 0.36f),
-                MatNattikaNhaiGreen,
-                signboard = moothaGantryTex
-            )
-        )
-        // Moothakunnam Coastal Bus Waiting Pavilion (strictly East of turnaround bay: X = cx + 29..36!)
-        addAxisBox(out, cx + 29.0f, 0.06f, -4450f, cx + 36.0f, 4.10f, -4400f, MatTempleCream, MatTempleCream, MatLaterite)
-        addSimplePitchedRoof(out, cx + 27.8f, cx + 37.2f, -4451.5f, -4398.5f, 4.05f, 6.30f, MatTerracotta)
+        // Kottapuram Bridge & Moothakunnam signs and NH 66 gantries are provided via KeralaRoadSignPrefabs (Type 2 & Type 3).
+        // Legacy Moothakunnam Waiting Pavilion disabled for clean-slate scenery rebuild.
     }
 
     // =========================================================================
@@ -1437,24 +1174,7 @@ internal object Zone5Nh66CoastalRenderer {
     //    & COLORFUL DRYING FISHING NETS (Strictly WEST of X = -4509m!)
     // =========================================================================
     private fun buildChavakkadSeawallAndBoats3D(out: MutableList<QuadFace3D>) {
-        val chavakkadSign = Zone5ArchitecturalTextures.createZone5PwdBridgeSignSpec(
-            cacheKey = "ZONE5_CHAVAKKAD_BEACH_SIGN",
-            malayalamTitle = "ചാവക്കാട് ബീച്ച് • കടൽഭിത്തി",
-            englishTitle = "CHAVAKKAD BEACH & SEAWALL",
-            subtitle = "NH 66 COASTAL DRIVE • ARABIAN SEA"
-        )
-        // Beach welcome signboard along West promenade edge (X = -4511.5, Z = 1045)
-        addAxisBox(out, -4511.6f, 0.06f, 1044.9f, -4511.4f, 3.60f, 1045.1f, MatGalvanized, MatGalvanizedDark, MatGalvanized)
-        out.add(
-            QuadFace3D(
-                Vec3(-4511.5f, 2.25f, 1043.0f),
-                Vec3(-4511.5f, 2.25f, 1047.0f),
-                Vec3(-4511.5f, 3.55f, 1047.0f),
-                Vec3(-4511.5f, 3.55f, 1043.0f),
-                Color(0xFF0A4E94),
-                signboard = chavakkadSign
-            )
-        )
+        // Chavakkad Beach name board is provided via KeralaRoadSignPrefabs (Type 3).
 
         // Granite Boulder Seawall (Kallidum) stacked in 2 organic rough-hewn tiers along X = -4518.5 .. -4525.0
         var bz = 996.0f
@@ -1926,8 +1646,10 @@ internal object Zone5Nh66CoastalRenderer {
                     if (f0.cumulativeDist >= nextKmStoneDist) {
                         val kx = f0.pos.x + f0.right.x * (f0.halfWidthM + 1.45f)
                         val kz = f0.pos.z + f0.right.z * (f0.halfWidthM + 1.45f)
-                        addAxisBox(out, kx - 0.24f, 0.06f, kz - 0.14f, kx + 0.24f, 0.62f, kz + 0.14f, MatNattikaWhite, MatNattikaWhite, MatNattikaWhiteShade)
-                        addAxisBox(out, kx - 0.25f, 0.62f, kz - 0.15f, kx + 0.25f, 0.96f, kz + 0.15f, MatHazardYellow, MatHazardYellow, MatHazardYellow)
+                        if (ThrissurFuelStationSystem.isPointClearOfFuelStations(kx, kz, extraMargin = 10.0f)) {
+                            addAxisBox(out, kx - 0.24f, 0.06f, kz - 0.14f, kx + 0.24f, 0.62f, kz + 0.14f, MatNattikaWhite, MatNattikaWhite, MatNattikaWhiteShade)
+                            addAxisBox(out, kx - 0.25f, 0.62f, kz - 0.15f, kx + 0.25f, 0.96f, kz + 0.15f, MatHazardYellow, MatHazardYellow, MatHazardYellow)
+                        }
                         nextKmStoneDist = f0.cumulativeDist + 180f
                     }
                 }
@@ -1935,75 +1657,7 @@ internal object Zone5Nh66CoastalRenderer {
             }
         }
 
-        // 6. THREE FULL-SPAN NHAI GREEN OVERHEAD HIGHWAY GANTRIES ALONG NH 66 (Strictly clear of 22m deck!)
-        val gantrySpecs = arrayOf(
-            Triple(
-                "ROAD_NH66_CHAVAKKAD_TO_TRIPRAYAR",
-                0.22f,
-                createNh66OverheadGantrySignSpec(
-                    cacheKey = "ZONE5_NH66_GANTRY_CHETTUVA_V1",
-                    malayalamLine = "ചേറ്റുവ  •  നാട്ടിക  •  തൃപ്രയാർ",
-                    englishLine = "NH 66  •  CHETTUVA  |  NATTIKA TOLL  |  TRIPRAYAR"
-                )
-            ),
-            Triple(
-                "ROAD_NH66_CHAVAKKAD_TO_TRIPRAYAR",
-                0.62f,
-                createNh66OverheadGantrySignSpec(
-                    cacheKey = "ZONE5_NH66_GANTRY_THALIKULAM_V1",
-                    malayalamLine = "കാഞ്ഞാണി SH 61  ←   •   ↑  നാട്ടിക ടോൾ പ്ലാസ (NH 66)",
-                    englishLine = "KANJANI SH 61  ←   •   ↑  NATTIKA TOLL PLAZA  •  KODUNGALLUR"
-                )
-            ),
-            Triple(
-                "ROAD_NH66_TRIPRAYAR_TO_KOTTAPURAM",
-                0.46f,
-                createNh66OverheadGantrySignSpec(
-                    cacheKey = "ZONE5_NH66_GANTRY_KODUNGALLUR_V1",
-                    malayalamLine = "കൊടുങ്ങല്ലൂർ  •  കോട്ടപ്പുറം പാലം  •  എറണാകുളം",
-                    englishLine = "NH 66  •  KODUNGALLUR  |  KOTTAPURAM NW-3 BRIDGE  |  KOCHI"
-                )
-            )
-        )
-        for ((roadId, frac, signSpec) in gantrySpecs) {
-            val road = roads.firstOrNull { it.id == roadId } ?: continue
-            val frames = road.frames
-            if (frames.size < 10) continue
-            val f = frames[(frac * (frames.size - 1)).toInt().coerceIn(4, frames.size - 5)]
-            if (f.pos.y > 0.25f) continue
-            val colSpan = f.halfWidthM + 1.55f
-            val lx = f.pos.x - f.right.x * colSpan; val lz = f.pos.z - f.right.z * colSpan
-            val rx = f.pos.x + f.right.x * colSpan; val rz = f.pos.z + f.right.z * colSpan
-            // Twin galvanized steel vertical gantry towers (Y = 0..8.6m)
-            addAxisBox(out, lx - 0.34f, 0.06f, lz - 0.34f, lx + 0.34f, 8.6f, lz + 0.34f, MatGalvanized, MatGalvanizedDark, MatGalvanized)
-            addAxisBox(out, rx - 0.34f, 0.06f, rz - 0.34f, rx + 0.34f, 8.6f, rz + 0.34f, MatGalvanized, MatGalvanizedDark, MatGalvanized)
-            // Horizontal overhead steel truss girder at Y = 6.2..7.8m (clear > 5.8m above 6-lane deck!)
-            addOrientedWall(out, lx, lz, rx, rz, 6.35f, 7.95f, 0.38f, MatGalvanized, MatGalvanizedDark)
-            // Illuminated green NHAI directional board facing approaching traffic
-            val sx0 = f.pos.x - f.right.x * 8.6f; val sz0 = f.pos.z - f.right.z * 8.6f
-            val sx1 = f.pos.x + f.right.x * 8.6f; val sz1 = f.pos.z + f.right.z * 8.6f
-            val fxOff = -f.tangent.x * 0.28f; val fzOff = -f.tangent.z * 0.28f
-            out.add(
-                QuadFace3D(
-                    Vec3(sx1 + fxOff, 6.15f, sz1 + fzOff),
-                    Vec3(sx0 + fxOff, 6.15f, sz0 + fzOff),
-                    Vec3(sx0 + fxOff, 8.25f, sz0 + fzOff),
-                    Vec3(sx1 + fxOff, 8.25f, sz1 + fzOff),
-                    MatNattikaNhaiGreen,
-                    signboard = signSpec
-                )
-            )
-            out.add(
-                QuadFace3D(
-                    Vec3(sx0 - fxOff, 6.15f, sz0 - fzOff),
-                    Vec3(sx1 - fxOff, 6.15f, sz1 - fzOff),
-                    Vec3(sx1 - fxOff, 8.25f, sz1 - fzOff),
-                    Vec3(sx0 - fxOff, 8.25f, sz0 - fzOff),
-                    MatNattikaNhaiGreen,
-                    signboard = signSpec
-                )
-            )
-        }
+        // 6. NH 66 directional overhead gantries are provided separately per direction via KeralaRoadSignPrefabs (Type 2).
     }
 
     private fun addNh66TwinArmStreetlight(
@@ -2042,43 +1696,4 @@ internal object Zone5Nh66CoastalRenderer {
         }
     }
 
-    private fun createNh66OverheadGantrySignSpec(
-        cacheKey: String,
-        malayalamLine: String,
-        englishLine: String
-    ): SignboardQuadSpec = SignboardQuadSpec(
-        cacheKey = cacheKey,
-        bmpWidth = 1024,
-        bmpHeight = 160,
-        isDoubleSided = false
-    ) {
-        val bmp = android.graphics.Bitmap.createBitmap(1024, 160, android.graphics.Bitmap.Config.ARGB_8888)
-        val c = android.graphics.Canvas(bmp)
-        val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-        p.color = 0xFF006B4F.toInt()
-        c.drawRect(0f, 0f, 1024f, 160f, p)
-        p.style = android.graphics.Paint.Style.STROKE
-        p.color = 0xFFFFFFFF.toInt()
-        p.strokeWidth = 8f
-        c.drawRect(8f, 8f, 1016f, 152f, p)
-        p.style = android.graphics.Paint.Style.FILL
-        // Yellow NH 66 route shield on left
-        p.color = 0xFFFACC15.toInt()
-        c.drawRoundRect(android.graphics.RectF(28f, 28f, 136f, 132f), 14f, 14f, p)
-        p.color = 0xFF111827.toInt()
-        p.textAlign = android.graphics.Paint.Align.CENTER
-        p.typeface = android.graphics.Typeface.create(android.graphics.Typeface.SANS_SERIF, android.graphics.Typeface.BOLD)
-        p.textSize = 26f
-        c.drawText("NH", 82f, 68f, p)
-        p.textSize = 38f
-        c.drawText("66", 82f, 114f, p)
-        // Trilingual crisp white highway sign text
-        p.color = 0xFFFFFFFF.toInt()
-        p.textSize = 34f
-        c.drawText(malayalamLine, 575f, 70f, p)
-        p.textSize = 28f
-        p.color = 0xFFE2F5EE.toInt()
-        c.drawText(englishLine, 575f, 122f, p)
-        bmp
-    }
 }

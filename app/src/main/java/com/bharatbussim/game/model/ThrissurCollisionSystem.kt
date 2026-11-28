@@ -13,6 +13,7 @@ enum class ImpactMaterial(val displayLabel: String) {
     TREE_WOOD("Tree"),
     METAL_SIGN_POLE("Signboard Post"),
     STONE_WALL("Compound Wall"),
+    ROAD_KERB("Roadside Kerb"),
     TRAFFIC_VEHICLE("Traffic Vehicle")
 }
 
@@ -43,6 +44,16 @@ data class CircleObstacleInput(
     val radius: Float,
     val material: ImpactMaterial,
     val label: String
+)
+
+data class RoadsideBarrierInput(
+    val x0: Float,
+    val z0: Float,
+    val x1: Float,
+    val z1: Float,
+    val halfThick: Float = 0.65f,
+    val label: String = "Roadside Kerb",
+    val material: ImpactMaterial = ImpactMaterial.ROAD_KERB
 )
 
 /**
@@ -121,7 +132,8 @@ object ThrissurCollisionSystem {
     fun rebuild(
         buildingObbs: List<ObbObstacleInput>,
         treeCircles: List<CircleObstacleInput>,
-        signPostCircles: List<CircleObstacleInput>
+        signPostCircles: List<CircleObstacleInput>,
+        barrierSegments: List<RoadsideBarrierInput> = emptyList()
     ) {
         val grid = HashMap<Long, ArrayList<Collider>>(1024)
 
@@ -167,101 +179,14 @@ object ThrissurCollisionSystem {
         }
 
         // =====================================================================
-        // 1. SAKTHAN BUS TERMINAL (Wings, Perimeter Walls, Gate Pillars, Canopy Columns)
-        //    Front ENTRY (X=0.65..13.75, Z=-140) & Back EXIT (X=20.05..32.95, Z=-207.5) OPEN!
+        // 1. PRESERVED RAIL VIADUCT PIERS & TRAFFIC SIGNAL MAST
+        //    (Legacy Sakthan Terminal, Vadakke Stand, Thrissur Railway Station & Swaraj Wall colliders removed)
         // =====================================================================
-        // South Boarding Wing & East Commercial Wing
-        addAabb(-25.0f, -207.2f, 19.5f, -195.2f, ImpactMaterial.CONCRETE_BUILDING, "Sakthan Boarding Wing")
-        addAabb(32.2f, -207.2f, 40.5f, -143.5f, ImpactMaterial.CONCRETE_BUILDING, "Sakthan Commercial Wing")
-        // Perimeter Compound Walls
-        addWallPolyline(
-            listOf(Pair(-31.0f, -140.0f), Pair(-31.0f, -207.5f), Pair(19.6f, -207.5f)),
-            0.26f, ImpactMaterial.STONE_WALL, "Sakthan Compound Wall"
-        )
-        addWallPolyline(
-            listOf(Pair(33.4f, -207.5f), Pair(40.5f, -207.5f), Pair(40.5f, -140.0f)),
-            0.26f, ImpactMaterial.STONE_WALL, "Sakthan Compound Wall"
-        )
-        addWallPolyline(
-            listOf(
-                Pair(-31.0f, -140.0f),
-                Pair(-17.5f, -140.0f),
-                Pair(-13.8f, -141.7f),
-                Pair(-9.5f, -143.1f),
-                Pair(-4.8f, -141.9f),
-                Pair(-1.6f, -140.0f),
-                Pair(0.0f, -140.0f)
-            ),
-            0.26f, ImpactMaterial.STONE_WALL, "Sakthan North Wall"
-        )
-        addWallPolyline(
-            listOf(Pair(14.3f, -140.0f), Pair(40.5f, -140.0f)),
-            0.26f, ImpactMaterial.STONE_WALL, "Sakthan North Wall"
-        )
-        // Front ENTRY & Back EXIT Gate Pillars + Guard Booth
-        addAabb(-0.15f, -140.45f, 0.65f, -139.55f, ImpactMaterial.CONCRETE_BUILDING, "Sakthan Entry Pillar")
-        addAabb(13.75f, -140.45f, 14.55f, -139.55f, ImpactMaterial.CONCRETE_BUILDING, "Sakthan Entry Pillar")
-        addAabb(-2.25f, -141.65f, -0.18f, -139.85f, ImpactMaterial.CONCRETE_BUILDING, "Sakthan Guard Booth")
-        addAabb(19.25f, -207.95f, 20.05f, -207.05f, ImpactMaterial.CONCRETE_BUILDING, "Sakthan Exit Pillar")
-        addAabb(32.95f, -207.95f, 33.75f, -207.05f, ImpactMaterial.CONCRETE_BUILDING, "Sakthan Exit Pillar")
-        // Bay Canopy Steel Support Columns (mounted on divider islands; leaves 1.1m clearance on each bay side)
-        for (px in floatArrayOf(-22.25f, -12.25f, -2.25f, 7.75f, 17.75f)) {
-            for (pz in floatArrayOf(-188.0f, -173.2f)) {
-                addCircle(px, pz, 0.16f, ImpactMaterial.METAL_SIGN_POLE, "Canopy Pillar")
-            }
-        }
-
-        // =====================================================================
-        // 2. VADAKKE BUS STAND (U-Wings, Perimeter Walls, Gate Pillars, Canopy Columns)
-        //    West EXIT (X=-53.55..-41.45, Z=200.5) & East ENTRY (X=-27.55..-15.45, Z=200.5) OPEN!
-        // =====================================================================
-        addAabb(-64.5f, 240.5f, -6.5f, 250.5f, ImpactMaterial.CONCRETE_BUILDING, "Vadakke North Concourse")
-        addAabb(-64.5f, 201.0f, -59.0f, 240.5f, ImpactMaterial.CONCRETE_BUILDING, "Vadakke West Pavilion")
-        addAabb(-11.5f, 201.0f, -6.5f, 240.5f, ImpactMaterial.CONCRETE_BUILDING, "Vadakke East Wing")
-        addWallPolyline(listOf(Pair(-64.5f, 200.5f), Pair(-54.0f, 200.5f)), 0.26f, ImpactMaterial.STONE_WALL, "Vadakke Wall")
-        addWallPolyline(listOf(Pair(-41.0f, 200.5f), Pair(-28.0f, 200.5f)), 0.26f, ImpactMaterial.STONE_WALL, "Vadakke Wall")
-        addWallPolyline(listOf(Pair(-15.0f, 200.5f), Pair(-6.5f, 200.5f)), 0.26f, ImpactMaterial.STONE_WALL, "Vadakke Wall")
-        addWallPolyline(listOf(Pair(-64.5f, 200.5f), Pair(-64.5f, 250.5f)), 0.26f, ImpactMaterial.STONE_WALL, "Vadakke Wall")
-        addWallPolyline(listOf(Pair(-6.5f, 200.5f), Pair(-6.5f, 250.5f)), 0.26f, ImpactMaterial.STONE_WALL, "Vadakke Wall")
-        addWallPolyline(listOf(Pair(-64.5f, 250.5f), Pair(-6.5f, 250.5f)), 0.26f, ImpactMaterial.STONE_WALL, "Vadakke Wall")
-        // Twin Portal Gate Pillars & Guard Booth
-        addAabb(-54.35f, 200.05f, -53.55f, 200.95f, ImpactMaterial.CONCRETE_BUILDING, "Vadakke Exit Pillar")
-        addAabb(-41.45f, 200.05f, -40.65f, 200.95f, ImpactMaterial.CONCRETE_BUILDING, "Vadakke Exit Pillar")
-        addAabb(-28.35f, 200.05f, -27.55f, 200.95f, ImpactMaterial.CONCRETE_BUILDING, "Vadakke Entry Pillar")
-        addAabb(-15.45f, 200.05f, -14.65f, 200.95f, ImpactMaterial.CONCRETE_BUILDING, "Vadakke Entry Pillar")
-        addAabb(-14.60f, 198.85f, -12.60f, 200.65f, ImpactMaterial.CONCRETE_BUILDING, "Vadakke Guard Booth")
-
-        // =====================================================================
-        // 3. THRISSUR RAILWAY STATION BUS TERMINAL & WEST BOARDING PLATFORMS (Real-world SW Thrissur)
-        //    South ENTRY (Z=-174.05..-161.95, X=-64) & North EXIT (Z=-114.05..-101.95, X=-64) OPEN!
-        //    West side along Track 2 (X=-107.2) is open Platform 1 boarding like Shoranur Junction!
-        // =====================================================================
-        addAabb(-107.2f, -222.0f, -89.2f, -98.0f, ImpactMaterial.CONCRETE_BUILDING, "Thrissur Station Platform 1")
-        addAabb(-124.2f, -218.0f, -116.8f, -100.0f, ImpactMaterial.CONCRETE_BUILDING, "Thrissur Station Platform 2")
-        addAabb(-89.5f, -196.0f, -81.9f, -86.0f, ImpactMaterial.CONCRETE_BUILDING, "Railway Station Concourse")
-        addWallPolyline(listOf(Pair(-89.2f, -204.0f), Pair(-64.0f, -204.0f)), 0.25f, ImpactMaterial.STONE_WALL, "Station Wall")
-        addWallPolyline(listOf(Pair(-89.2f, -62.0f), Pair(-64.0f, -62.0f)), 0.25f, ImpactMaterial.STONE_WALL, "Station Wall")
-        addWallPolyline(listOf(Pair(-89.2f, -98.0f), Pair(-89.2f, -62.0f)), 0.25f, ImpactMaterial.STONE_WALL, "Station Wall")
-        addWallPolyline(listOf(Pair(-64.0f, -204.0f), Pair(-64.0f, -174.5f)), 0.25f, ImpactMaterial.STONE_WALL, "Station Wall")
-        addWallPolyline(listOf(Pair(-64.0f, -161.5f), Pair(-64.0f, -114.5f)), 0.25f, ImpactMaterial.STONE_WALL, "Station Wall")
-        addWallPolyline(listOf(Pair(-64.0f, -101.5f), Pair(-64.0f, -62.0f)), 0.25f, ImpactMaterial.STONE_WALL, "Station Wall")
-        addAabb(-64.45f, -174.85f, -63.55f, -174.05f, ImpactMaterial.CONCRETE_BUILDING, "Station Entry Pillar")
-        addAabb(-64.45f, -161.95f, -63.55f, -161.15f, ImpactMaterial.CONCRETE_BUILDING, "Station Entry Pillar")
-        addAabb(-64.45f, -114.85f, -63.55f, -114.05f, ImpactMaterial.CONCRETE_BUILDING, "Station Exit Pillar")
-        addAabb(-64.45f, -101.95f, -63.55f, -101.15f, ImpactMaterial.CONCRETE_BUILDING, "Station Exit Pillar")
-        addAabb(-63.85f, -140.1f, -61.95f, -138.1f, ImpactMaterial.CONCRETE_BUILDING, "Station Guard Booth")
-
         // Poothole Southern Railway Viaduct concrete piers (strictly outside flat M.G. Road at Z=-25.5..-8.1!)
         for (pz in floatArrayOf(-31.5f, -2.5f)) {
             addAabb(-115.6f, pz - 0.85f, -113.9f, pz + 0.85f, ImpactMaterial.CONCRETE_BUILDING, "Poothole Rail Viaduct Pier")
             addAabb(-110.1f, pz - 0.85f, -108.4f, pz + 0.85f, ImpactMaterial.CONCRETE_BUILDING, "Poothole Rail Viaduct Pier")
         }
-
-        // =====================================================================
-        // 4. SWARAJ ROUND INNER LATERITE WALL & THEKKINKADU MAIDAN
-        //    Carriageway runs at R = 58.5m..73.5m; inner boundary wall sits at R = 57.6m
-        // =====================================================================
-        addCircle(3.1f, 18.0f, 57.6f, ImpactMaterial.STONE_WALL, "Thekkinkadu Maidan Wall")
 
         // Manikandanal Traffic Signal Mast on M.O. Road South approach
         addCircle(9.6f, -63.0f, 0.45f, ImpactMaterial.METAL_SIGN_POLE, "Manikandanal Signal Post")
@@ -307,28 +232,13 @@ object ThrissurCollisionSystem {
         addWallPolyline(listOf(Pair(2596.0f + 10.40f, -4840.0f), Pair(2596.0f + 10.40f, -5240.0f)), 0.35f, ImpactMaterial.STONE_WALL, "Chalakudy Bridge Parapet")
         addWallPolyline(listOf(Pair(2596.0f, -4845.0f), Pair(2596.0f, -5235.0f)), 0.34f, ImpactMaterial.STONE_WALL, "Chalakudy Bridge Median")
 
-        // Chalakudy South Terminus Passenger Shelter Building (strictly East of turnaround apron)
-        addAabb(2626.0f, -5398.0f, 2634.5f, -5346.0f, ImpactMaterial.CONCRETE_BUILDING, "Chalakudy Bus Bay Shelter")
-
         // =====================================================================
-        // 5B. ZONE 4: ENAMAVU REGULATOR BRIDGE, MUTHUVARA LC-14, GURUVAYUR TEMPLE & BHARATHAPPUZHA BRIDGES
-        //     Every road lane (SH 75, SH 69, Guruvayur Z = 1260 & Bus Stand Driveways, SH 22) stays 100% unobstructed!
+        // 5B. ZONE 4: ENAMAVU REGULATOR BRIDGE & BHARATHAPPUZHA BRIDGES (preserved)
+        //     (Legacy Chalakudy Shelter, Muthuvara LC, Guruvayur Temple & Bus Terminal colliders removed)
         // =====================================================================
         // Enamavu Sluice Regulator Bridge Side Parapets (strictly outside Z = 113.0 ± 5.25m road deck!)
         addWallPolyline(listOf(Pair(-1555.0f, 113.0f - 5.55f), Pair(-1735.0f, 113.0f - 5.55f)), 0.30f, ImpactMaterial.STONE_WALL, "Enamavu Bridge Parapet")
         addWallPolyline(listOf(Pair(-1555.0f, 113.0f + 5.55f), Pair(-1735.0f, 113.0f + 5.55f)), 0.30f, ImpactMaterial.STONE_WALL, "Enamavu Bridge Parapet")
-
-        // Muthuvara Animated LC-14 Gatekeeper Cabin & Pivot Stanchions (strictly outside SH 69 X = -560 ± 5.3m!)
-        addAabb(-560.0f + 10.8f, 610.0f + 7.4f, -560.0f + 17.6f, 610.0f + 12.8f, ImpactMaterial.CONCRETE_BUILDING, "Muthuvara LC Gatekeeper Cabin")
-        for (gz in floatArrayOf(610.0f - 6.2f, 610.0f + 6.2f)) {
-            addCircle(-560.0f - 5.95f, gz, 0.42f, ImpactMaterial.METAL_SIGN_POLE, "Muthuvara LC Gate Stanchion")
-            addCircle(-560.0f + 5.95f, gz, 0.42f, ImpactMaterial.METAL_SIGN_POLE, "Muthuvara LC Gate Stanchion")
-        }
-
-        // Guruvayur Sree Krishna Temple Compound (FIXED: strictly EAST of road at X = -2620..-2554, Z = 1234..1286!)
-        addAabb(-2620.0f, 1234.5f, -2554.0f, 1285.5f, ImpactMaterial.STONE_WALL, "Guruvayur Temple Wall")
-        // Guruvayur Bus Terminal Concourse Building (North behind sawtooth bays: Z = 1314.5..1326.5)
-        addAabb(-2778.0f, 1314.5f, -2692.0f, 1326.5f, ImpactMaterial.CONCRETE_BUILDING, "Guruvayur Bus Terminal")
 
         // Bharathappuzha Modern Roadway Bridge Side Parapets on SH 22 (X = 100.0 ± 5.95m, Z = 2630..2950)
         addWallPolyline(listOf(Pair(100.0f - 5.95f, 2630.0f), Pair(100.0f - 5.95f, 2950.0f)), 0.34f, ImpactMaterial.STONE_WALL, "Bharathappuzha Bridge Parapet")
@@ -355,62 +265,22 @@ object ThrissurCollisionSystem {
         addWallPolyline(listOf(Pair(-3664.0f + 11.35f, 35.0f), Pair(-3664.0f + 11.35f, 395.0f)), 0.34f, ImpactMaterial.STONE_WALL, "Chettuva Bridge Parapet")
         addWallPolyline(listOf(Pair(-3664.0f, 40.0f), Pair(-3664.0f, 390.0f)), 0.28f, ImpactMaterial.STONE_WALL, "Chettuva Bridge Median")
 
-        // Triprayar Canoli Canal Bridge Side Parapets & Sree Rama Temple East Compound (X = -2220.0 ± 11.35m)
+        // Triprayar Canoli Canal Bridge Side Parapets (X = -2220.0 ± 11.35m)
         addWallPolyline(listOf(Pair(-2220.0f - 11.35f, -2555.0f), Pair(-2220.0f - 11.35f, -2765.0f)), 0.34f, ImpactMaterial.STONE_WALL, "Triprayar Canal Bridge Parapet")
         addWallPolyline(listOf(Pair(-2220.0f + 11.35f, -2555.0f), Pair(-2220.0f + 11.35f, -2765.0f)), 0.34f, ImpactMaterial.STONE_WALL, "Triprayar Canal Bridge Parapet")
-        addAabb(-2188.0f, -2610.0f, -2138.0f, -2578.0f, ImpactMaterial.STONE_WALL, "Triprayar Sree Rama Temple")
 
-        // Kottapuram / Kodungallur NW-3 Bridge Side Parapets, Central Median & Moothakunnam Pavilion (X = -1520.0 ± 11.35m)
+        // Kottapuram / Kodungallur NW-3 Bridge Side Parapets & Central Median (X = -1520.0 ± 11.35m)
         addWallPolyline(listOf(Pair(-1520.0f - 11.35f, -3780.0f), Pair(-1520.0f - 11.35f, -4320.0f)), 0.34f, ImpactMaterial.STONE_WALL, "Kottapuram Bridge Parapet")
         addWallPolyline(listOf(Pair(-1520.0f + 11.35f, -3780.0f), Pair(-1520.0f + 11.35f, -4320.0f)), 0.34f, ImpactMaterial.STONE_WALL, "Kottapuram Bridge Parapet")
         addWallPolyline(listOf(Pair(-1520.0f, -3785.0f), Pair(-1520.0f, -4315.0f)), 0.30f, ImpactMaterial.STONE_WALL, "Kottapuram Bridge Median")
-        addAabb(-1491.5f, -4451.0f, -1483.5f, -4399.0f, ImpactMaterial.CONCRETE_BUILDING, "Moothakunnam Bus Pavilion")
-
-        // 5D. OUR LADY OF DOLOURS BASILICA ("PUTHANPALLY"), THRISSUR (X = 78..146, Z = -173..-93)
-        //     Front forecourt (Z = -75..-98) remains completely open for bus approach & scenic viewing!
-        addAabb(92.0f, -110.0f, 100.8f, -101.0f, ImpactMaterial.CONCRETE_BUILDING, "Puthanpally West Bell Tower")
-        addAabb(123.2f, -110.0f, 132.0f, -101.0f, ImpactMaterial.CONCRETE_BUILDING, "Puthanpally East Bell Tower")
-        addAabb(95.5f, -146.5f, 128.5f, -103.5f, ImpactMaterial.CONCRETE_BUILDING, "Puthanpally Basilica Nave")
-        addAabb(90.5f, -145.5f, 133.5f, -133.5f, ImpactMaterial.CONCRETE_BUILDING, "Puthanpally Basilica Transepts")
-        addAabb(104.5f, -165.0f, 119.5f, -150.0f, ImpactMaterial.CONCRETE_BUILDING, "Puthanpally Bible Tower")
-        addWallPolyline(listOf(Pair(78.6f, -172.5f), Pair(78.6f, -93.5f)), 0.35f, ImpactMaterial.STONE_WALL, "Puthanpally Compound Wall")
-        addWallPolyline(listOf(Pair(145.4f, -172.5f), Pair(145.4f, -93.5f)), 0.35f, ImpactMaterial.STONE_WALL, "Puthanpally Compound Wall")
-        addWallPolyline(listOf(Pair(78.6f, -172.4f), Pair(145.4f, -172.4f)), 0.35f, ImpactMaterial.STONE_WALL, "Puthanpally Compound Wall")
 
         // =====================================================================
-        // 6. WADAKKANCHERY ROB & TOWN, SHORANUR BUS TERMINAL & SHORANUR JUNCTION STATION
+        // 6. WADAKKANCHERY ROB & SHORANUR JUNCTION RAILWAY STATION (preserved)
+        //    (Legacy Puthanpally Basilica, Wadakkanchery Town shops & Shoranur Bus Terminal removed)
         // =====================================================================
-        // Wadakkanchery ROB West & East Crash Parapets (X = 85.85 & 98.15, Z = 1520..1840) + Gantry Columns
+        // Wadakkanchery ROB West & East Crash Parapets (X = 85.85 & 98.15, Z = 1520..1840)
         addWallPolyline(listOf(Pair(85.80f, 1520.0f), Pair(85.80f, 1840.0f)), 0.34f, ImpactMaterial.STONE_WALL, "Wadakkanchery ROB Parapet")
         addWallPolyline(listOf(Pair(98.20f, 1520.0f), Pair(98.20f, 1840.0f)), 0.34f, ImpactMaterial.STONE_WALL, "Wadakkanchery ROB Parapet")
-        addCircle(85.50f, 1514.0f, 0.35f, ImpactMaterial.METAL_SIGN_POLE, "Wadakkanchery Gantry")
-        addCircle(98.50f, 1514.0f, 0.35f, ImpactMaterial.METAL_SIGN_POLE, "Wadakkanchery Gantry")
-        // Wadakkanchery Town Bus Shelter & Commercial Arcade (East of SH 22, X = 101..124, Z = 1866..1938)
-        addAabb(101.2f, 1882.0f, 105.9f, 1898.0f, ImpactMaterial.CONCRETE_BUILDING, "Wadakkanchery Bus Shelter")
-        addAabb(110.0f, 1866.0f, 124.5f, 1896.0f, ImpactMaterial.CONCRETE_BUILDING, "Wadakkanchery Arcade")
-        addAabb(110.0f, 1906.0f, 124.5f, 1938.0f, ImpactMaterial.CONCRETE_BUILDING, "Wadakkanchery Arcade")
-
-        // Shoranur Bus Terminal (X = 126..196, Z = 3015..3135)
-        // West Wall Portals OPEN: South ENTRY (Z = 3038..3050), North EXIT (Z = 3100..3112)
-        addAabb(179.0f, 3017.0f, 195.8f, 3133.0f, ImpactMaterial.CONCRETE_BUILDING, "Shoranur Terminal Pavilion")
-        addAabb(153.5f, 3015.5f, 179.0f, 3024.5f, ImpactMaterial.CONCRETE_BUILDING, "Shoranur South Wing")
-        addAabb(153.5f, 3125.5f, 179.0f, 3134.5f, ImpactMaterial.CONCRETE_BUILDING, "Shoranur North Wing")
-        addWallPolyline(listOf(Pair(126.0f, 3015.0f), Pair(196.0f, 3015.0f)), 0.25f, ImpactMaterial.STONE_WALL, "Shoranur Terminal Wall")
-        addWallPolyline(listOf(Pair(126.0f, 3135.0f), Pair(196.0f, 3135.0f)), 0.25f, ImpactMaterial.STONE_WALL, "Shoranur Terminal Wall")
-        addWallPolyline(listOf(Pair(196.0f, 3015.0f), Pair(196.0f, 3135.0f)), 0.25f, ImpactMaterial.STONE_WALL, "Shoranur Terminal Wall")
-        addWallPolyline(listOf(Pair(126.0f, 3015.0f), Pair(126.0f, 3037.5f)), 0.25f, ImpactMaterial.STONE_WALL, "Shoranur Terminal Wall")
-        addWallPolyline(listOf(Pair(126.0f, 3050.5f), Pair(126.0f, 3099.5f)), 0.25f, ImpactMaterial.STONE_WALL, "Shoranur Terminal Wall")
-        addWallPolyline(listOf(Pair(126.0f, 3112.5f), Pair(126.0f, 3135.0f)), 0.25f, ImpactMaterial.STONE_WALL, "Shoranur Terminal Wall")
-        // Shoranur Terminal Gate Pillars & Canopy Columns
-        addAabb(125.45f, 3037.1f, 126.55f, 3038.0f, ImpactMaterial.CONCRETE_BUILDING, "Shoranur Entry Pillar")
-        addAabb(125.45f, 3050.0f, 126.55f, 3050.9f, ImpactMaterial.CONCRETE_BUILDING, "Shoranur Entry Pillar")
-        addAabb(125.45f, 3099.1f, 126.55f, 3100.0f, ImpactMaterial.CONCRETE_BUILDING, "Shoranur Exit Pillar")
-        addAabb(125.45f, 3112.0f, 126.55f, 3112.9f, ImpactMaterial.CONCRETE_BUILDING, "Shoranur Exit Pillar")
-        for (pIdx in 0..8 step 2) {
-            val iz = 3048.4f + pIdx * 6.20f
-            addCircle(158.8f, iz, 0.22f, ImpactMaterial.METAL_SIGN_POLE, "Shoranur Canopy Column")
-            addCircle(174.2f, iz, 0.22f, ImpactMaterial.METAL_SIGN_POLE, "Shoranur Canopy Column")
-        }
 
         // Shoranur Junction Railway Station (SRR) (X = 16..74, Z = 3165..3310)
         // East Wall Portals OPEN: South ENTRY (Z = 3192..3204), North EXIT (Z = 3266..3278)
@@ -433,81 +303,27 @@ object ThrissurCollisionSystem {
         }
 
         // =====================================================================
-        // 6B. ZONE 2: MANNUTHY 4-WAY INTERCHANGE, NH 544 MEDIAN, KUTHIRAN TWIN TUNNEL & PEECHI DAM
-        //     Every collider sits strictly OUTSIDE drivable carriageways!
+        // 6B. ZONE 2: KUTHIRAN TWIN TUNNEL (preserved)
+        //     (Legacy Mannuthy High-Mast, NH 544 generic median walls & Peechi Dam colliders removed)
         // =====================================================================
-        // Mannuthy 25m High-Mast Floodlight Pylon plinth (NW Island) + North Gantry columns
-        addAabb(1009.4f, 235.4f, 1014.6f, 240.6f, ImpactMaterial.CONCRETE_BUILDING, "Mannuthy High-Mast Pylon")
-        addCircle(1041.2f - 14.8f, 365.0f, 0.55f, ImpactMaterial.METAL_SIGN_POLE, "NH 544 Gantry Column")
-        addCircle(1041.2f + 14.8f, 365.0f, 0.55f, ImpactMaterial.METAL_SIGN_POLE, "NH 544 Gantry Column")
 
-        // NH 544 6-Lane Divided New Jersey Concrete Median Barrier (Mannuthy -> Kuthiran, stopping 48m from Mannuthy & 32m from fork)
-        addWallPolyline(
-            listOf(
-                Pair(1046.5f, 248.0f),
-                Pair(1043.0f, 305.0f),
-                Pair(1041.0f, 355.0f),
-                Pair(1042.0f, 415.0f),
-                Pair(1052.0f, 485.0f),
-                Pair(1078.0f, 565.0f),
-                Pair(1122.0f, 650.0f),
-                Pair(1185.0f, 740.0f),
-                Pair(1265.0f, 830.0f),
-                Pair(1365.0f, 915.0f),
-                Pair(1480.0f, 990.0f),
-                Pair(1610.0f, 1055.0f),
-                Pair(1745.0f, 1105.0f),
-                Pair(1875.0f, 1134.0f),
-                Pair(1968.0f, 1140.0f)
-            ),
-            0.44f, ImpactMaterial.STONE_WALL, "NH 544 Median Barrier"
-        )
-        // NH 544 East of Kuthiran New Jersey Concrete Median Barrier
-        addWallPolyline(
-            listOf(Pair(3308.0f, 1140.0f), Pair(3632.0f, 1140.0f)),
-            0.44f, ImpactMaterial.STONE_WALL, "NH 544 Median Barrier"
-        )
-
-        // Kuthiran Twin-Tube Tunnel Sidewalk Curbs, Vault Walls, Dividing Rock Pillar & Portal Buttresses
-        // Leaves full 10.5m 3-lane asphalt open inside BOTH Left Tube (Z=1148.75..1159.25) & Right Tube (Z=1120.75..1131.25)!
-        addAabb(2156.0f, 1159.25f, 3119.0f, 1172.0f, ImpactMaterial.CONCRETE_BUILDING, "Kuthiran Tunnel Wall")
-        addAabb(2154.8f, 1131.25f, 3120.2f, 1148.75f, ImpactMaterial.CONCRETE_BUILDING, "Kuthiran Central Rock Pillar")
-        addAabb(2156.0f, 1108.0f, 3119.0f, 1120.75f, ImpactMaterial.CONCRETE_BUILDING, "Kuthiran Tunnel Wall")
-        // West & East Coral-Pink / Sky-Blue Tunnel Control Houses & Annex Sheds (>5.1m clear of both tubes!)
-        addAabb(2143.8f, 1134.8f, 2153.2f, 1143.6f, ImpactMaterial.CONCRETE_BUILDING, "Kuthiran Tunnel Control House")
-        addAabb(3121.8f, 1134.8f, 3131.2f, 1143.6f, ImpactMaterial.CONCRETE_BUILDING, "Kuthiran Tunnel Control House")
-        // Relocated VMS Gantry Columns (strictly outside outer lanes at X = 2014 / 3266)
-        for (gx in floatArrayOf(2014.0f, 3266.0f)) {
-            for (gz in floatArrayOf(1117.0f, 1140.0f, 1163.0f)) {
+        // Kuthiran Twin-Tube Tunnel Portal Piers, Raised Walkways, Vault Walls, Central Rock Mass & Control Building
+        // Leaves full 12.0m 3-lane carriageway open inside BOTH Left Tube (Z=1156.0..1168.0) & Right Tube (Z=1112.0..1124.0)!
+        // Raised 0.8m walkways & concrete walls start at ±6.0m from each tube centerline. Zero collision on trees!
+        addAabb(2159.0f, 1168.0f, 3116.0f, 1182.0f, ImpactMaterial.CONCRETE_BUILDING, "Kuthiran Tunnel Walkway & Wall")
+        addAabb(2159.0f, 1124.0f, 3116.0f, 1156.0f, ImpactMaterial.CONCRETE_BUILDING, "Kuthiran Central Rock & Walkway")
+        addAabb(2159.0f, 1098.0f, 3116.0f, 1112.0f, ImpactMaterial.CONCRETE_BUILDING, "Kuthiran Tunnel Walkway & Wall")
+        // West & East Blue-Roofed Tunnel Control Buildings & Attached White Canopies (>10m clear of both 3-lane roads!)
+        addAabb(2147.0f, 1133.4f, 2152.8f, 1143.8f, ImpactMaterial.CONCRETE_BUILDING, "Kuthiran Tunnel Control Building")
+        addAabb(3122.2f, 1136.2f, 3128.0f, 1146.6f, ImpactMaterial.CONCRETE_BUILDING, "Kuthiran Tunnel Control Building")
+        // Relocated VMS Gantry Columns (strictly outside outer 3-lane edges at X = 1985 / 3295)
+        for (gx in floatArrayOf(1985.0f, 3295.0f)) {
+            for (gz in floatArrayOf(1100.0f, 1140.0f, 1180.0f)) {
                 addCircle(gx, gz, 0.50f, ImpactMaterial.METAL_SIGN_POLE, "Kuthiran VMS Gantry")
             }
         }
 
-        // Peechi-Vazhani Wildlife Sanctuary Check-Post Pillars & Forest Guard Booth (strictly clear of 14.5m SH 51!)
-        addCircle(3123.09f - 0.625f * 10.6f, 51.27f - (-0.781f) * 10.6f, 0.80f, ImpactMaterial.CONCRETE_BUILDING, "Peechi Check-Post Pillar")
-        addCircle(3123.09f + 0.625f * 10.6f, 51.27f + (-0.781f) * 10.6f, 0.80f, ImpactMaterial.CONCRETE_BUILDING, "Peechi Check-Post Pillar")
-        val pBoothX = 3123.09f + 0.625f * 13.4f
-        val pBoothZ = 51.27f + (-0.781f) * 13.4f
-        addAabb(pBoothX - 2.1f, pBoothZ - 2.1f, pBoothX + 2.1f, pBoothZ + 2.1f, ImpactMaterial.CONCRETE_BUILDING, "Peechi Forest Guard Booth")
-
-        // Peechi Dam Walled Bus Terminal Compound (X = 3412..3454, Z = 72..178)
-        // West Wall Portals OPEN: South ENTRY (Z = 92.0..104.0), North EXIT (Z = 146.0..158.0)!
-        addWallPolyline(listOf(Pair(3412.0f, 72.0f), Pair(3454.0f, 72.0f)), 0.34f, ImpactMaterial.STONE_WALL, "Peechi Compound Wall")
-        addWallPolyline(listOf(Pair(3412.0f, 178.0f), Pair(3454.0f, 178.0f)), 0.34f, ImpactMaterial.STONE_WALL, "Peechi Compound Wall")
-        addWallPolyline(listOf(Pair(3454.0f, 72.0f), Pair(3454.0f, 178.0f)), 0.36f, ImpactMaterial.STONE_WALL, "Peechi Dam Viewpoint Balustrade")
-        addWallPolyline(listOf(Pair(3412.0f, 72.0f), Pair(3412.0f, 91.2f)), 0.34f, ImpactMaterial.STONE_WALL, "Peechi Compound Wall")
-        addWallPolyline(listOf(Pair(3412.0f, 104.8f), Pair(3412.0f, 145.2f)), 0.34f, ImpactMaterial.STONE_WALL, "Peechi Compound Wall")
-        addWallPolyline(listOf(Pair(3412.0f, 158.8f), Pair(3412.0f, 178.0f)), 0.34f, ImpactMaterial.STONE_WALL, "Peechi Compound Wall")
-        // Entry & Exit Gate Pillars (12.0m clear openings!) + Security Booth + Center Monument + DTPC Tourist Pavilion
-        addAabb(3411.05f, 90.4f, 3412.95f, 92.0f, ImpactMaterial.CONCRETE_BUILDING, "Peechi Entry Gate Pillar")
-        addAabb(3411.05f, 104.0f, 3412.95f, 105.6f, ImpactMaterial.CONCRETE_BUILDING, "Peechi Entry Gate Pillar")
-        addAabb(3411.05f, 144.4f, 3412.95f, 146.0f, ImpactMaterial.CONCRETE_BUILDING, "Peechi Exit Gate Pillar")
-        addAabb(3411.05f, 158.0f, 3412.95f, 159.6f, ImpactMaterial.CONCRETE_BUILDING, "Peechi Exit Gate Pillar")
-        addAabb(3408.6f, 119.5f, 3411.6f, 130.5f, ImpactMaterial.STONE_WALL, "Peechi Dam Monument")
-        addAabb(3412.6f, 105.6f, 3416.2f, 110.2f, ImpactMaterial.CONCRETE_BUILDING, "Peechi Security Booth")
-        addAabb(3443.8f, 105.5f, 3452.6f, 144.5f, ImpactMaterial.CONCRETE_BUILDING, "Peechi Tourist Pavilion")
-        // Monumental Peechi Dam Masonry Gravity Wall
-        addAabb(3455.0f, -120.0f, 3486.0f, 365.0f, ImpactMaterial.CONCRETE_BUILDING, "Peechi Dam Masonry Wall")
+        // Legacy Peechi Check-Post & Peechi Dam compound colliders removed for clean-slate rebuild.
 
         // =====================================================================
         // 6. ZONE 1 GOOGLE DRIVE 3D BUILDINGS (OBBs)
@@ -547,6 +363,28 @@ object ThrissurCollisionSystem {
             addCircle(s.cx, s.cz, s.radius, s.material, s.label)
         }
 
+        // =====================================================================
+        // 9. RURAL ROADSIDE TREE-BELT EDGE BARRIERS (keeps vehicles smoothly on road)
+        // =====================================================================
+        for (i in 0 until barrierSegments.size) {
+            val b = barrierSegments[i]
+            val dx = b.x1 - b.x0
+            val dz = b.z1 - b.z0
+            val lenSq = dx * dx + dz * dz
+            if (lenSq < 0.01f) continue
+            val seg = Collider.Segment(
+                b.x0, b.z0, b.x1, b.z1, dx, dz, lenSq,
+                b.halfThick, b.material, b.label
+            )
+            register(
+                seg,
+                min(b.x0, b.x1) - b.halfThick,
+                min(b.z0, b.z1) - b.halfThick,
+                max(b.x0, b.x1) + b.halfThick,
+                max(b.z0, b.z1) + b.halfThick
+            )
+        }
+
         spatialGrid = grid
         isBuilt = true
     }
@@ -580,7 +418,7 @@ object ThrissurCollisionSystem {
 
         val checked = HashSet<Collider>(32)
 
-        for (iter in 0 until 3) {
+        for (iter in 0 until 4) {
             var iterPushed = false
             for (sIdx in 0 until BUS_SPINE_OFFSETS_Z.size) {
                 val offZ = BUS_SPINE_OFFSETS_Z[sIdx]

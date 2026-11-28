@@ -76,6 +76,11 @@ object ThrissurTrafficSystem {
     private var activeReadCount: Int = 0
     private var writeToB = true
 
+    private val paliyekkaraOpenBufA = FloatArray(12)
+    private val paliyekkaraOpenBufB = FloatArray(12)
+    private val nattikaOpenBufA = FloatArray(10)
+    private val nattikaOpenBufB = FloatArray(10)
+
     @Volatile
     var latestTelemetry: TrafficBlockTelemetry = TrafficBlockTelemetry()
         private set
@@ -481,9 +486,14 @@ object ThrissurTrafficSystem {
             "Manikandanal Signal RED • $manikandanalQueued Vehicles Waiting for Green"
         } else null
 
+        val pBuf = if (writeToB) paliyekkaraOpenBufA else paliyekkaraOpenBufB
+        val nBuf = if (writeToB) nattikaOpenBufA else nattikaOpenBufB
+        System.arraycopy(bottlenecks.paliyekkaraLaneOpenFracs, 0, pBuf, 0, min(pBuf.size, bottlenecks.paliyekkaraLaneOpenFracs.size))
+        System.arraycopy(bottlenecks.nattikaLaneOpenFracs, 0, nBuf, 0, min(nBuf.size, bottlenecks.nattikaLaneOpenFracs.size))
+
         val telemetry = TrafficBlockTelemetry(
-            paliyekkaraLaneOpenFracs = bottlenecks.paliyekkaraLaneOpenFracs.copyOf(),
-            nattikaLaneOpenFracs = bottlenecks.nattikaLaneOpenFracs.copyOf(),
+            paliyekkaraLaneOpenFracs = pBuf,
+            nattikaLaneOpenFracs = nBuf,
             paliyekkaraQueuedCount = bottlenecks.paliyekkaraQueuedCount,
             nattikaQueuedCount = bottlenecks.nattikaQueuedCount,
             muthuvaraQueuedCount = bottlenecks.muthuvaraQueuedCount,

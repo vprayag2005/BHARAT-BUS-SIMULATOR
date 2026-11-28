@@ -41,7 +41,6 @@ import androidx.compose.material.icons.filled.LocalGasStation
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.StopCircle
-import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -99,31 +98,6 @@ fun FuelStationRefuelOverlay(
     }
 
     Box(modifier = modifier.fillMaxSize()) {
-        // 0. CINEMATIC VIDEO LETTERBOX BARS during CAM 1 / CAM 2 / CAM 3 refueling cutscene
-        AnimatedVisibility(
-            visible = refuel.isCutsceneActive,
-            enter = fadeIn(),
-            exit = fadeOut(),
-            modifier = Modifier.fillMaxSize()
-        ) {
-            Box(modifier = Modifier.fillMaxSize()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(22.dp)
-                        .align(Alignment.TopCenter)
-                        .background(Color(0xD804070C))
-                )
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(22.dp)
-                        .align(Alignment.BottomCenter)
-                        .background(Color(0xD804070C))
-                )
-            }
-        }
-
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -216,84 +190,40 @@ fun FuelStationRefuelOverlay(
                 }
             }
 
-            // 3. CINEMATIC CUTSCENE TOP BAR (CAM 1 / CAM 2 / CAM 3 badge + compact live status & STOP)
+            // 3. CLEAN MINIMAL STOP FUELING ACTION (only visible while actively dispensing fuel)
             AnimatedVisibility(
-                visible = refuel.isCutsceneActive,
+                visible = refuel.phase == RefuelPhase.FUELING_IN_PROGRESS,
                 enter = fadeIn() + slideInVertically { -it / 2 },
                 exit = fadeOut(),
                 modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .fillMaxWidth()
-                    .padding(top = 14.dp)
+                    .align(Alignment.TopEnd)
+                    .padding(top = 6.dp)
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color(0xD91A0B0E))
+                        .border(1.2.dp, HudRed, RoundedCornerShape(14.dp))
+                        .clickable { viewModel.stopRefuelingEarly() }
+                        .padding(horizontal = 13.dp, vertical = 8.dp)
+                        .testTag("refuel_stop_early_button"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
-                    // Left: Live Cinema Camera Badge (CAM 1 / CAM 2 / CAM 3)
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(Color(0xD90A121E))
-                            .border(1.2.dp, Color(0x66FFFFFF), RoundedCornerShape(14.dp))
-                            .padding(horizontal = 12.dp, vertical = 7.dp)
-                            .testTag("refuel_cutscene_cam_badge"),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(7.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(8.dp)
-                                .clip(CircleShape)
-                                .background(HudRed)
-                        )
-                        Icon(
-                            imageVector = Icons.Default.Videocam,
-                            contentDescription = "Cinematic Camera",
-                            tint = HudAmber,
-                            modifier = Modifier.size(15.dp)
-                        )
-                        Text(
-                            text = refuel.cutsceneCam.badge,
-                            color = Color.White,
-                            fontFamily = OutfitDisplayFamily,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            letterSpacing = 0.7.sp
-                        )
-                    }
-
-                    // Right: During CAM 2 let the real built-in 3D dispenser LCD take center stage
-                    // (no redundant floating rupee/liter card — only a discrete STOP button while pumping!)
-                    if (refuel.phase == RefuelPhase.FUELING_IN_PROGRESS) {
-                        Row(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(Color(0xD91A0B0E))
-                                .border(1.2.dp, HudRed, RoundedCornerShape(14.dp))
-                                .clickable { viewModel.stopRefuelingEarly() }
-                                .padding(horizontal = 13.dp, vertical = 7.dp)
-                                .testTag("refuel_stop_early_button"),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.StopCircle,
-                                contentDescription = "Stop Fueling",
-                                tint = HudRed,
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Text(
-                                text = "STOP",
-                                color = Color.White,
-                                fontFamily = OutfitDisplayFamily,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                letterSpacing = 0.5.sp
-                            )
-                        }
-                    }
+                    Icon(
+                        imageVector = Icons.Default.StopCircle,
+                        contentDescription = "Stop Fueling",
+                        tint = HudRed,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = "STOP",
+                        color = Color.White,
+                        fontFamily = OutfitDisplayFamily,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = 0.5.sp
+                    )
                 }
             }
 
