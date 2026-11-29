@@ -1,5 +1,6 @@
 package com.bharatbussim.game.scenery
 
+import android.content.Context
 import com.bharatbussim.game.model.CircleObstacleInput
 import com.bharatbussim.game.model.ImpactMaterial
 import com.bharatbussim.game.model.ObbObstacleInput
@@ -47,12 +48,18 @@ internal object KeralaWorldSceneryProvider : SceneryContentProvider {
     @Volatile
     private var cachedAssets: Map<String, SceneryModelAsset>? = null
 
-    private data class WorldPlacement(
+    internal data class WorldPlacement(
         val roads: List<ThrissurOsmRoad>,
         val bundle: SceneryContentBundle,
         val colliders: List<CircleObstacleInput>,
-        val buildingObbs: List<ObbObstacleInput>
+        val buildingObbs: List<ObbObstacleInput>,
+        val prebucketedChunks: HashMap<Long, ArrayList<SceneryInstance>>? = null
     )
+
+    internal fun clearCacheForTests() {
+        cachedWorld = null
+        cachedAssets = null
+    }
 
     private data class BuildingMask(
         val cx: Float,
@@ -78,7 +85,11 @@ internal object KeralaWorldSceneryProvider : SceneryContentProvider {
             merged.putAll(KeralaZone5KitBuilder.buildAllZone5Models())
             merged.putAll(KeralaPropsMeshGenerator.buildAllPropModels())
             merged.putAll(KeralaScenerySignBaker.buildAllSignModels())
-            merged.putAll(BusTerminalsWorldProvider.buildAllTerminalModels())
+            runCatching {
+                merged.putAll(BusTerminalsWorldProvider.buildAllTerminalModels())
+            }.onFailure { t ->
+                runCatching { android.util.Log.e("KeralaWorldScenery", "Terminal models unavailable; continuing without compiled terminal .bin meshes", t) }
+            }
             merged.putAll(KeralaMedianPropsAndFloraBuilder.buildAllMedianModels())
             cachedAssets = merged
             return merged
@@ -86,6 +97,54 @@ internal object KeralaWorldSceneryProvider : SceneryContentProvider {
     }
 
     override fun buildContent(roads: List<ThrissurOsmRoad>): SceneryContentBundle = resolveWorld(roads).bundle
+
+    fun loadOrBuildWithCache(context: Context?, roads: List<ThrissurOsmRoad>): WorldPlacement {
+        cachedWorld?.let { if (it.roads === roads) return it }
+        if (roads.isEmpty()) {
+            return WorldPlacement(roads, SceneryContentBundle(getAllModelAssets(), emptyList()), emptyList(), emptyList())
+        }
+        if (StartupBinaryCache.isEnabled) {
+            val hash = WorldBakeSerializer.computeWorldSceneryInputHash(context, includeTerminalBin = true)
+            val payload = StartupBinaryCache.loadValidatedPayload(
+                context = context,
+                fileName = WorldBakeSerializer.FILE_WORLD_SCENERY,
+                expectedVersion = WorldBakeSerializer.VERSION_WORLD_SCENERY,
+                expectedInputHash = hash
+            )
+            if (payload != null) {
+                val baked = runCatching { WorldBakeSerializer.deserializeWorldScenery(payload) }.getOrNull()
+                if (baked != null && baked.instances.isNotEmpty() && baked.assets.isNotEmpty()) {
+                    synchronized(this) {
+                        cachedAssets = baked.assets
+                        val wp = WorldPlacement(
+                            roads = roads,
+                            bundle = SceneryContentBundle(baked.assets, baked.instances),
+                            colliders = baked.propAndTreeColliders,
+                            buildingObbs = baked.buildingObbs,
+                            prebucketedChunks = baked.chunkBuckets
+                        )
+                        cachedWorld = wp
+                        return wp
+                    }
+                }
+            }
+            val built = resolveWorld(roads)
+            runCatching {
+                WorldBakeSerializer.writeWorldSceneryToCache(
+                    context = context,
+                    fileName = WorldBakeSerializer.FILE_WORLD_SCENERY,
+                    version = WorldBakeSerializer.VERSION_WORLD_SCENERY,
+                    inputHash = hash,
+                    assets = built.bundle.assets,
+                    instances = built.bundle.instances,
+                    buildingObbs = built.buildingObbs,
+                    propAndTreeColliders = built.colliders
+                )
+            }
+            return built
+        }
+        return resolveWorld(roads)
+    }
 
     private fun resolveWorld(roads: List<ThrissurOsmRoad>): WorldPlacement {
         cachedWorld?.let { if (it.roads === roads) return it }
@@ -100,7 +159,19 @@ internal object KeralaWorldSceneryProvider : SceneryContentProvider {
             val townPlacement = KeralaScenerySeededPlacer.ensureArchitectureAndPropsBuilt(roads)
             val treeCorridor = KeralaTreeCorridorProvider.buildContent(roads)
             val landUse = KeralaRoadLandUseMap.buildOrGet(roads)
-            val terminalsWorld = BusTerminalsWorldProvider.ensureBuilt()
+            val terminalsWorld = runCatching {
+                BusTerminalsWorldProvider.ensureBuilt()
+            }.onFailure { t ->
+                runCatching { android.util.Log.e("KeralaWorldScenery", "Terminal world bundle unavailable; continuing without compiled terminal .bin instances", t) }
+            }.getOrElse {
+                com.bharatbussim.game.scenery.terminals.BusTerminalsWorldBundle(
+                    models = emptyMap(),
+                    instances = emptyList(),
+                    buildingObbs = emptyList(),
+                    circleObstacles = emptyList(),
+                    signatures = emptyMap()
+                )
+            }
 
             // Build spatial mask from all placed buildings & terminal compound walls + road segment grid so ZERO trees
             // (including Zone 1..5 kit trees & corridor foliage) ever clip into buildings or terminal walls!

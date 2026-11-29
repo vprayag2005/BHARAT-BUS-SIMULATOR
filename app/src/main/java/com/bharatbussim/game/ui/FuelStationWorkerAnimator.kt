@@ -224,11 +224,11 @@ internal object FuelStationWorkerAnimator {
     fun ensureLoaded(context: Context): List<LoadedFuelWorkerModel> {
         return cachedModels ?: synchronized(this) {
             cachedModels ?: try {
-                context.assets.open("thrissur_fuel_workers.bin").use { raw ->
-                    BufferedInputStream(raw, 65536).use { input ->
-                        parseFwk1(input.readBytes())
-                    }
-                }
+                val buf = com.bharatbussim.game.scenery.FastAssetReader.readAssetBuffer(
+                    context,
+                    "thrissur_fuel_workers.bin"
+                )
+                if (buf != null) parseFwk1(buf) else emptyList()
             } catch (_: Throwable) {
                 emptyList()
             }.also { cachedModels = it }
@@ -237,15 +237,16 @@ internal object FuelStationWorkerAnimator {
 
     fun getLoadedModels(): List<LoadedFuelWorkerModel> = cachedModels ?: emptyList()
 
-    private fun parseFwk1(bytes: ByteArray): List<LoadedFuelWorkerModel> {
-        if (bytes.size < 16) return emptyList()
-        if (bytes[0] != 'F'.code.toByte() || bytes[1] != 'W'.code.toByte() ||
-            bytes[2] != 'K'.code.toByte() || bytes[3] != '1'.code.toByte()
-        ) {
+    private fun parseFwk1(bb: ByteBuffer): List<LoadedFuelWorkerModel> {
+        bb.order(ByteOrder.LITTLE_ENDIAN)
+        if (bb.remaining() < 16) return emptyList()
+        val m0 = bb.get().toInt().toChar()
+        val m1 = bb.get().toInt().toChar()
+        val m2 = bb.get().toInt().toChar()
+        val m3 = bb.get().toInt().toChar()
+        if (m0 != 'F' || m1 != 'W' || m2 != 'K' || m3 != '1') {
             return emptyList()
         }
-        val bb = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
-        bb.position(4)
         val version = bb.int
         val numWorkers = bb.int
         val numBones = bb.int
@@ -263,14 +264,8 @@ internal object FuelStationWorkerAnimator {
             }
             val numVerts = bb.int
             val numIndices = bb.int
-            val vFloats = FloatArray(numVerts * 13)
-            for (i in 0 until vFloats.size) {
-                vFloats[i] = bb.float
-            }
-            val iShorts = ShortArray(numIndices)
-            for (i in 0 until numIndices) {
-                iShorts[i] = bb.short
-            }
+            val vFloats = com.bharatbussim.game.scenery.FastAssetReader.readFloatArrayBulk(bb, numVerts * 13)
+            val iShorts = com.bharatbussim.game.scenery.FastAssetReader.readShortArrayBulk(bb, numIndices)
             result.add(LoadedFuelWorkerModel(w, rx, ry, rz, vFloats, iShorts))
         }
         return result

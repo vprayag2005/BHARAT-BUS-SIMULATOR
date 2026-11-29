@@ -13,6 +13,11 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "1.0"
+        buildConfigField("boolean", "USE_BAKED_STARTUP_CACHE", "true")
+    }
+
+    androidResources {
+        noCompress += listOf("bin", "bbsk", "bbstex", "bbsc", "ktx2", "etc2")
     }
 
     signingConfigs {
@@ -35,7 +40,12 @@ android {
             signingConfig = signingConfigs.getByName("debug")
         }
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
             signingConfig = signingConfigs.getByName("release")
         }
     }

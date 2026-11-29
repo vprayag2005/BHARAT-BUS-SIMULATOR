@@ -95,6 +95,22 @@ internal object ThrissurAnimatedWaterBuilder {
     @Volatile
     private var cachedBuffers: BuiltWaterBuffers? = null
 
+    fun installBakedBuffers(
+        surfaceFloats: FloatArray,
+        surfaceVertexCount: Int,
+        mistFloats: FloatArray,
+        mistVertexCount: Int
+    ): BuiltWaterBuffers {
+        val built = BuiltWaterBuffers(
+            surfaceFloats = surfaceFloats,
+            surfaceVertexCount = surfaceVertexCount,
+            mistFloats = mistFloats,
+            mistVertexCount = mistVertexCount
+        )
+        cachedBuffers = built
+        return built
+    }
+
     fun buildIfNeeded(): BuiltWaterBuffers {
         cachedBuffers?.let { return it }
 

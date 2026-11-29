@@ -424,11 +424,20 @@ void main() {
         GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, quadVerts.size * 4, fb, GLES30.GL_STATIC_DRAW)
         GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
 
-        ssaoProg = compileProgram(FULLSCREEN_VS, QUARTER_RES_SSAO_FS)
-        ssaoBlurProg = compileProgram(FULLSCREEN_VS, SSAO_BLUR_FS)
-        bloomExtractProg = compileProgram(FULLSCREEN_VS, BLOOM_EXTRACT_FS)
-        bloomTentProg = compileProgram(FULLSCREEN_VS, BLOOM_TENT_BLUR_FS)
-        compositeProg = compileProgram(FULLSCREEN_VS, HDR_COMPOSITE_FS)
+        val postProgs = GlShaderProgramCache.getOrCompileBatch(
+            listOf(
+                GlShaderProgramCache.ShaderSpec("post_ssao", FULLSCREEN_VS, QUARTER_RES_SSAO_FS),
+                GlShaderProgramCache.ShaderSpec("post_ssao_blur", FULLSCREEN_VS, SSAO_BLUR_FS),
+                GlShaderProgramCache.ShaderSpec("post_bloom_extract", FULLSCREEN_VS, BLOOM_EXTRACT_FS),
+                GlShaderProgramCache.ShaderSpec("post_bloom_tent", FULLSCREEN_VS, BLOOM_TENT_BLUR_FS),
+                GlShaderProgramCache.ShaderSpec("post_composite", FULLSCREEN_VS, HDR_COMPOSITE_FS)
+            )
+        )
+        ssaoProg = postProgs[0]
+        ssaoBlurProg = postProgs[1]
+        bloomExtractProg = postProgs[2]
+        bloomTentProg = postProgs[3]
+        compositeProg = postProgs[4]
 
         if (ssaoProg != 0) {
             uSsaoDepth = GLES30.glGetUniformLocation(ssaoProg, "uSceneDepth")

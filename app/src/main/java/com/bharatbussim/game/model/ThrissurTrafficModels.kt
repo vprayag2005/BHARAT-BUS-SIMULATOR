@@ -143,109 +143,128 @@ data class TrafficBlockTelemetry(
 
 object TrafficMeshLoader {
     private const val ASSET_BIN = "thrissur_traffic_vehicles.bin"
+    private const val MAX_MODELS = 64
+    private const val MAX_VERTS = 65535
+    private const val MAX_INDICES = 500_000
+    private const val BYTES_PER_TVM_VERT = 16L
+
     @Volatile
     private var cachedModels: List<TrafficGpuModel>? = null
     private val loadLock = Any()
 
     fun getLoadedModelsOrEmpty(): List<TrafficGpuModel> = cachedModels ?: emptyList()
 
-    fun ensureLoaded(context: Context): List<TrafficGpuModel> {
+    fun ensureLoaded(context: Context?): List<TrafficGpuModel> {
         cachedModels?.let { return it }
         synchronized(loadLock) {
             cachedModels?.let { return it }
-            val loaded = parseBinary(context)
-            cachedModels = loaded
-            return loaded
+            val loaded = runCatching {
+                val bb = com.bharatbussim.game.scenery.FastAssetReader.readAssetBuffer(context, ASSET_BIN)
+                    ?: return@runCatching emptyList()
+                parseTvm1(bb)
+            }.getOrElse { emptyList() }
+
+            val resolved = if (loaded.size >= TrafficVehicleCatalog.MODEL_COUNT) {
+                loaded
+            } else {
+                TrafficProceduralFallbackBuilder.buildFallbackModels()
+            }
+            cachedModels = resolved
+            return resolved
         }
     }
 
-    private fun parseBinary(context: Context): List<TrafficGpuModel> {
+    internal fun resetForTests() {
+        synchronized(loadLock) {
+            cachedModels = null
+        }
+    }
+
+    internal fun parseTvm1(bb: ByteBuffer): List<TrafficGpuModel> {
         return try {
-            context.assets.open(ASSET_BIN).use { raw ->
-                val dis = DataInputStream(BufferedInputStream(raw, 65536))
-                val header = ByteArray(8)
-                dis.readFully(header)
-                if (header[0] != 'T'.code.toByte() ||
-                    header[1] != 'V'.code.toByte() ||
-                    header[2] != 'M'.code.toByte() ||
-                    header[3] != '1'.code.toByte()
-                ) {
+            bb.order(ByteOrder.LITTLE_ENDIAN)
+            if (bb.remaining() < 8) return emptyList()
+            val m0 = bb.get().toInt().toChar()
+            val m1 = bb.get().toInt().toChar()
+            val m2 = bb.get().toInt().toChar()
+            val m3 = bb.get().toInt().toChar()
+            if (m0 != 'T' || m1 != 'V' || m2 != 'M' || m3 != '1') return emptyList()
+
+            val version = bb.short.toInt() and 0xFFFF
+            if (version != 1) return emptyList()
+            val modelCount = bb.short.toInt() and 0xFFFF
+            if (modelCount !in 1..MAX_MODELS) return emptyList()
+
+            val result = ArrayList<TrafficGpuModel>(modelCount)
+            val inv127 = 1.0f / 127.0f
+            val inv4096 = 1.0f / 4096.0f
+
+            for (mIdx in 0 until modelCount) {
+                if (bb.remaining() < 2) return emptyList()
+                val nameLen = bb.short.toInt() and 0xFFFF
+                if (nameLen !in 1..256 || bb.remaining() < nameLen + 20) return emptyList()
+                val nameBytes = ByteArray(nameLen)
+                bb.get(nameBytes)
+                val name = String(nameBytes, Charsets.UTF_8)
+
+                val halfX = bb.float
+                val halfZ = bb.float
+                val heightY = bb.float
+                if (!halfX.isFinite() || halfX <= 0f || !halfZ.isFinite() || halfZ <= 0f || !heightY.isFinite() || heightY <= 0f) {
                     return emptyList()
                 }
-                val hBuf = ByteBuffer.wrap(header).order(ByteOrder.LITTLE_ENDIAN)
-                hBuf.position(4)
-                val version = hBuf.short.toInt() and 0xFFFF
-                if (version != 1) return emptyList()
-                val modelCount = hBuf.short.toInt() and 0xFFFF
-
-                val result = ArrayList<TrafficGpuModel>(modelCount)
-                val shortBuf = ByteArray(2)
-                val metaBytes = ByteArray(20)
-
-                for (mIdx in 0 until modelCount) {
-                    dis.readFully(shortBuf)
-                    val nameLen = (shortBuf[0].toInt() and 0xFF) or ((shortBuf[1].toInt() and 0xFF) shl 8)
-                    val nameBytes = ByteArray(nameLen)
-                    dis.readFully(nameBytes)
-                    val name = String(nameBytes, Charsets.UTF_8)
-
-                    dis.readFully(metaBytes)
-                    val mb = ByteBuffer.wrap(metaBytes).order(ByteOrder.LITTLE_ENDIAN)
-                    val halfX = mb.float
-                    val halfZ = mb.float
-                    val heightY = mb.float
-                    val vertCount = mb.int
-                    val indexCount = mb.int
-
-                    val vBytes = ByteArray(vertCount * 16)
-                    dis.readFully(vBytes)
-                    val vb = ByteBuffer.wrap(vBytes).order(ByteOrder.LITTLE_ENDIAN)
-                    val gpuVerts = FloatArray(vertCount * 9)
-                    var outPtr = 0
-                    for (v in 0 until vertCount) {
-                        val px = vb.short.toFloat() * 0.001f
-                        val py = vb.short.toFloat() * 0.001f
-                        val pz = vb.short.toFloat() * 0.001f
-                        val nx = vb.get().toFloat() / 127.0f
-                        val ny = vb.get().toFloat() / 127.0f
-                        val nz = vb.get().toFloat() / 127.0f
-                        vb.get() // pad
-                        val u = vb.short.toFloat() / 4096.0f
-                        val tv = vb.short.toFloat() / 4096.0f
-                        val texLayer = vb.get().toInt() and 0xFF
-                        val matFlag = vb.get().toInt() and 0x07
-
-                        gpuVerts[outPtr++] = px
-                        gpuVerts[outPtr++] = py
-                        gpuVerts[outPtr++] = pz
-                        gpuVerts[outPtr++] = nx
-                        gpuVerts[outPtr++] = ny
-                        gpuVerts[outPtr++] = nz
-                        gpuVerts[outPtr++] = u
-                        gpuVerts[outPtr++] = tv
-                        gpuVerts[outPtr++] = (texLayer * 8 + matFlag).toFloat()
-                    }
-
-                    val iBytes = ByteArray(indexCount * 2)
-                    dis.readFully(iBytes)
-                    val ib = ByteBuffer.wrap(iBytes).order(ByteOrder.LITTLE_ENDIAN)
-                    val gpuIdx = ShortArray(indexCount)
-                    ib.asShortBuffer().get(gpuIdx)
-
-                    result.add(
-                        TrafficGpuModel(
-                            modelIndex = mIdx,
-                            name = name,
-                            halfX = halfX,
-                            halfZ = halfZ,
-                            heightY = heightY,
-                            gpuVertexFloats = gpuVerts,
-                            gpuIndicesShorts = gpuIdx
-                        )
-                    )
+                val vertCount = bb.int
+                val indexCount = bb.int
+                if (vertCount !in 1..MAX_VERTS || indexCount !in 3..MAX_INDICES || indexCount % 3 != 0) {
+                    return emptyList()
                 }
-                result
+                val neededBytes = vertCount.toLong() * BYTES_PER_TVM_VERT + indexCount.toLong() * 2L
+                if (bb.remaining().toLong() < neededBytes) return emptyList()
+
+                val gpuVerts = FloatArray(vertCount * 9)
+                var outPtr = 0
+                for (v in 0 until vertCount) {
+                    val px = bb.short.toFloat() * 0.001f
+                    val py = bb.short.toFloat() * 0.001f
+                    val pz = bb.short.toFloat() * 0.001f
+                    val nx = bb.get().toFloat() * inv127
+                    val ny = bb.get().toFloat() * inv127
+                    val nz = bb.get().toFloat() * inv127
+                    bb.get() // pad
+                    val u = bb.short.toFloat() * inv4096
+                    val tv = bb.short.toFloat() * inv4096
+                    val texLayer = bb.get().toInt() and 0xFF
+                    val matFlag = bb.get().toInt() and 0x07
+
+                    gpuVerts[outPtr++] = px
+                    gpuVerts[outPtr++] = py
+                    gpuVerts[outPtr++] = pz
+                    gpuVerts[outPtr++] = nx
+                    gpuVerts[outPtr++] = ny
+                    gpuVerts[outPtr++] = nz
+                    gpuVerts[outPtr++] = u
+                    gpuVerts[outPtr++] = tv
+                    gpuVerts[outPtr++] = (texLayer * 8 + matFlag).toFloat()
+                }
+
+                val gpuIdx = com.bharatbussim.game.scenery.FastAssetReader.readShortArrayBulk(bb, indexCount)
+                for (idx in gpuIdx) {
+                    if ((idx.toInt() and 0xFFFF) >= vertCount) return emptyList()
+                }
+
+                result.add(
+                    TrafficGpuModel(
+                        modelIndex = mIdx,
+                        name = name,
+                        halfX = halfX,
+                        halfZ = halfZ,
+                        heightY = heightY,
+                        gpuVertexFloats = gpuVerts,
+                        gpuIndicesShorts = gpuIdx
+                    )
+                )
             }
+            result
         } catch (_: Throwable) {
             emptyList()
         }

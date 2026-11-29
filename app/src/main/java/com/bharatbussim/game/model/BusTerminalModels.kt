@@ -139,6 +139,17 @@ object BusTerminalRegistry {
 
     fun getAppContext(): Context? = appContext
 
+    fun installBakedTerminals(context: Context?, parsed: List<BusTerminalSpec>) {
+        if (context != null) appContext = context.applicationContext
+        if (parsed.isEmpty()) return
+        synchronized(this) {
+            cachedTerminals = parsed
+            cachedById = parsed.associateBy { it.id }
+            cachedEntryRoads = parsed.map { it.entryRoadId }.toSet()
+            cachedExitRoads = parsed.map { it.exitRoadId }.toSet()
+        }
+    }
+
     fun ensureLoaded(context: Context? = null): List<BusTerminalSpec> {
         if (context != null) appContext = context.applicationContext
         cachedTerminals?.let { return it }

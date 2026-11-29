@@ -11,7 +11,9 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.opengl.GLES30
 import com.bharatbussim.game.scenery.DeterministicRng
+import com.bharatbussim.game.scenery.FastAssetReader
 import com.bharatbussim.game.scenery.SceneryCompressedTexHelper
+import com.bharatbussim.game.scenery.StartupBinaryCache
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.PI
@@ -202,11 +204,25 @@ internal object KeralaBuildingAtlasBaker {
         }
     }
 
+    const val FILE_BUILDINGS_ETC2 = "baked_buildings_etc2.bbstex"
+
+    fun buildingsAtlasInputHash(context: Context?): ByteArray =
+        FastAssetReader.computeAssetInputsHash(
+            context = context,
+            assetPaths = TERMINAL_PNG_ASSETS.values.sorted(),
+            extraSalts = listOf("BBS_BLDG_1024_L${BuildingAtlasLayers.TOTAL_LAYERS}_V2")
+        )
+
     fun prebakeBuildingTextureArray(context: Context? = null): SceneryCompressedTexHelper.PrebakedCompressedTexArray {
+        val inputHash = buildingsAtlasInputHash(context)
+        if (StartupBinaryCache.isEnabled) {
+            val cached = SceneryCompressedTexHelper.loadCachedTexArray(context, FILE_BUILDINGS_ETC2, inputHash)
+            if (cached != null) return cached
+        }
         val threadLocalBmp = ThreadLocal<Pair<Bitmap, Canvas>>()
         val createdBitmaps = java.util.Collections.synchronizedList(ArrayList<Bitmap>())
         return try {
-            SceneryCompressedTexHelper.prebakeCompressedTex2DArray(
+            val prebaked = SceneryCompressedTexHelper.prebakeCompressedTex2DArray(
                 baseSize = OUTPUT_TEX_SIZE,
                 layerCount = BuildingAtlasLayers.TOTAL_LAYERS,
                 withAlpha = false,
@@ -224,6 +240,10 @@ internal object KeralaBuildingAtlasBaker {
                     pair.first.getPixels(outArgb, 0, OUTPUT_TEX_SIZE, 0, 0, OUTPUT_TEX_SIZE, OUTPUT_TEX_SIZE)
                 }
             }
+            if (StartupBinaryCache.isEnabled && context != null) {
+                SceneryCompressedTexHelper.saveCachedTexArray(context, FILE_BUILDINGS_ETC2, inputHash, prebaked)
+            }
+            prebaked
         } finally {
             for (b in createdBitmaps) {
                 try { b.recycle() } catch (_: Throwable) {}
@@ -405,10 +425,10 @@ internal object KeralaBuildingAtlasBaker {
             BuildingAtlasLayers.RAILWAY_QUARTERS_OCHRE_VERANDA -> drawRailwayQuartersOchreVeranda(canvas, rng)
             BuildingAtlasLayers.COASTAL_FISH_MARKET_TILES -> drawCoastalFishMarketTiles(canvas, rng)
             BuildingAtlasLayers.GURUVAYUR_TEMPLE_LAMP_WALL -> drawGuruvayurTempleLampWall(canvas, rng)
-            BuildingAtlasLayers.TERM_APRON_CONCRETE_1K,
-            BuildingAtlasLayers.TERM_BAY_CONCRETE_1K,
-            BuildingAtlasLayers.TERM_DRAIN_SLAB_1K,
-            BuildingAtlasLayers.TERM_BAY_NUMBERS_1K -> drawWeatheredPlaster(canvas, rng, 0xFF84827B.toInt(), 0xFF66645E.toInt(), false)
+            BuildingAtlasLayers.TERM_APRON_CONCRETE_1K -> drawTerminalApronConcrete(canvas, rng, isBaySurface = false)
+            BuildingAtlasLayers.TERM_BAY_CONCRETE_1K -> drawTerminalApronConcrete(canvas, rng, isBaySurface = true)
+            BuildingAtlasLayers.TERM_DRAIN_SLAB_1K -> drawTerminalDrainSlab(canvas, rng)
+            BuildingAtlasLayers.TERM_BAY_NUMBERS_1K -> drawTerminalBayNumbersAndArrow(canvas, rng)
             BuildingAtlasLayers.TERM_WALL_CREAM_1K -> drawWeatheredPlaster(canvas, rng, 0xFFD2CBB8.toInt(), 0xFFA69E8A.toInt(), true)
             BuildingAtlasLayers.TERM_WALL_OCHRE_1K -> drawWeatheredPlaster(canvas, rng, 0xFFC0AA86.toInt(), 0xFF94805F.toInt(), true)
             BuildingAtlasLayers.TERM_WALL_GREEN_1K -> drawWeatheredPlaster(canvas, rng, 0xFFA5AEA0.toInt(), 0xFF7B8576.toInt(), true)
@@ -418,7 +438,7 @@ internal object KeralaBuildingAtlasBaker {
             BuildingAtlasLayers.TERM_PLATFORM_PAVER_1K -> drawFootpathTile(canvas, rng)
             BuildingAtlasLayers.TERM_SHOP_OPEN_1K -> drawRollingShutter(canvas, rng, open = true)
             BuildingAtlasLayers.TERM_SHOP_CLOSED_1K -> drawRollingShutter(canvas, rng, open = false)
-            BuildingAtlasLayers.TERM_ROAD_PAINT_1K -> drawWeatheredPlaster(canvas, rng, 0xFFE5E2D8.toInt(), 0xFFC8C5BA.toInt(), false)
+            BuildingAtlasLayers.TERM_ROAD_PAINT_1K -> drawTerminalRoadPaint(canvas, rng)
         }
         canvas.restore()
     }
@@ -2273,5 +2293,117 @@ internal object KeralaBuildingAtlasBaker {
             p.color = Color.argb(26, 62, 44, 28)
             canvas.drawCircle(rng.range(0f, 256f), rng.range(0f, 256f), rng.range(4f, 14f), p)
         }
+    }
+
+    private fun drawTerminalApronConcrete(canvas: Canvas, rng: DeterministicRng, isBaySurface: Boolean) {
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        val base = if (isBaySurface) 0xFF56595C.toInt() else 0xFF7B7A74.toInt()
+        p.color = base
+        canvas.drawRect(0f, 0f, 256f, 256f, p)
+
+        // Concrete aggregate & tyre wear variation
+        for (i in 0 until 320) {
+            val v = (if (isBaySurface) 70 else 104) + rng.nextInt(38)
+            p.color = Color.argb(46, v, v, v - 3)
+            canvas.drawCircle(rng.range(0f, 256f), rng.range(0f, 256f), rng.range(2f, 11f), p)
+        }
+
+        // Expansion joints (2x2 concrete slabs)
+        p.color = 0xFF3E3E3B.toInt()
+        p.strokeWidth = 2.6f
+        canvas.drawLine(0f, 128f, 256f, 128f, p)
+        canvas.drawLine(128f, 0f, 128f, 256f, p)
+        p.strokeWidth = 1.4f
+        canvas.drawRect(1f, 1f, 255f, 255f, p)
+
+        if (isBaySurface) {
+            // Subtle twin bus wheel track darkening and center diesel/oil drip patch
+            p.color = Color.argb(58, 22, 22, 20)
+            canvas.drawRect(36f, 0f, 76f, 256f, p)
+            canvas.drawRect(180f, 0f, 220f, 256f, p)
+            for (k in 0 until 14) {
+                p.color = Color.argb(42, 18, 17, 15)
+                canvas.drawOval(
+                    RectF(rng.range(92f, 148f), rng.range(44f, 210f), rng.range(120f, 172f), rng.range(64f, 232f)),
+                    p
+                )
+            }
+        }
+    }
+
+    private fun drawTerminalDrainSlab(canvas: Canvas, rng: DeterministicRng) {
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        p.color = 0xFF6B6A64.toInt()
+        canvas.drawRect(0f, 0f, 256f, 256f, p)
+        for (i in 0 until 90) {
+            val v = 86 + rng.nextInt(30)
+            p.color = Color.argb(40, v, v, v - 2)
+            canvas.drawCircle(rng.range(0f, 256f), rng.range(0f, 256f), rng.range(3f, 8f), p)
+        }
+        // Kerb border lips + precast stormwater grate slots
+        p.color = 0xFF474642.toInt()
+        canvas.drawRect(0f, 0f, 256f, 16f, p)
+        canvas.drawRect(0f, 240f, 256f, 256f, p)
+        p.color = 0xFF1A1B1C.toInt()
+        for (col in 0 until 4) {
+            val x0 = 16f + col * 60f
+            for (row in 0 until 3) {
+                val y0 = 36f + row * 68f
+                canvas.drawRoundRect(RectF(x0, y0, x0 + 44f, y0 + 42f), 4f, 4f, p)
+            }
+        }
+    }
+
+    private fun drawTerminalRoadPaint(canvas: Canvas, rng: DeterministicRng) {
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        p.color = 0xFFF2EDE0.toInt()
+        canvas.drawRect(0f, 0f, 256f, 256f, p)
+        for (i in 0 until 120) {
+            p.color = if (rng.chance(0.55f)) Color.argb(28, 120, 118, 112) else Color.argb(30, 255, 253, 245)
+            canvas.drawCircle(rng.range(0f, 256f), rng.range(0f, 256f), rng.range(3f, 14f), p)
+        }
+    }
+
+    private fun drawTerminalBayNumbersAndArrow(canvas: Canvas, rng: DeterministicRng) {
+        drawTerminalApronConcrete(canvas, rng, isBaySurface = true)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        val cellW = 64f
+        val cellH = 64f
+        // Stencil 4x4 grid cells for Bays 1..10 matching TerminalProceduralFallbackBuilder UVs
+        for (b in 0 until 10) {
+            val col = b % 4
+            val row = b / 4
+            val cx = (col + 0.5f) * cellW
+            val cy = (row + 0.5f) * cellH
+            p.style = Paint.Style.STROKE
+            p.strokeWidth = 2.6f
+            p.color = 0xFFE8B422.toInt()
+            canvas.drawRoundRect(RectF(col * cellW + 5f, row * cellH + 5f, (col + 1) * cellW - 5f, (row + 1) * cellH - 5f), 6f, 6f, p)
+
+            p.style = Paint.Style.FILL
+            p.color = 0xFFF5F3EA.toInt()
+            p.textAlign = Paint.Align.CENTER
+            p.isFakeBoldText = true
+            p.textSize = if (b >= 9) 34f else 40f
+            val fm = p.fontMetrics
+            val textY = cy - (fm.ascent + fm.descent) * 0.5f
+            canvas.drawText("${b + 1}", cx, textY, p)
+        }
+
+        // One-way lane arrow at U=[0.515..0.735], V=[0.620..0.985] (pixels x=[132..188], y=[159..252])
+        val acx = 160f
+        p.style = Paint.Style.FILL
+        p.color = 0xFFF2EFE5.toInt()
+        val arrowPath = android.graphics.Path().apply {
+            moveTo(acx, 166f)
+            lineTo(acx + 22f, 200f)
+            lineTo(acx + 9f, 200f)
+            lineTo(acx + 9f, 246f)
+            lineTo(acx - 9f, 246f)
+            lineTo(acx - 9f, 200f)
+            lineTo(acx - 22f, 200f)
+            close()
+        }
+        canvas.drawPath(arrowPath, p)
     }
 }

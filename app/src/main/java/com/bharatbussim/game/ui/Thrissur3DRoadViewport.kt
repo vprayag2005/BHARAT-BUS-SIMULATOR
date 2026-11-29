@@ -1022,25 +1022,44 @@ internal object HinoRealMeshCache {
                     cachedIndexedMesh = indexed
                     emptyList()
                 } else {
-                    loadHinoRealMeshFromAssets(appCtx).also { cachedMesh = it }
+                    val legacy = loadHinoRealMeshFromAssets(appCtx)
+                    if (legacy.isNotEmpty()) {
+                        cachedMesh = legacy
+                        legacy
+                    } else {
+                        cachedIndexedMesh = HinoProceduralFallbackMeshBuilder.buildFallbackIndexedMesh()
+                        emptyList()
+                    }
                 }
             }
+        }
+    }
+
+    internal fun resetForTest() {
+        synchronized(this) {
+            cachedMesh = emptyList()
+            cachedIndexedMesh = null
         }
     }
 }
 
 private fun loadHinoRealIndexedMeshFromAssets(context: android.content.Context): HinoRealIndexedMesh? {
     return try {
-        val bytes = context.assets.open("hino_rm2_real_mesh.bin").use { it.readBytes() }
-        parseHinoRealIndexedMesh(bytes)
+        val buf = com.bharatbussim.game.scenery.FastAssetReader.readAssetBuffer(context, "hino_rm2_real_mesh.bin")
+            ?: return null
+        parseHinoRealIndexedMesh(buf)
     } catch (_: Throwable) {
         null
     }
 }
 
-internal fun parseHinoRealIndexedMesh(bytes: ByteArray): HinoRealIndexedMesh? {
-    if (bytes.size < 20) return null
-    val buf = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+internal fun parseHinoRealIndexedMesh(bytes: ByteArray): HinoRealIndexedMesh? =
+    parseHinoRealIndexedMesh(ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN))
+
+internal fun parseHinoRealIndexedMesh(buf: ByteBuffer): HinoRealIndexedMesh? {
+    buf.order(ByteOrder.LITTLE_ENDIAN)
+    val totalBytes = buf.remaining()
+    if (totalBytes < 20) return null
     val m0 = buf.get().toInt().toChar()
     val m1 = buf.get().toInt().toChar()
     val m2 = buf.get().toInt().toChar()
@@ -1055,19 +1074,20 @@ internal fun parseHinoRealIndexedMesh(bytes: ByteArray): HinoRealIndexedMesh? {
     if (opaqueCullCount < 0 || opaqueDoubleCount < 0 || glassCount < 0) return null
     val expectedBytes = 20L + vertexCount.toLong() * 44L +
         (opaqueCullCount.toLong() + opaqueDoubleCount.toLong() + glassCount.toLong()) * 4L
-    if (bytes.size.toLong() < expectedBytes) return null
+    if (totalBytes.toLong() < expectedBytes) return null
 
     val floatsPerVert = 16
     val vertexFloats = FloatArray(vertexCount * floatsPerVert)
+    val inv255 = 1f / 255f
     var fc = 0
     for (i in 0 until vertexCount) {
         val px = buf.float; val py = buf.float; val pz = buf.float
         val nx = buf.float; val ny = buf.float; val nz = buf.float
         val u = buf.float; val v = buf.float
-        val r = (buf.get().toInt() and 0xFF) / 255f
-        val g = (buf.get().toInt() and 0xFF) / 255f
-        val b = (buf.get().toInt() and 0xFF) / 255f
-        val a = (buf.get().toInt() and 0xFF) / 255f
+        val r = (buf.get().toInt() and 0xFF) * inv255
+        val g = (buf.get().toInt() and 0xFF) * inv255
+        val b = (buf.get().toInt() and 0xFF) * inv255
+        val a = (buf.get().toInt() and 0xFF) * inv255
         val partId = (buf.get().toInt() and 0xFF).toFloat()
         val matType = (buf.get().toInt() and 0xFF).toFloat()
         val doorFlag = (buf.get().toInt() and 0xFF).toFloat()
@@ -1081,9 +1101,9 @@ internal fun parseHinoRealIndexedMesh(bytes: ByteArray): HinoRealIndexedMesh? {
         vertexFloats[fc++] = partId; vertexFloats[fc++] = matType; vertexFloats[fc++] = doorFlag; vertexFloats[fc++] = bias
     }
 
-    val opaqueCullIndices = IntArray(opaqueCullCount) { buf.int }
-    val opaqueDoubleIndices = IntArray(opaqueDoubleCount) { buf.int }
-    val glassIndices = IntArray(glassCount) { buf.int }
+    val opaqueCullIndices = com.bharatbussim.game.scenery.FastAssetReader.readIntArrayBulk(buf, opaqueCullCount)
+    val opaqueDoubleIndices = com.bharatbussim.game.scenery.FastAssetReader.readIntArrayBulk(buf, opaqueDoubleCount)
+    val glassIndices = com.bharatbussim.game.scenery.FastAssetReader.readIntArrayBulk(buf, glassCount)
 
     return HinoRealIndexedMesh(
         vertexCount = vertexCount,

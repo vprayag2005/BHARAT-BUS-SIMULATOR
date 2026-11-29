@@ -38,6 +38,8 @@ import com.bharatbussim.game.scenery.KeralaTownStreet
 import com.bharatbussim.game.scenery.KeralaTreeCorridorProvider
 import com.bharatbussim.game.scenery.KeralaWorldSceneryProvider
 import com.bharatbussim.game.scenery.RenderPerformanceTelemetry
+import com.bharatbussim.game.scenery.StartupOrchestrator
+import com.bharatbussim.game.scenery.StartupProfiler
 import com.bharatbussim.game.ui.FuelStationVoiceManager
 import com.bharatbussim.game.ui.FuelStationWorkerAnimator
 import com.bharatbussim.game.ui.FuelType
@@ -185,6 +187,8 @@ data class SimUiState(
     val simTimeSec: Float = 0f,
     val isWorldReady: Boolean = false,
     val loadingStageLabel: String = "Loading Thrissur District...",
+    val loadingProgress: Float = 0.02f,
+    val isBuildingFirstTimeCache: Boolean = false,
     val showRouteModal: Boolean = false,
     val showBusStandsModal: Boolean = false,
     val terminals: List<BusTerminalSpec> = emptyList(),
@@ -289,6 +293,7 @@ class ThrissurSimViewModel : ViewModel() {
     private var collisionJoltPitch = 0f
     private var collisionJoltRoll = 0f
     private var isStartupLoading = false
+    @Volatile private var cachedAppContext: Context? = null
 
     // Highway Fuel Station Realistic Attendant Animation, Voice & Pump Meter State Machine
     private var fuelVoiceManager: FuelStationVoiceManager? = null
@@ -329,7 +334,27 @@ class ThrissurSimViewModel : ViewModel() {
 
     fun markWorldGpuReady() {
         if (!_uiState.value.isWorldReady) {
-            _uiState.update { it.copy(isWorldReady = true, loadingStageLabel = "Ready") }
+            StartupOrchestrator.updateProgress(1.0f, "Ready")
+            _uiState.update {
+                it.copy(
+                    isWorldReady = true,
+                    loadingStageLabel = "Ready",
+                    loadingProgress = 1.0f
+                )
+            }
+            val ctx = cachedAppContext
+            val roads = _uiState.value.roads
+            if (ctx != null && roads.isNotEmpty()) {
+                StartupOrchestrator.startStage2BackgroundTasks(ctx, roads) {
+                    if (fuelVoiceManager == null) {
+                        fuelVoiceManager = FuelStationVoiceManager(ctx, viewModelScope)
+                    }
+                    // Warm crash PCM buffers strictly off the critical startup path
+                    cachedBuildingCrashPcm
+                    cachedTreeHitPcm
+                    cachedMetalPoleHitPcm
+                }
+            }
         }
     }
 
@@ -337,6 +362,7 @@ class ThrissurSimViewModel : ViewModel() {
         if (_uiState.value.roads.isNotEmpty() || isStartupLoading) return
         isStartupLoading = true
         val appContext = context.applicationContext
+        cachedAppContext = appContext
         audioContext = appContext
         if (busSoundPool == null) {
             val pool = SoundPool.Builder()
@@ -351,84 +377,27 @@ class ThrissurSimViewModel : ViewModel() {
             engineStartSample = pool.load(appContext, R.raw.sfx_bus_engine_start, 1)
             busSoundPool = pool
         }
+
+        val progressJob = viewModelScope.launch {
+            StartupOrchestrator.progress.collect { p ->
+                if (!_uiState.value.isWorldReady) {
+                    _uiState.update { cur ->
+                        cur.copy(
+                            loadingStageLabel = p.stageLabel,
+                            loadingProgress = p.fraction,
+                            isBuildingFirstTimeCache = p.isBuildingFirstTimeCache
+                        )
+                    }
+                }
+            }
+        }
         viewModelScope.launch(Dispatchers.Default) {
             try {
-                _uiState.update { it.copy(loadingStageLabel = "Loading Thrissur Roads & Coach Mesh...") }
-                val (loaded, _) = coroutineScope {
-                    val roadsDeferred = async(Dispatchers.IO) { ThrissurRoadRepository.loadFromAssets(appContext) }
-                    val meshDeferred = async(Dispatchers.IO) { HinoRealMeshCache.getOrLoad(appContext) }
-                    roadsDeferred.await() to meshDeferred.await()
-                }
-                val loadedTerminals = BusTerminalRegistry.ensureLoaded(appContext)
+                val stage1 = StartupOrchestrator.runStage1Startup(appContext)
+                val loaded = stage1.roads
+                val loadedTerminals = stage1.terminals
 
-                if (fuelVoiceManager == null) {
-                    fuelVoiceManager = FuelStationVoiceManager(appContext, viewModelScope)
-                }
-                _uiState.update { it.copy(loadingStageLabel = "Building Preserved Landmarks, Bridges & Rail...") }
-                // Precompute highway fuel station footprints first so guardrails & scenery leave clear aprons
-                ThrissurFuelStationSystem.ensurePlacements(loaded)
-                coroutineScope {
-                    val fuelStationJob = async(Dispatchers.IO) {
-                        ThrissurFuelStationSystem.ensureLoaded(appContext, loaded)
-                        FuelStationWorkerAnimator.ensureLoaded(appContext)
-                    }
-                    val railwayJob = async(Dispatchers.IO) {
-                        ShoranurRailwaySystem.ensureLoaded(appContext)
-                        ShoranurRailwaySystem.getStaticTrackInstances()
-                        KuthiranTunnelEnvironmentSystem.ensureLoaded(appContext)
-                    }
-                    val worldVboJob = async(Dispatchers.Default) {
-                        ThrissurPrebuiltWorldCache.buildIfNeeded(loaded)
-                    }
-                    val trafficJob = async(Dispatchers.IO) {
-                        TrafficMeshLoader.ensureLoaded(appContext)
-                        ThrissurTrafficSystem.initializeForRoads(loaded)
-                    }
-                    val audioJob = async(Dispatchers.Default) {
-                        // Warm up collision audio buffers off the main/audio threads
-                        cachedBuildingCrashPcm
-                        cachedTreeHitPcm
-                        cachedMetalPoleHitPcm
-                    }
-                    fuelStationJob.await()
-                    railwayJob.await()
-                    worldVboJob.await()
-                    trafficJob.await()
-                    audioJob.await()
-                }
-
-                // Register preserved fuel station colliders + all town buildings, poles & 27-species Kerala tree colliders.
-                val buildingObbs = ArrayList<ObbObstacleInput>(2600)
-                buildingObbs.addAll(KeralaWorldSceneryProvider.getBuildingColliders(loaded))
-                val treeCircles = KeralaWorldSceneryProvider.getPropAndTreeColliders(loaded)
-                val rawSignPosts = getRoadSignPostColliders(loaded)
-                val signPostCircles = ArrayList<CircleObstacleInput>(rawSignPosts.size + 16)
-                for (i in 0 until rawSignPosts.size) {
-                    val p = rawSignPosts[i]
-                    signPostCircles.add(
-                        CircleObstacleInput(
-                            cx = p.first,
-                            cz = p.second,
-                            radius = p.third,
-                            material = ImpactMaterial.METAL_SIGN_POLE,
-                            label = "Direction Signboard"
-                        )
-                    )
-                }
-                ThrissurFuelStationSystem.appendFuelStationColliders(
-                    buildingObbs = buildingObbs,
-                    signPostCircles = signPostCircles
-                )
-                val corridorBarriers = ThrissurPrebuiltWorldCache.latestCorridorBarriers.ifEmpty {
-                    com.bharatbussim.game.ui.KeralaRoadMeshBuilder.build(loaded).corridorBarriers
-                }
-                ThrissurCollisionSystem.rebuild(
-                    buildingObbs = buildingObbs,
-                    treeCircles = treeCircles,
-                    signPostCircles = signPostCircles,
-                    barrierSegments = corridorBarriers
-                )
-
+                // Resolve spawn point first so Stage 1 collision builds ONLY around spawn (<= 1,050 m)
                 val startIdx = loaded.indexOfFirst { it.id == "ROAD_SAKTHAN_TO_SWARAJ" }.coerceAtLeast(0)
                 val startRoad = loaded.getOrNull(startIdx)
                 val startFrame = startRoad?.frames?.firstOrNull { it.cumulativeDist >= 18f }
@@ -445,6 +414,41 @@ class ThrissurSimViewModel : ViewModel() {
                 } else {
                     Vec3(0f, 0.06f, 0f)
                 }
+
+                StartupProfiler.measure("staged_near_spawn_collision", StartupProfiler.Category.CPU) {
+                    val buildingObbs = ArrayList<ObbObstacleInput>(stage1.worldPlacement.buildingObbs.size + 32)
+                    buildingObbs.addAll(stage1.worldPlacement.buildingObbs)
+                    val treeCircles = stage1.worldPlacement.colliders
+                    val rawSignPosts = getRoadSignPostColliders(loaded)
+                    val signPostCircles = ArrayList<CircleObstacleInput>(rawSignPosts.size + 16)
+                    for (i in 0 until rawSignPosts.size) {
+                        val p = rawSignPosts[i]
+                        signPostCircles.add(
+                            CircleObstacleInput(
+                                cx = p.first,
+                                cz = p.second,
+                                radius = p.third,
+                                material = ImpactMaterial.METAL_SIGN_POLE,
+                                label = "Direction Signboard"
+                            )
+                        )
+                    }
+                    ThrissurFuelStationSystem.appendFuelStationColliders(
+                        buildingObbs = buildingObbs,
+                        signPostCircles = signPostCircles
+                    )
+                    val corridorBarriers = stage1.prebuiltStatic.corridorBarriers
+                    ThrissurCollisionSystem.rebuildStagedNearSpawn(
+                        spawnX = pos.x,
+                        spawnZ = pos.z,
+                        radiusM = 1050f,
+                        buildingObbs = buildingObbs,
+                        treeCircles = treeCircles,
+                        signPostCircles = signPostCircles,
+                        barrierSegments = corridorBarriers
+                    )
+                }
+
                 ThrissurTrafficSystem.clearVehiclesNear(pos, 32f)
                 val heading = if (startFrame != null) {
                     atan2(startFrame.tangent.x, startFrame.tangent.z)
@@ -466,6 +470,7 @@ class ThrissurSimViewModel : ViewModel() {
                 isSteeringPointerHeld = false
                 steerReleaseHoldSec = 0f
 
+                StartupOrchestrator.updateProgress(0.92f, "Uploading 3D Scene to GPU...")
                 _uiState.update { current ->
                     val snapped = current.copy(
                         roads = loaded,
@@ -481,13 +486,23 @@ class ThrissurSimViewModel : ViewModel() {
                         stationEntryBarrierOpenFrac = 0f,
                         stationExitBarrierOpenFrac = 0f,
                         loadingStageLabel = "Uploading 3D Scene to GPU...",
+                        loadingProgress = 0.92f,
                         currentRoadStreetName = startRoad?.name ?: "Thrissur City Corridor",
                         distanceToRouteEndKm = (startRoad?.realDistanceM ?: 480f) / 1000f,
                         statusBanner = "Hino RM 2 Coach Ready • Press Accelerator to Drive"
                     )
                     snapCameraToBus(snapped)
                 }
+            } catch (t: Throwable) {
+                android.util.Log.e("ThrissurStartup", "Startup loading failed", t)
+                _uiState.update { cur ->
+                    cur.copy(
+                        loadingStageLabel = "Startup error: ${t.javaClass.simpleName}: ${t.message ?: "unknown"}",
+                        isBuildingFirstTimeCache = false
+                    )
+                }
             } finally {
+                progressJob.cancel()
                 isStartupLoading = false
             }
         }
@@ -3622,6 +3637,8 @@ class ThrissurSimViewModel : ViewModel() {
 
     fun teleportToTerminalEntry(terminalId: String) {
         val s = _uiState.value
+        cachedAppContext?.let { StartupOrchestrator.ensureAllZonesReadyForTeleport(it, s.roads) }
+            ?: ThrissurCollisionSystem.ensureFullBuiltNow()
         val target = s.terminals.firstOrNull { it.id == terminalId } ?: BusTerminalRegistry.findById(terminalId) ?: return
         val entryPos = Vec3(
             x = target.entryPoint.x,
@@ -3737,6 +3754,8 @@ class ThrissurSimViewModel : ViewModel() {
 
     fun teleportToRoad(index: Int) {
         val s = _uiState.value
+        cachedAppContext?.let { StartupOrchestrator.ensureAllZonesReadyForTeleport(it, s.roads) }
+            ?: ThrissurCollisionSystem.ensureFullBuiltNow()
         val road = s.roads.getOrNull(index) ?: return
         val spawnFrame = road.frames.firstOrNull { it.cumulativeDist >= 18f } ?: road.frames.firstOrNull() ?: return
         val spawnLatOff = if (road.widthM >= 7.0f) -1.65f else 0f
@@ -3810,6 +3829,8 @@ class ThrissurSimViewModel : ViewModel() {
     fun teleportToLandmark(landmarkId: String) {
         val s = _uiState.value
         if (s.roads.isEmpty()) return
+        cachedAppContext?.let { StartupOrchestrator.ensureAllZonesReadyForTeleport(it, s.roads) }
+            ?: ThrissurCollisionSystem.ensureFullBuiltNow()
 
         data class LandmarkSpawn(
             val roadId: String,

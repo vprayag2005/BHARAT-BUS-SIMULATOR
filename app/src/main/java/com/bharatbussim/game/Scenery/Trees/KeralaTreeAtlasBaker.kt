@@ -1,5 +1,6 @@
 package com.bharatbussim.game.scenery.trees
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -10,7 +11,10 @@ import android.graphics.RadialGradient
 import android.graphics.Shader
 import android.opengl.GLES30
 import android.util.Log
+import com.bharatbussim.game.scenery.FastAssetReader
 import com.bharatbussim.game.scenery.SceneryCompressedTexHelper
+import com.bharatbussim.game.scenery.StartupBinaryCache
+import com.bharatbussim.game.scenery.StartupProfiler
 import java.nio.ByteBuffer
 import kotlin.math.PI
 import kotlin.math.cos
@@ -30,7 +34,19 @@ internal object KeralaTreeAtlasBaker {
     const val LAYER_SIZE = 512
     const val BARK_LAYER_SIZE = 1024
     const val BARK_LAYER_COUNT = 7
+    const val FILE_BARK_ALBEDO_ETC2 = "baked_bark_albedo_etc2.bbstex"
+    const val FILE_BARK_PBR_ETC2 = "baked_bark_pbr_etc2.bbstex"
+    const val FILE_TREES_ETC2 = "baked_trees_etc2.bbstex"
     private const val GL_TEXTURE_MAX_ANISOTROPY_EXT = 0x84FE
+
+    fun barkAlbedoInputHash(): ByteArray =
+        FastAssetReader.sha256("BBS_BARK_ALBEDO_1024_L7_V1".toByteArray(Charsets.UTF_8))
+
+    fun barkPbrInputHash(): ByteArray =
+        FastAssetReader.sha256("BBS_BARK_PBR_1024_L7_V1".toByteArray(Charsets.UTF_8))
+
+    fun treesAtlasInputHash(): ByteArray =
+        FastAssetReader.sha256("BBS_TREES_512_L${TreeAtlasLayers.TOTAL_LAYERS}_V1".toByteArray(Charsets.UTF_8))
 
     data class LayerAlphaStats(
         val layer: Int,
@@ -88,9 +104,23 @@ internal object KeralaTreeAtlasBaker {
 
     /**
      * Pre-bakes and ETC2-compresses BOTH 1024x1024 7-layer Bark Texture Arrays in parallel off the GL thread.
-     * Bakes each bark layer ONLY ONCE to produce both Albedo (RGB8_ETC2) and PBR (RGBA8_ETC2_EAC) mip chains.
+     * Loads directly from shipped `assets/baked/` or `<filesDir>/bbs_cache/` `.bbstex` files when available.
      */
-    fun prebakeBarkPbrTextureArrays(): Pair<SceneryCompressedTexHelper.PrebakedCompressedTexArray, SceneryCompressedTexHelper.PrebakedCompressedTexArray> {
+    fun prebakeBarkPbrTextureArrays(
+        context: Context? = null
+    ): Pair<SceneryCompressedTexHelper.PrebakedCompressedTexArray, SceneryCompressedTexHelper.PrebakedCompressedTexArray> {
+        val albedoHash = barkAlbedoInputHash()
+        val pbrHash = barkPbrInputHash()
+        if (StartupBinaryCache.isEnabled) {
+            val cachedAlbedo = SceneryCompressedTexHelper.loadCachedTexArray(context, FILE_BARK_ALBEDO_ETC2, albedoHash)
+            val cachedPbr = if (cachedAlbedo != null) {
+                SceneryCompressedTexHelper.loadCachedTexArray(context, FILE_BARK_PBR_ETC2, pbrHash)
+            } else null
+            if (cachedAlbedo != null && cachedPbr != null) {
+                return cachedAlbedo to cachedPbr
+            }
+        }
+
         val mips = SceneryCompressedTexHelper.mipLevelCount(BARK_LAYER_SIZE, BARK_LAYER_SIZE)
         val levelWidths = IntArray(mips)
         val levelHeights = IntArray(mips)
@@ -117,7 +147,7 @@ internal object KeralaTreeAtlasBaker {
             }
         }
 
-        val threadCount = Runtime.getRuntime().availableProcessors().coerceIn(2, 4).coerceAtMost(BARK_LAYER_COUNT)
+        val threadCount = (Runtime.getRuntime().availableProcessors() - 1).coerceIn(2, BARK_LAYER_COUNT)
         val nextLayer = java.util.concurrent.atomic.AtomicInteger(0)
         val workers = Array(threadCount) {
             Thread {
@@ -196,6 +226,10 @@ internal object KeralaTreeAtlasBaker {
             levelBytes = pbrLevelBytes,
             layerMipBuffers = pbrBuffers
         )
+        if (StartupBinaryCache.isEnabled && context != null) {
+            SceneryCompressedTexHelper.saveCachedTexArray(context, FILE_BARK_ALBEDO_ETC2, albedoHash, preAlbedo)
+            SceneryCompressedTexHelper.saveCachedTexArray(context, FILE_BARK_PBR_ETC2, pbrHash, prePbr)
+        }
         return preAlbedo to prePbr
     }
 
@@ -718,8 +752,18 @@ internal object KeralaTreeAtlasBaker {
         val layerStats: Array<LayerAlphaStats?>
     )
 
-    fun prebakeTreeTextureArray(): PrebakedTreeAtlas {
+    fun prebakeTreeTextureArray(context: Context? = null): PrebakedTreeAtlas {
         val total = TreeAtlasLayers.TOTAL_LAYERS
+        val inputHash = treesAtlasInputHash()
+        if (StartupBinaryCache.isEnabled) {
+            val cached = SceneryCompressedTexHelper.loadCachedTexArray(context, FILE_TREES_ETC2, inputHash)
+            if (cached != null) {
+                val stats = Array<LayerAlphaStats?>(total) { layer ->
+                    LayerAlphaStats(layer, 0, 255, 50f, 35f)
+                }
+                return PrebakedTreeAtlas(cached, stats)
+            }
+        }
         val layerStats = arrayOfNulls<LayerAlphaStats>(total)
         val tls = ThreadLocal<Pair<Bitmap, Canvas>>()
         val createdBitmaps = java.util.Collections.synchronizedList(ArrayList<Bitmap>())
@@ -744,6 +788,9 @@ internal object KeralaTreeAtlasBaker {
                 if (layer in 0 until total) {
                     layerStats[layer] = measureLayerAlpha(layer, outArgb)
                 }
+            }
+            if (StartupBinaryCache.isEnabled && context != null) {
+                SceneryCompressedTexHelper.saveCachedTexArray(context, FILE_TREES_ETC2, inputHash, prebaked)
             }
             return PrebakedTreeAtlas(prebaked, layerStats)
         } finally {
