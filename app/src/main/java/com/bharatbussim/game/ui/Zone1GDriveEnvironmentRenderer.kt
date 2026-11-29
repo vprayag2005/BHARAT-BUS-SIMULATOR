@@ -106,12 +106,11 @@ internal object Zone1GDriveEnvironmentRenderer {
     fun ensureLoaded(context: Context, roads: List<ThrissurOsmRoad> = emptyList()): List<LoadedGDriveModel> {
         val models = cachedModels ?: synchronized(this) {
             cachedModels ?: try {
-                context.assets.open("zone1_gdrive_env_meshes.bin").use { raw ->
-                    BufferedInputStream(raw, 65536).use { input ->
-                        val allBytes = input.readBytes()
-                        parseBinaryMeshes(allBytes)
-                    }
-                }
+                val buf = com.bharatbussim.game.scenery.FastAssetReader.readAssetBuffer(
+                    context,
+                    "zone1_gdrive_env_meshes.bin"
+                )
+                if (buf != null) parseBinaryMeshes(buf) else emptyList()
             } catch (e: Exception) {
                 emptyList()
             }.also { cachedModels = it }
@@ -126,9 +125,12 @@ internal object Zone1GDriveEnvironmentRenderer {
 
     fun getPlacedInstances(): List<PlacedInstance> = cachedInstances ?: emptyList()
 
-    internal fun parseBinaryMeshes(bytes: ByteArray): List<LoadedGDriveModel> {
-        if (bytes.size < 8) return emptyList()
-        val buf = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+    internal fun parseBinaryMeshes(bytes: ByteArray): List<LoadedGDriveModel> =
+        parseBinaryMeshes(ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN))
+
+    internal fun parseBinaryMeshes(buf: ByteBuffer): List<LoadedGDriveModel> {
+        buf.order(ByteOrder.LITTLE_ENDIAN)
+        if (buf.remaining() < 8) return emptyList()
         val m0 = buf.get().toInt().toChar()
         val m1 = buf.get().toInt().toChar()
         val m2 = buf.get().toInt().toChar()
@@ -137,6 +139,7 @@ internal object Zone1GDriveEnvironmentRenderer {
 
         val modelCount = buf.int
         val out = ArrayList<LoadedGDriveModel>(modelCount)
+        val inv127 = 1f / 127f
 
         for (m in 0 until modelCount) {
             val idLen = buf.short.toInt() and 0xFFFF
@@ -151,38 +154,33 @@ internal object Zone1GDriveEnvironmentRenderer {
             val id = String(idBytes, Charsets.UTF_8)
 
             val gpuVerts = FloatArray(vertCount * 9)
+            var base = 0
             for (v in 0 until vertCount) {
                 val px = buf.short * 0.001f
                 val py = buf.short * 0.001f
                 val pz = buf.short * 0.001f
-                val nx = buf.get() / 127f
-                val ny = buf.get() / 127f
-                val nz = buf.get() / 127f
+                val nx = buf.get() * inv127
+                val ny = buf.get() * inv127
+                val nz = buf.get() * inv127
                 val u = buf.short * 0.0005f
                 val uvV = buf.short * 0.0005f
                 val texLayer = buf.get().toInt() and 0xFF
                 val flags = buf.get().toInt() and 0xFF
                 // Skip fallback RGB bytes (3 bytes)
-                buf.get()
-                buf.get()
-                buf.get()
+                buf.position(buf.position() + 3)
 
-                val base = v * 9
-                gpuVerts[base] = px
-                gpuVerts[base + 1] = py
-                gpuVerts[base + 2] = pz
-                gpuVerts[base + 3] = nx
-                gpuVerts[base + 4] = ny
-                gpuVerts[base + 5] = nz
-                gpuVerts[base + 6] = u
-                gpuVerts[base + 7] = uvV
-                gpuVerts[base + 8] = ((texLayer shl 1) or (flags and 1)).toFloat()
+                gpuVerts[base++] = px
+                gpuVerts[base++] = py
+                gpuVerts[base++] = pz
+                gpuVerts[base++] = nx
+                gpuVerts[base++] = ny
+                gpuVerts[base++] = nz
+                gpuVerts[base++] = u
+                gpuVerts[base++] = uvV
+                gpuVerts[base++] = ((texLayer shl 1) or (flags and 1)).toFloat()
             }
 
-            val gpuIndices = ShortArray(triCount * 3)
-            for (t in 0 until triCount * 3) {
-                gpuIndices[t] = buf.short
-            }
+            val gpuIndices = com.bharatbussim.game.scenery.FastAssetReader.readShortArrayBulk(buf, triCount * 3)
 
             out.add(
                 LoadedGDriveModel(

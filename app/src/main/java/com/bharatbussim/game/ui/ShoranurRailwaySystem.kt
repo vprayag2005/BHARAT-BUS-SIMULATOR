@@ -222,11 +222,11 @@ internal object ShoranurRailwaySystem {
     fun ensureLoaded(context: Context): List<Zone1GDriveEnvironmentRenderer.LoadedGDriveModel> {
         return cachedModels ?: synchronized(this) {
             cachedModels ?: try {
-                context.assets.open("shoranur_railway_meshes.bin").use { raw ->
-                    BufferedInputStream(raw, 65536).use { input ->
-                        Zone1GDriveEnvironmentRenderer.parseBinaryMeshes(input.readBytes())
-                    }
-                }
+                val buf = com.bharatbussim.game.scenery.FastAssetReader.readAssetBuffer(
+                    context,
+                    "shoranur_railway_meshes.bin"
+                )
+                if (buf != null) Zone1GDriveEnvironmentRenderer.parseBinaryMeshes(buf) else emptyList()
             } catch (_: Throwable) {
                 emptyList()
             }.also { cachedModels = it }

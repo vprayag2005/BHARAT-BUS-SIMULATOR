@@ -14,6 +14,9 @@ import com.bharatbussim.game.ui.Zone3Nh544SouthRenderer
 import com.bharatbussim.game.ui.Zone4KoleRailHeritageRenderer
 import com.bharatbussim.game.ui.Zone5Nh66CoastalRenderer
 import java.util.Locale
+import java.util.concurrent.Callable
+import java.util.concurrent.Executors
+import java.util.concurrent.Future
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -442,6 +445,36 @@ internal object KeralaRoadsideCoverageAnalyser {
         val outerHalfW: Float
     )
 
+    private class PrecomputedRoadSide(
+        val side: Int,
+        val stepCount: Int,
+        val totalLen: Float,
+        val frameAtStep: Array<RoadFrame>,
+        val edgeX: FloatArray,
+        val edgeZ: FloatArray,
+        val isOpening: BooleanArray
+    )
+
+    private class PrecomputedRoadData(
+        val roads: List<ThrissurOsmRoad>,
+        val roadSegGrid: HashMap<Long, ArrayList<RoadSegInfo>>,
+        val sidesByRoadIdx: Array<Array<PrecomputedRoadSide>?>
+    )
+
+    private class PerRoadResult(
+        val audited: Boolean,
+        val edgesAudited: Int,
+        val auditedLengthM: Float,
+        val maxEdgeGapM: Float,
+        val rayCasts: Int,
+        val rayLeaks: Int,
+        val segments: ArrayList<BlankRoadsideSegment>,
+        val leakingRays: ArrayList<LeakingRaySpec>
+    )
+
+    @Volatile
+    private var cachedRoadData: PrecomputedRoadData? = null
+
     @Volatile
     private var cachedDebugReport: RoadsideCoverageReport? = null
     @Volatile
@@ -450,6 +483,70 @@ internal object KeralaRoadsideCoverageAnalyser {
     fun invalidateCache() {
         cachedDebugReport = null
         cachedDebugInstanceCount = -1
+    }
+
+    private fun getOrBuildRoadData(
+        roads: List<ThrissurOsmRoad>,
+        junctions: List<RoadJunctionBellmouth>,
+        mergeGores: List<RoadMergeGore>,
+        endCaps: List<RoadEndCap>,
+        fuelStations: List<ThrissurFuelStationSystem.FuelStationPlacement>
+    ): PrecomputedRoadData {
+        cachedRoadData?.let { if (it.roads === roads) return it }
+        synchronized(this) {
+            cachedRoadData?.let { if (it.roads === roads) return it }
+            val roadSegGrid = buildAllRoadSegmentGrid(roads)
+            val sidesByRoadIdx = arrayOfNulls<Array<PrecomputedRoadSide>>(roads.size)
+            for (rIdx in 0 until roads.size) {
+                val road = roads[rIdx]
+                if (road.frames.size < 2 || road.id.endsWith("_TUBE")) continue
+                val totalLen = road.frames.last().cumulativeDist
+                if (totalLen < 2f) continue
+                val stepCount = max(1, ceil(totalLen / STEP_M).toInt())
+                val sides = Array(2) { sideIdx ->
+                    val side = if (sideIdx == 0) -1 else 1
+                    val frameAtStep = Array(stepCount + 1) { s ->
+                        val d = min(totalLen, s * STEP_M)
+                        KeralaTreeCorridorProvider.interpolateFrameAtDist(road.frames, d)
+                    }
+                    val outerAtStep = FloatArray(stepCount + 1) { s ->
+                        KeralaTreeCorridorProvider.computeOuterShoulderOffsetM(road, frameAtStep[s])
+                    }
+                    val edgeX = FloatArray(stepCount + 1) { s ->
+                        val f = frameAtStep[s]
+                        f.pos.x + f.right.x * side * outerAtStep[s]
+                    }
+                    val edgeZ = FloatArray(stepCount + 1) { s ->
+                        val f = frameAtStep[s]
+                        f.pos.z + f.right.z * side * outerAtStep[s]
+                    }
+                    val isOpening = BooleanArray(stepCount + 1) { s ->
+                        val f = frameAtStep[s]
+                        val nx = f.right.x * side
+                        val nz = f.right.z * side
+                        isLegitimateEdgeOpening(
+                            road = road,
+                            side = side,
+                            frame = f,
+                            ex = edgeX[s],
+                            ez = edgeZ[s],
+                            nx = nx,
+                            nz = nz,
+                            roadSegGrid = roadSegGrid,
+                            junctions = junctions,
+                            mergeGores = mergeGores,
+                            endCaps = endCaps,
+                            fuelStations = fuelStations
+                        )
+                    }
+                    PrecomputedRoadSide(side, stepCount, totalLen, frameAtStep, edgeX, edgeZ, isOpening)
+                }
+                sidesByRoadIdx[rIdx] = sides
+            }
+            val built = PrecomputedRoadData(roads, roadSegGrid, sidesByRoadIdx)
+            cachedRoadData = built
+            return built
+        }
     }
 
     fun getOrAnalyzeCached(roads: List<ThrissurOsmRoad>, bundle: SceneryContentBundle): RoadsideCoverageReport {
@@ -475,7 +572,57 @@ internal object KeralaRoadsideCoverageAnalyser {
         val endCaps = ThrissurRoadRepository.getRoadEndCaps()
 
         val occGrid = buildOccluderGrid(bundle, fuelStations)
-        val roadSegGrid = buildAllRoadSegmentGrid(roads)
+        val roadData = getOrBuildRoadData(roads, junctions, mergeGores, endCaps, fuelStations)
+        val roadSegGrid = roadData.roadSegGrid
+
+        val workers = min(8, max(1, Runtime.getRuntime().availableProcessors()))
+        val results = arrayOfNulls<PerRoadResult>(roads.size)
+
+        if (workers > 1 && roads.size >= 4) {
+            val pool = Executors.newFixedThreadPool(workers)
+            try {
+                val futures = ArrayList<Pair<Int, Future<PerRoadResult>>>(roads.size)
+                for (rIdx in 0 until roads.size) {
+                    val sides = roadData.sidesByRoadIdx[rIdx] ?: continue
+                    val road = roads[rIdx]
+                    futures.add(
+                        rIdx to pool.submit(Callable {
+                            analyzeSingleRoad(
+                                road = road,
+                                sides = sides,
+                                landUse = landUse,
+                                occGrid = occGrid,
+                                roadSegGrid = roadSegGrid,
+                                junctions = junctions,
+                                mergeGores = mergeGores,
+                                endCaps = endCaps,
+                                fuelStations = fuelStations
+                            )
+                        })
+                    )
+                }
+                for ((rIdx, fut) in futures) {
+                    results[rIdx] = fut.get()
+                }
+            } finally {
+                pool.shutdownNow()
+            }
+        } else {
+            for (rIdx in 0 until roads.size) {
+                val sides = roadData.sidesByRoadIdx[rIdx] ?: continue
+                results[rIdx] = analyzeSingleRoad(
+                    road = roads[rIdx],
+                    sides = sides,
+                    landUse = landUse,
+                    occGrid = occGrid,
+                    roadSegGrid = roadSegGrid,
+                    junctions = junctions,
+                    mergeGores = mergeGores,
+                    endCaps = endCaps,
+                    fuelStations = fuelStations
+                )
+            }
+        }
 
         val allSegments = ArrayList<BlankRoadsideSegment>(256)
         val allLeakingRays = ArrayList<LeakingRaySpec>(256)
@@ -486,317 +633,16 @@ internal object KeralaRoadsideCoverageAnalyser {
         var totalRayCasts = 0
         var totalRayLeaks = 0
 
-        for (road in roads) {
-            if (road.frames.size < 2) continue
-            if (road.id.endsWith("_TUBE")) continue // Enclosed underground tunnel tube
-            val totalLen = road.frames.last().cumulativeDist
-            if (totalLen < 2f) continue
-            totalRoadsAudited++
-
-            val stepCount = max(1, ceil(totalLen / STEP_M).toInt())
-
-            for (side in intArrayOf(-1, 1)) {
-                totalEdgesAudited++
-                totalAuditedLengthM += totalLen
-
-                val frameAtStep = Array(stepCount + 1) { s ->
-                    val d = min(totalLen, s * STEP_M)
-                    KeralaTreeCorridorProvider.interpolateFrameAtDist(road.frames, d)
-                }
-                val outerAtStep = FloatArray(stepCount + 1) { s ->
-                    KeralaTreeCorridorProvider.computeOuterShoulderOffsetM(road, frameAtStep[s])
-                }
-                val edgeX = FloatArray(stepCount + 1) { s ->
-                    val f = frameAtStep[s]
-                    f.pos.x + f.right.x * side * outerAtStep[s]
-                }
-                val edgeZ = FloatArray(stepCount + 1) { s ->
-                    val f = frameAtStep[s]
-                    f.pos.z + f.right.z * side * outerAtStep[s]
-                }
-
-                // Determine legitimate opening mask at each 1m step
-                val isOpening = BooleanArray(stepCount + 1) { s ->
-                    val f = frameAtStep[s]
-                    val nx = f.right.x * side
-                    val nz = f.right.z * side
-                    isLegitimateEdgeOpening(
-                        road = road,
-                        side = side,
-                        frame = f,
-                        ex = edgeX[s],
-                        ez = edgeZ[s],
-                        nx = nx,
-                        nz = nz,
-                        roadSegGrid = roadSegGrid,
-                        junctions = junctions,
-                        mergeGores = mergeGores,
-                        endCaps = endCaps,
-                        fuelStations = fuelStations
-                    )
-                }
-
-                val failFront15m = BooleanArray(stepCount + 1)
-                val failEdgeGap = BooleanArray(stepCount + 1)
-                val failRayLeak = BooleanArray(stepCount + 1)
-                val gapWidthAtStep = FloatArray(stepCount + 1)
-                val rayLeakCountAtStep = IntArray(stepCount + 1)
-
-                // Track 1D projected coverage intervals along [0, totalLen] for exact > 0.5m gap check
-                val intervals = ArrayList<Pair<Float, Float>>(stepCount)
-
-                // Pass A: Walk at 1m steps, check 0..15m strip coverage and collect 1D projected intervals
-                val seenOcc = HashSet<Occluder>(32)
-                for (s in 0..stepCount) {
-                    if (isOpening[s]) {
-                        intervals.add((s * STEP_M - 0.6f) to (s * STEP_M + 0.6f))
-                        continue
-                    }
-                    val f = frameAtStep[s]
-                    val d = min(totalLen, s * STEP_M)
-                    val nx = f.right.x * side
-                    val nz = f.right.z * side
-                    val tx = f.tangent.x
-                    val tz = f.tangent.z
-                    val ex = edgeX[s]
-                    val ez = edgeZ[s]
-
-                    // Gather nearby occluders around the 0..15m depth strip midpoint
-                    val midX = ex + nx * (FRONT_STRIP_DEPTH_M * 0.5f)
-                    val midZ = ez + nz * (FRONT_STRIP_DEPTH_M * 0.5f)
-                    seenOcc.clear()
-                    queryOccludersNear(midX, midZ, 18.0f, occGrid, seenOcc)
-
-                    var frontCovered = false
-                    // Probe along radial strip 0.5m..15.0m at 1.0m increments + exact projection
-                    for (occ in seenOcc) {
-                        val dx = occ.cx - ex
-                        val dz = occ.cz - ez
-                        val projN = dx * nx + dz * nz
-                        val projT = dx * tx + dz * tz
-                        val nSpan = occ.normalHalfSpan(nx, nz)
-                        val tSpan = occ.tangentHalfSpan(tx, tz)
-
-                        // Does occluder overlap depth strip [0.0, 15.0]?
-                        if (projN + nSpan >= -0.35f && projN - nSpan <= FRONT_STRIP_DEPTH_M) {
-                            // Project onto edge chainage
-                            val iStart = (d + projT - tSpan).coerceIn(0f, totalLen)
-                            val iEnd = (d + projT + tSpan).coerceIn(0f, totalLen)
-                            if (iEnd > iStart + 0.05f) {
-                                intervals.add(iStart to iEnd)
-                            }
-                            // Check if this step falls inside the object's tangential span
-                            if (abs(projT) <= tSpan + 0.02f) {
-                                frontCovered = true
-                            }
-                        }
-                    }
-
-                    if (!frontCovered) {
-                        // Secondary exact point check along radial strip (handles rotated OBBs near corners)
-                        var depth = 0.75f
-                        while (depth <= FRONT_STRIP_DEPTH_M) {
-                            val px = ex + nx * depth
-                            val pz = ez + nz * depth
-                            for (occ in seenOcc) {
-                                if (occ.coversPlan2D(px, pz)) {
-                                    frontCovered = true
-                                    break
-                                }
-                            }
-                            if (frontCovered) break
-                            depth += 1.25f
-                        }
-                    }
-
-                    if (!frontCovered) {
-                        failFront15m[s] = true
-                    }
-                }
-
-                // Pass B: Merge 1D projected intervals and flag ANY uncovered gap > 0.50 m
-                if (intervals.isEmpty()) {
-                    for (s in 0..stepCount) {
-                        if (!isOpening[s]) {
-                            failEdgeGap[s] = true
-                            gapWidthAtStep[s] = totalLen
-                            if (totalLen > maxEdgeGapM) maxEdgeGapM = totalLen
-                        }
-                    }
-                } else {
-                    intervals.sortBy { it.first }
-                    var curEnd = 0f
-                    var idx = 0
-                    while (idx < intervals.size) {
-                        val (a, b) = intervals[idx]
-                        if (a > curEnd + MAX_ALLOWED_EDGE_GAP_M) {
-                            val gapLen = a - curEnd
-                            markGapInterval(
-                                curEnd, a, gapLen, stepCount, isOpening, failEdgeGap, gapWidthAtStep
-                            ) { confirmedGap ->
-                                if (confirmedGap > maxEdgeGapM) maxEdgeGapM = confirmedGap
-                            }
-                        }
-                        if (b > curEnd) curEnd = b
-                        idx++
-                    }
-                    if (totalLen - curEnd > MAX_ALLOWED_EDGE_GAP_M) {
-                        val gapLen = totalLen - curEnd
-                        markGapInterval(
-                            curEnd, totalLen, gapLen, stepCount, isOpening, failEdgeGap, gapWidthAtStep
-                        ) { confirmedGap ->
-                            if (confirmedGap > maxEdgeGapM) maxEdgeGapM = confirmedGap
-                        }
-                    }
-                }
-
-                // Pass C: Every 5 m along road, cast rays at 0, 20, 45, 70, 90 deg from driver height to 80 m
-                var rayDist = 0f
-                while (rayDist <= totalLen) {
-                    val s = (rayDist / STEP_M).toInt().coerceIn(0, stepCount)
-                    if (!isOpening[s]) {
-                        val f = frameAtStep[s]
-                        val nx = f.right.x * side
-                        val nz = f.right.z * side
-                        val tx = f.tangent.x
-                        val tz = f.tangent.z
-                        val eyeY = f.pos.y + DRIVER_EYE_HEIGHT_M
-                        val originX = f.pos.x + nx * (f.halfWidthM * 0.5f)
-                        val originZ = f.pos.z + nz * (f.halfWidthM * 0.5f)
-
-                        for (angDeg in RAY_ANGLES_DEG) {
-                            totalRayCasts++
-                            val rad = angDeg * (PI.toFloat() / 180f)
-                            val dirX = tx * cos(rad) + nx * sin(rad)
-                            val dirZ = tz * cos(rad) + nz * sin(rad)
-                            val leaked = castSightlineRayLeaks(
-                                road = road,
-                                ox = originX,
-                                oy = eyeY,
-                                oz = originZ,
-                                dx = dirX,
-                                dz = dirZ,
-                                occGrid = occGrid,
-                                roadSegGrid = roadSegGrid,
-                                junctions = junctions,
-                                mergeGores = mergeGores,
-                                endCaps = endCaps,
-                                fuelStations = fuelStations
-                            )
-                            if (leaked) {
-                                totalRayLeaks++
-                                val luRay = landUse.queryRoadEdge(road.id, rayDist, side)
-                                allLeakingRays.add(
-                                    LeakingRaySpec(
-                                        roadId = road.id,
-                                        side = side,
-                                        distM = rayDist,
-                                        angleDeg = angDeg,
-                                        ox = originX,
-                                        oy = eyeY,
-                                        oz = originZ,
-                                        dx = dirX,
-                                        dz = dirZ,
-                                        primaryLandUse = luRay?.type ?: LandUseSegmentType.RURAL_TREE_BELT,
-                                        townId = luRay?.townId
-                                    )
-                                )
-                                val sLo = (s - 2).coerceAtLeast(0)
-                                val sHi = (s + 2).coerceAtMost(stepCount)
-                                for (k in sLo..sHi) {
-                                    if (!isOpening[k]) {
-                                        failRayLeak[k] = true
-                                        if (k == s) rayLeakCountAtStep[k]++
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    rayDist += RAY_STEP_ALONG_ROAD_M
-                }
-
-                // Pass D: Consolidate contiguous BLANK steps into BlankRoadsideSegments
-                var segStart = -1
-                for (s in 0..(stepCount + 1)) {
-                    val isBlank = s <= stepCount && !isOpening[s] &&
-                        (failFront15m[s] || failEdgeGap[s] || failRayLeak[s])
-                    if (isBlank && segStart < 0) {
-                        segStart = s
-                    } else if (!isBlank && segStart >= 0) {
-                        val segEnd = s - 1
-                        val startD = min(totalLen, segStart * STEP_M)
-                        val endD = min(totalLen, (segEnd + 1) * STEP_M)
-                        val lengthM = max(1.0f, endD - startD)
-
-                        var frontFails = 0
-                        var gapFails = 0
-                        var rayLeaks = 0
-                        var maxGapW = 0f
-                        val pts = ArrayList<Pair<Float, Float>>(((segEnd - segStart) / 3) + 2)
-                        for (k in segStart..segEnd) {
-                            if (failFront15m[k]) frontFails++
-                            if (failEdgeGap[k]) gapFails++
-                            rayLeaks += rayLeakCountAtStep[k]
-                            if (gapWidthAtStep[k] > maxGapW) maxGapW = gapWidthAtStep[k]
-                            if (k == segStart || k == segEnd || (k - segStart) % 4 == 0) {
-                                pts.add(edgeX[k] to edgeZ[k])
-                            }
-                        }
-                        if (maxGapW < 0.5f && (frontFails > 0 || rayLeaks > 0)) {
-                            maxGapW = lengthM
-                        }
-
-                        val midStep = (segStart + segEnd) / 2
-                        val midDist = min(totalLen, midStep * STEP_M)
-                        val luSeg = landUse.queryRoadEdge(road.id, midDist, side)
-                        val prevLu = landUse.queryRoadEdge(road.id, max(0f, startD - 6f), side)
-                        val nextLu = landUse.queryRoadEdge(road.id, min(totalLen, endD + 6f), side)
-                        val primaryLu = luSeg?.type ?: LandUseSegmentType.RURAL_TREE_BELT
-                        val townId = luSeg?.townId ?: prevLu?.townId ?: nextLu?.townId
-                        val nbSet = linkedSetOf(
-                            prevLu?.type?.name ?: primaryLu.name,
-                            nextLu?.type?.name ?: primaryLu.name
-                        )
-                        val neighborLu = nbSet.joinToString(" / ")
-
-                        val midEx = edgeX[midStep]
-                        val midEz = edgeZ[midStep]
-                        val zoneOrTown = resolveZoneOrTownLabel(road, townId, midEx, midEz)
-
-                        val reasonCount = (if (frontFails > 0) 1 else 0) +
-                            (if (gapFails > 0) 1 else 0) +
-                            (if (rayLeaks > 0) 1 else 0)
-                        val reason = when {
-                            reasonCount > 1 -> BlankReason.COMBINED
-                            frontFails > 0 -> BlankReason.NO_FRONT_15M_COVERAGE
-                            gapFails > 0 -> BlankReason.EDGE_GAP_GT_HALF_M
-                            else -> BlankReason.RAY_LEAK_TO_TERRAIN_OR_SKY
-                        }
-
-                        allSegments.add(
-                            BlankRoadsideSegment(
-                                roadId = road.id,
-                                roadName = road.name,
-                                side = side,
-                                startDistM = startD,
-                                endDistM = endD,
-                                lengthM = lengthM,
-                                maxGapWidthM = maxGapW,
-                                zoneOrTownName = zoneOrTown,
-                                neighborLandUse = neighborLu,
-                                primaryLandUse = primaryLu,
-                                townId = townId,
-                                reason = reason,
-                                failedFront15mSteps = frontFails,
-                                failedEdgeGapSteps = gapFails,
-                                failedRayLeakCount = rayLeaks,
-                                worldPoints = pts
-                            )
-                        )
-                        segStart = -1
-                    }
-                }
-            }
+        for (rIdx in 0 until results.size) {
+            val res = results[rIdx] ?: continue
+            if (res.audited) totalRoadsAudited++
+            totalEdgesAudited += res.edgesAudited
+            totalAuditedLengthM += res.auditedLengthM
+            if (res.maxEdgeGapM > maxEdgeGapM) maxEdgeGapM = res.maxEdgeGapM
+            totalRayCasts += res.rayCasts
+            totalRayLeaks += res.rayLeaks
+            allSegments.addAll(res.segments)
+            allLeakingRays.addAll(res.leakingRays)
         }
 
         val totalBlankLengthM = allSegments.sumOf { it.lengthM.toDouble() }.toFloat()
@@ -823,6 +669,362 @@ internal object KeralaRoadsideCoverageAnalyser {
             worstSegments = worst,
             leakingRays = allLeakingRays
         )
+    }
+
+    private fun analyzeSingleRoad(
+        road: ThrissurOsmRoad,
+        sides: Array<PrecomputedRoadSide>,
+        landUse: KeralaRoadLandUseMap,
+        occGrid: HashMap<Long, ArrayList<Occluder>>,
+        roadSegGrid: HashMap<Long, ArrayList<RoadSegInfo>>,
+        junctions: List<RoadJunctionBellmouth>,
+        mergeGores: List<RoadMergeGore>,
+        endCaps: List<RoadEndCap>,
+        fuelStations: List<ThrissurFuelStationSystem.FuelStationPlacement>
+    ): PerRoadResult {
+        val roadSegments = ArrayList<BlankRoadsideSegment>(32)
+        val roadLeakingRays = ArrayList<LeakingRaySpec>(32)
+        var edgesAudited = 0
+        var auditedLengthM = 0f
+        var maxEdgeGapM = 0f
+        var rayCasts = 0
+        var rayLeaks = 0
+
+        val seenOcc = HashSet<Occluder>(64)
+        val visitedCellsScratch = LongArray(32)
+        var ivStarts = FloatArray(4096)
+        var ivEnds = FloatArray(4096)
+
+        for (sideIdx in 0 until sides.size) {
+            val pre = sides[sideIdx]
+            val side = pre.side
+            val stepCount = pre.stepCount
+            val totalLen = pre.totalLen
+            val frameAtStep = pre.frameAtStep
+            val edgeX = pre.edgeX
+            val edgeZ = pre.edgeZ
+            val isOpening = pre.isOpening
+
+            edgesAudited++
+            auditedLengthM += totalLen
+
+            val failFront15m = BooleanArray(stepCount + 1)
+            val failEdgeGap = BooleanArray(stepCount + 1)
+            val failRayLeak = BooleanArray(stepCount + 1)
+            val gapWidthAtStep = FloatArray(stepCount + 1)
+            val rayLeakCountAtStep = IntArray(stepCount + 1)
+
+            var ivCount = 0
+            fun addInterval(a: Float, b: Float) {
+                if (ivCount >= ivStarts.size) {
+                    val nextCap = ivStarts.size * 2
+                    ivStarts = ivStarts.copyOf(nextCap)
+                    ivEnds = ivEnds.copyOf(nextCap)
+                }
+                ivStarts[ivCount] = a
+                ivEnds[ivCount] = b
+                ivCount++
+            }
+
+            // Pass A: Walk at 1m steps, check 0..15m strip coverage and collect 1D projected intervals
+            for (s in 0..stepCount) {
+                if (isOpening[s]) {
+                    addInterval(s * STEP_M - 0.6f, s * STEP_M + 0.6f)
+                    continue
+                }
+                val f = frameAtStep[s]
+                val d = min(totalLen, s * STEP_M)
+                val nx = f.right.x * side
+                val nz = f.right.z * side
+                val tx = f.tangent.x
+                val tz = f.tangent.z
+                val ex = edgeX[s]
+                val ez = edgeZ[s]
+
+                val midX = ex + nx * (FRONT_STRIP_DEPTH_M * 0.5f)
+                val midZ = ez + nz * (FRONT_STRIP_DEPTH_M * 0.5f)
+                seenOcc.clear()
+                queryOccludersNear(midX, midZ, 18.0f, occGrid, seenOcc)
+
+                var frontCovered = false
+                for (occ in seenOcc) {
+                    val dx = occ.cx - ex
+                    val dz = occ.cz - ez
+                    val projN = dx * nx + dz * nz
+                    val projT = dx * tx + dz * tz
+                    val nSpan = occ.normalHalfSpan(nx, nz)
+                    val tSpan = occ.tangentHalfSpan(tx, tz)
+
+                    if (projN + nSpan >= -0.35f && projN - nSpan <= FRONT_STRIP_DEPTH_M) {
+                        val iStart = (d + projT - tSpan).coerceIn(0f, totalLen)
+                        val iEnd = (d + projT + tSpan).coerceIn(0f, totalLen)
+                        if (iEnd > iStart + 0.05f) {
+                            addInterval(iStart, iEnd)
+                        }
+                        if (abs(projT) <= tSpan + 0.02f) {
+                            frontCovered = true
+                        }
+                    }
+                }
+
+                if (!frontCovered) {
+                    var depth = 0.75f
+                    while (depth <= FRONT_STRIP_DEPTH_M) {
+                        val px = ex + nx * depth
+                        val pz = ez + nz * depth
+                        for (occ in seenOcc) {
+                            if (occ.coversPlan2D(px, pz)) {
+                                frontCovered = true
+                                break
+                            }
+                        }
+                        if (frontCovered) break
+                        depth += 1.25f
+                    }
+                }
+
+                if (!frontCovered) {
+                    failFront15m[s] = true
+                }
+            }
+
+            // Pass B: Merge 1D projected intervals and flag ANY uncovered gap > 0.50 m
+            if (ivCount == 0) {
+                for (s in 0..stepCount) {
+                    if (!isOpening[s]) {
+                        failEdgeGap[s] = true
+                        gapWidthAtStep[s] = totalLen
+                        if (totalLen > maxEdgeGapM) maxEdgeGapM = totalLen
+                    }
+                }
+            } else {
+                quickSortIntervals(ivStarts, ivEnds, 0, ivCount - 1)
+                var curEnd = 0f
+                for (idx in 0 until ivCount) {
+                    val a = ivStarts[idx]
+                    val b = ivEnds[idx]
+                    if (a > curEnd + MAX_ALLOWED_EDGE_GAP_M) {
+                        val gapLen = a - curEnd
+                        markGapInterval(
+                            curEnd, a, gapLen, stepCount, isOpening, failEdgeGap, gapWidthAtStep
+                        ) { confirmedGap ->
+                            if (confirmedGap > maxEdgeGapM) maxEdgeGapM = confirmedGap
+                        }
+                    }
+                    if (b > curEnd) curEnd = b
+                }
+                if (totalLen - curEnd > MAX_ALLOWED_EDGE_GAP_M) {
+                    val gapLen = totalLen - curEnd
+                    markGapInterval(
+                        curEnd, totalLen, gapLen, stepCount, isOpening, failEdgeGap, gapWidthAtStep
+                    ) { confirmedGap ->
+                        if (confirmedGap > maxEdgeGapM) maxEdgeGapM = confirmedGap
+                    }
+                }
+            }
+
+            // Pass C: Every 5 m along road, cast rays at 0, 20, 45, 70, 90 deg from driver height to 80 m
+            var rayDist = 0f
+            while (rayDist <= totalLen) {
+                val s = (rayDist / STEP_M).toInt().coerceIn(0, stepCount)
+                if (!isOpening[s]) {
+                    val f = frameAtStep[s]
+                    val nx = f.right.x * side
+                    val nz = f.right.z * side
+                    val tx = f.tangent.x
+                    val tz = f.tangent.z
+                    val eyeY = f.pos.y + DRIVER_EYE_HEIGHT_M
+                    val originX = f.pos.x + nx * (f.halfWidthM * 0.5f)
+                    val originZ = f.pos.z + nz * (f.halfWidthM * 0.5f)
+
+                    for (angDeg in RAY_ANGLES_DEG) {
+                        rayCasts++
+                        val rad = angDeg * (PI.toFloat() / 180f)
+                        val dirX = tx * cos(rad) + nx * sin(rad)
+                        val dirZ = tz * cos(rad) + nz * sin(rad)
+                        val leaked = castSightlineRayLeaks(
+                            road = road,
+                            ox = originX,
+                            oy = eyeY,
+                            oz = originZ,
+                            dx = dirX,
+                            dz = dirZ,
+                            occGrid = occGrid,
+                            roadSegGrid = roadSegGrid,
+                            junctions = junctions,
+                            mergeGores = mergeGores,
+                            endCaps = endCaps,
+                            fuelStations = fuelStations,
+                            visitedCellsScratch = visitedCellsScratch
+                        )
+                        if (leaked) {
+                            rayLeaks++
+                            val luRay = landUse.queryRoadEdge(road.id, rayDist, side)
+                            roadLeakingRays.add(
+                                LeakingRaySpec(
+                                    roadId = road.id,
+                                    side = side,
+                                    distM = rayDist,
+                                    angleDeg = angDeg,
+                                    ox = originX,
+                                    oy = eyeY,
+                                    oz = originZ,
+                                    dx = dirX,
+                                    dz = dirZ,
+                                    primaryLandUse = luRay?.type ?: LandUseSegmentType.RURAL_TREE_BELT,
+                                    townId = luRay?.townId
+                                )
+                            )
+                            val sLo = (s - 2).coerceAtLeast(0)
+                            val sHi = (s + 2).coerceAtMost(stepCount)
+                            for (k in sLo..sHi) {
+                                if (!isOpening[k]) {
+                                    failRayLeak[k] = true
+                                    if (k == s) rayLeakCountAtStep[k]++
+                                }
+                            }
+                        }
+                    }
+                }
+                rayDist += RAY_STEP_ALONG_ROAD_M
+            }
+
+            // Pass D: Consolidate contiguous BLANK steps into BlankRoadsideSegments
+            var segStart = -1
+            for (s in 0..(stepCount + 1)) {
+                val isBlank = s <= stepCount && !isOpening[s] &&
+                    (failFront15m[s] || failEdgeGap[s] || failRayLeak[s])
+                if (isBlank && segStart < 0) {
+                    segStart = s
+                } else if (!isBlank && segStart >= 0) {
+                    val segEnd = s - 1
+                    val startD = min(totalLen, segStart * STEP_M)
+                    val endD = min(totalLen, (segEnd + 1) * STEP_M)
+                    val lengthM = max(1.0f, endD - startD)
+
+                    var frontFails = 0
+                    var gapFails = 0
+                    var segRayLeaks = 0
+                    var maxGapW = 0f
+                    val pts = ArrayList<Pair<Float, Float>>(((segEnd - segStart) / 3) + 2)
+                    for (k in segStart..segEnd) {
+                        if (failFront15m[k]) frontFails++
+                        if (failEdgeGap[k]) gapFails++
+                        segRayLeaks += rayLeakCountAtStep[k]
+                        if (gapWidthAtStep[k] > maxGapW) maxGapW = gapWidthAtStep[k]
+                        if (k == segStart || k == segEnd || (k - segStart) % 4 == 0) {
+                            pts.add(edgeX[k] to edgeZ[k])
+                        }
+                    }
+                    if (maxGapW < 0.5f && (frontFails > 0 || segRayLeaks > 0)) {
+                        maxGapW = lengthM
+                    }
+
+                    val midStep = (segStart + segEnd) / 2
+                    val midDist = min(totalLen, midStep * STEP_M)
+                    val luSeg = landUse.queryRoadEdge(road.id, midDist, side)
+                    val prevLu = landUse.queryRoadEdge(road.id, max(0f, startD - 6f), side)
+                    val nextLu = landUse.queryRoadEdge(road.id, min(totalLen, endD + 6f), side)
+                    val primaryLu = luSeg?.type ?: LandUseSegmentType.RURAL_TREE_BELT
+                    val townId = luSeg?.townId ?: prevLu?.townId ?: nextLu?.townId
+                    val nbSet = linkedSetOf(
+                        prevLu?.type?.name ?: primaryLu.name,
+                        nextLu?.type?.name ?: primaryLu.name
+                    )
+                    val neighborLu = nbSet.joinToString(" / ")
+
+                    val midEx = edgeX[midStep]
+                    val midEz = edgeZ[midStep]
+                    val zoneOrTown = resolveZoneOrTownLabel(road, townId, midEx, midEz)
+
+                    val reasonCount = (if (frontFails > 0) 1 else 0) +
+                        (if (gapFails > 0) 1 else 0) +
+                        (if (segRayLeaks > 0) 1 else 0)
+                    val reason = when {
+                        reasonCount > 1 -> BlankReason.COMBINED
+                        frontFails > 0 -> BlankReason.NO_FRONT_15M_COVERAGE
+                        gapFails > 0 -> BlankReason.EDGE_GAP_GT_HALF_M
+                        else -> BlankReason.RAY_LEAK_TO_TERRAIN_OR_SKY
+                    }
+
+                    roadSegments.add(
+                        BlankRoadsideSegment(
+                            roadId = road.id,
+                            roadName = road.name,
+                            side = side,
+                            startDistM = startD,
+                            endDistM = endD,
+                            lengthM = lengthM,
+                            maxGapWidthM = maxGapW,
+                            zoneOrTownName = zoneOrTown,
+                            neighborLandUse = neighborLu,
+                            primaryLandUse = primaryLu,
+                            townId = townId,
+                            reason = reason,
+                            failedFront15mSteps = frontFails,
+                            failedEdgeGapSteps = gapFails,
+                            failedRayLeakCount = segRayLeaks,
+                            worldPoints = pts
+                        )
+                    )
+                    segStart = -1
+                }
+            }
+        }
+
+        return PerRoadResult(
+            audited = true,
+            edgesAudited = edgesAudited,
+            auditedLengthM = auditedLengthM,
+            maxEdgeGapM = maxEdgeGapM,
+            rayCasts = rayCasts,
+            rayLeaks = rayLeaks,
+            segments = roadSegments,
+            leakingRays = roadLeakingRays
+        )
+    }
+
+    private fun quickSortIntervals(starts: FloatArray, ends: FloatArray, low: Int, high: Int) {
+        var lo = low
+        var hi = high
+        while (lo < hi) {
+            if (hi - lo <= 16) {
+                for (i in (lo + 1)..hi) {
+                    val ks = starts[i]
+                    val ke = ends[i]
+                    var j = i - 1
+                    while (j >= lo && starts[j] > ks) {
+                        starts[j + 1] = starts[j]
+                        ends[j + 1] = ends[j]
+                        j--
+                    }
+                    starts[j + 1] = ks
+                    ends[j + 1] = ke
+                }
+                return
+            }
+            val mid = (lo + hi) ushr 1
+            val pivot = starts[mid]
+            var i = lo
+            var j = hi
+            while (i <= j) {
+                while (starts[i] < pivot) i++
+                while (starts[j] > pivot) j--
+                if (i <= j) {
+                    val ts = starts[i]; starts[i] = starts[j]; starts[j] = ts
+                    val te = ends[i]; ends[i] = ends[j]; ends[j] = te
+                    i++
+                    j--
+                }
+            }
+            if (j - lo < hi - i) {
+                if (lo < j) quickSortIntervals(starts, ends, lo, j)
+                lo = i
+            } else {
+                if (i < hi) quickSortIntervals(starts, ends, i, hi)
+                hi = j
+            }
+        }
     }
 
     private object EnumMapHelper {
@@ -882,18 +1084,29 @@ internal object KeralaRoadsideCoverageAnalyser {
         junctions: List<RoadJunctionBellmouth>,
         mergeGores: List<RoadMergeGore>,
         endCaps: List<RoadEndCap>,
-        fuelStations: List<ThrissurFuelStationSystem.FuelStationPlacement>
+        fuelStations: List<ThrissurFuelStationSystem.FuelStationPlacement>,
+        visitedCellsScratch: LongArray
     ): Boolean {
         // 1. Analytic raycast against all occluders in cells traversed by segment [2m..80m]
         var nearestHitT = Float.POSITIVE_INFINITY
-        val visitedCells = HashSet<Long>(24)
+        var visitedCount = 0
         var tCell = 2.0f
         while (tCell <= RAY_MAX_DIST_M + 4.0f) {
             val ct = min(tCell, RAY_MAX_DIST_M)
             val gx = floor((ox + dx * ct) * INV_CELL).toInt()
             val gz = floor((oz + dz * ct) * INV_CELL).toInt()
             val key = packCell(gx, gz)
-            if (visitedCells.add(key)) {
+            var seen = false
+            for (v in 0 until visitedCount) {
+                if (visitedCellsScratch[v] == key) {
+                    seen = true
+                    break
+                }
+            }
+            if (!seen) {
+                if (visitedCount < visitedCellsScratch.size) {
+                    visitedCellsScratch[visitedCount++] = key
+                }
                 val list = occGrid[key]
                 if (list != null) {
                     for (i in 0 until list.size) {

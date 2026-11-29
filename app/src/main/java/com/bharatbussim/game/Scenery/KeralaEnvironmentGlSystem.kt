@@ -29,6 +29,14 @@ internal class KeralaEnvironmentGlSystem {
     companion object {
         private const val TAG = "KeralaEnvGL"
         private const val GL_TEXTURE_MAX_ANISOTROPY_EXT = 0x84FE
+        const val FILE_TERRAIN_SPLAT_ETC2 = "baked_terrain_splat_etc2.bbstex"
+
+        fun terrainSplatInputHash(context: Context?): ByteArray =
+            FastAssetReader.computeAssetInputsHash(
+                context = context,
+                assetPaths = listOf("kerala_terrain_splat_atlas.png"),
+                extraSalts = listOf("BBS_TERRAIN_SPLAT_ETC2_V1")
+            )
 
         // ==================== 1. PROCEDURAL ATMOSPHERIC SKY DOME + CLOUDS + WESTERN GHATS ====================
         private const val ATMOSPHERIC_SKY_VS = """#version 300 es
@@ -815,15 +823,26 @@ void main() {
         splatAtlasTexId = 0; envCubemapTexId = 0
     }
 
-    fun initGl(context: Context, maxAnisotropy: Float) {
-        skyProg = compileProgram(ATMOSPHERIC_SKY_VS, ATMOSPHERIC_SKY_FS)
-        terrainProg = compileProgram(TERRAIN_SPLAT_VS, TERRAIN_SPLAT_FS)
-        roadPbrProg = compileProgram(ROAD_PBR_VS, ROAD_PBR_FS)
+    fun initGl(
+        context: Context,
+        maxAnisotropy: Float,
+        prebakedSplat: SceneryCompressedTexHelper.PrebakedCompressedTexArray? = null
+    ) {
+        val progs = GlShaderProgramCache.getOrCompileBatch(
+            listOf(
+                GlShaderProgramCache.ShaderSpec("env_sky", ATMOSPHERIC_SKY_VS, ATMOSPHERIC_SKY_FS),
+                GlShaderProgramCache.ShaderSpec("env_terrain", TERRAIN_SPLAT_VS, TERRAIN_SPLAT_FS),
+                GlShaderProgramCache.ShaderSpec("env_road_pbr", ROAD_PBR_VS, ROAD_PBR_FS)
+            )
+        )
+        skyProg = progs[0]
+        terrainProg = progs[1]
+        roadPbrProg = progs[2]
 
         cacheUniforms()
         uploadSkyQuad()
         buildRadiallyGradedTerrainGrid()
-        splatAtlasTexId = loadSplatAtlasTexture(context, maxAnisotropy)
+        splatAtlasTexId = loadSplatAtlasTexture(context, maxAnisotropy, prebakedSplat)
         envCubemapTexId = bakeTropicalAmbientCubemap()
     }
 
@@ -936,7 +955,27 @@ void main() {
         GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, 0)
     }
 
-    private fun loadSplatAtlasTexture(context: Context, maxAnisotropy: Float): Int {
+    private fun loadSplatAtlasTexture(
+        context: Context,
+        maxAnisotropy: Float,
+        prebakedSplat: SceneryCompressedTexHelper.PrebakedCompressedTexArray? = null
+    ): Int {
+        val readyEtc2 = prebakedSplat ?: if (StartupBinaryCache.isEnabled) {
+            SceneryCompressedTexHelper.loadCachedTexArray(
+                context = context,
+                fileName = FILE_TERRAIN_SPLAT_ETC2,
+                expectedInputHash = terrainSplatInputHash(context)
+            )
+        } else null
+        if (readyEtc2 != null) {
+            val compTexId = SceneryCompressedTexHelper.uploadPrebakedCompressedTex2D(
+                prebaked = readyEtc2,
+                maxAnisotropy = maxAnisotropy.coerceAtMost(4.0f),
+                wrapMode = GLES30.GL_REPEAT
+            )
+            if (compTexId != 0) return compTexId
+        }
+
         val texIds = IntArray(1)
         GLES30.glGenTextures(1, texIds, 0)
         val texId = texIds[0]

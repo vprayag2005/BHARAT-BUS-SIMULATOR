@@ -115,11 +115,11 @@ internal object KuthiranTunnelEnvironmentSystem {
     fun ensureLoaded(context: Context): List<LoadedPartMesh> {
         return cachedParts ?: synchronized(this) {
             cachedParts ?: try {
-                context.assets.open("kuthiran_tunnel_entrance_meshes.bin").use { raw ->
-                    BufferedInputStream(raw, 65536).use { input ->
-                        parseKtn2Meshes(input.readBytes())
-                    }
-                }
+                val buf = com.bharatbussim.game.scenery.FastAssetReader.readAssetBuffer(
+                    context,
+                    "kuthiran_tunnel_entrance_meshes.bin"
+                )
+                if (buf != null) parseKtn2Meshes(buf) else emptyList()
             } catch (_: Throwable) {
                 emptyList()
             }.also { cachedParts = it }
@@ -152,9 +152,9 @@ internal object KuthiranTunnelEnvironmentSystem {
         return if (wx in xMin..xMax) ROAD_SURFACE_Y else 0.06f
     }
 
-    private fun parseKtn2Meshes(bytes: ByteArray): List<LoadedPartMesh> {
-        if (bytes.size < 8) return emptyList()
-        val buf = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+    private fun parseKtn2Meshes(buf: ByteBuffer): List<LoadedPartMesh> {
+        buf.order(ByteOrder.LITTLE_ENDIAN)
+        if (buf.remaining() < 8) return emptyList()
         val m0 = buf.get().toInt().toChar()
         val m1 = buf.get().toInt().toChar()
         val m2 = buf.get().toInt().toChar()
@@ -174,14 +174,8 @@ internal object KuthiranTunnelEnvironmentSystem {
             val vertCount = buf.int
             val triCount = buf.int
 
-            val verts = FloatArray(vertCount * 10)
-            for (i in verts.indices) {
-                verts[i] = buf.float
-            }
-            val indices = ShortArray(triCount * 3)
-            for (i in indices.indices) {
-                indices[i] = buf.short
-            }
+            val verts = com.bharatbussim.game.scenery.FastAssetReader.readFloatArrayBulk(buf, vertCount * 10)
+            val indices = com.bharatbussim.game.scenery.FastAssetReader.readShortArrayBulk(buf, triCount * 3)
             out.add(LoadedPartMesh(name, atlasId, vertCount, triCount, verts, indices))
         }
         return out

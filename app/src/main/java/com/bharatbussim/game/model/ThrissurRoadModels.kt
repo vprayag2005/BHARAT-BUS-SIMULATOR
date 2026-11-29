@@ -263,6 +263,16 @@ object ThrissurRoadRepository {
 
     fun getContinuationPairs(): List<Pair<String, String>> = continuationPairs
 
+    internal fun installBakedNetwork(
+        bellmouths: List<RoadJunctionBellmouth>,
+        mergeGores: List<RoadMergeGore>,
+        endCaps: List<RoadEndCap>
+    ) {
+        cachedBellmouths = bellmouths
+        cachedMergeGores = mergeGores
+        cachedEndCaps = endCaps
+    }
+
     data class RoadTypeConfig(
         val code: String,
         val lanes: Int,
@@ -352,6 +362,56 @@ object ThrissurRoadRepository {
         readRoadTypesJsonText(context)
         val jsonText = context.assets.open("thrissur_osm_roads.json").bufferedReader().use { it.readText() }
         return loadFromJson(jsonText)
+    }
+
+    /**
+     * Fast startup loader: reads pre-baked `baked_road_network.bbsk` (shipped in assets or cached
+     * in `filesDir/bbs_cache/`) with zero JSON parsing, populating both road geometry/junctions and
+     * [BusTerminalRegistry]. Falls back to [loadFromAssets] and writes the cache on miss/mismatch.
+     */
+    fun loadFromAssetsOrBaked(context: Context): List<ThrissurOsmRoad> {
+        if (com.bharatbussim.game.scenery.StartupBinaryCache.isEnabled) {
+            val hash = com.bharatbussim.game.scenery.WorldBakeSerializer.computeRoadNetworkInputHash(context)
+            val baked = com.bharatbussim.game.scenery.StartupBinaryCache.loadValidatedPayload(
+                context = context,
+                fileName = com.bharatbussim.game.scenery.WorldBakeSerializer.FILE_ROAD_NETWORK,
+                expectedVersion = com.bharatbussim.game.scenery.WorldBakeSerializer.VERSION_ROAD_NETWORK,
+                expectedInputHash = hash
+            )
+            if (baked != null) {
+                val bundle = runCatching {
+                    com.bharatbussim.game.scenery.WorldBakeSerializer.deserializeRoadNetwork(baked)
+                }.getOrNull()
+                if (bundle != null && bundle.roads.isNotEmpty()) {
+                    installBakedNetwork(bundle.bellmouths, bundle.mergeGores, bundle.endCaps)
+                    BusTerminalRegistry.installBakedTerminals(context, bundle.terminals)
+                    return bundle.roads
+                }
+            }
+            val roads = loadFromAssets(context)
+            val terminals = BusTerminalRegistry.ensureLoaded(context)
+            runCatching {
+                val payload = com.bharatbussim.game.scenery.WorldBakeSerializer.serializeRoadNetwork(
+                    com.bharatbussim.game.scenery.WorldBakeSerializer.BakedRoadNetworkBundle(
+                        roads = roads,
+                        bellmouths = cachedBellmouths,
+                        mergeGores = cachedMergeGores,
+                        endCaps = cachedEndCaps,
+                        terminals = terminals
+                    )
+                )
+                com.bharatbussim.game.scenery.StartupBinaryCache.writeToCache(
+                    context = context,
+                    fileName = com.bharatbussim.game.scenery.WorldBakeSerializer.FILE_ROAD_NETWORK,
+                    version = com.bharatbussim.game.scenery.WorldBakeSerializer.VERSION_ROAD_NETWORK,
+                    inputHash = hash,
+                    payloadBytes = payload
+                )
+            }
+            return roads
+        }
+        BusTerminalRegistry.ensureLoaded(context)
+        return loadFromAssets(context)
     }
 
     internal class PureJsonParser(private val s: String) {

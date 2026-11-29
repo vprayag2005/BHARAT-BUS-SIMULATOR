@@ -121,6 +121,10 @@ object RenderDebugFlags {
     @Volatile
     var blankRoadsideDebugEnabled: Boolean = false
 
+    /** Diagnostic toggle: runs TreeRenderSelfTest GPU verification on startup (disabled on normal launches). */
+    @Volatile
+    var runStartupSelfTest: Boolean = false
+
     fun toggleOverdrawDebug(): Boolean {
         val next = !overdrawDebugEnabled
         overdrawDebugEnabled = next

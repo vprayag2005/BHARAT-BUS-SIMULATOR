@@ -87,16 +87,38 @@ object ThrissurTrafficSystem {
 
     fun getReadSnapshot(): Pair<Array<TrafficRenderInstance>, Int> = activeReadBuffer to activeReadCount
 
+    @Synchronized
     fun reset() {
         lanes.clear()
         builtForRoadCount = -1
         activeReadCount = 0
     }
 
+    @Synchronized
+    fun getInitializationSummaryForTests(): Triple<Int, Int, Long> {
+        var agentCount = 0
+        var hash = 1125899906842597L
+        for (i in 0 until lanes.size) {
+            val l = lanes[i]
+            hash = hash * 31L + l.road.id.hashCode()
+            hash = hash * 31L + l.direction
+            hash = hash * 31L + java.lang.Float.floatToRawIntBits(l.lateralOffsetM)
+            for (j in 0 until l.agents.size) {
+                val a = l.agents[j]
+                agentCount++
+                hash = hash * 31L + a.modelIndex
+                hash = hash * 31L + java.lang.Float.floatToRawIntBits(a.sDist)
+                hash = hash * 31L + java.lang.Float.floatToRawIntBits(a.maxSpeedMps)
+            }
+        }
+        return Triple(lanes.size, agentCount, hash)
+    }
+
     /**
      * Nudges any ambient or bottleneck traffic vehicle overlapping a player teleport/spawn point
      * safely out of the bus footprint so the player never spawns clipped inside an AI vehicle.
      */
+    @Synchronized
     fun clearVehiclesNear(pos: Vec3, radiusM: Float = 15.5f) {
         bottlenecks.clearVehiclesNear(pos, radiusM)
         for (lIdx in 0 until lanes.size) {
@@ -124,6 +146,7 @@ object ThrissurTrafficSystem {
      * Initializes ambient AI traffic lanes across all drivable Thrissur District roads
      * (excluding bus terminal entry/exit ramps so terminals stay 100% clear for the player).
      */
+    @Synchronized
     fun initializeForRoads(roads: List<ThrissurOsmRoad>) {
         if (roads.isEmpty()) return
         if (builtForRoadCount == roads.size && lanes.isNotEmpty()) return

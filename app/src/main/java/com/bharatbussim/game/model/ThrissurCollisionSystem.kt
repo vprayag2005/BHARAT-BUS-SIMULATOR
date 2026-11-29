@@ -120,14 +120,110 @@ object ThrissurCollisionSystem {
     private const val BUS_CIRCLE_RADIUS = 1.24f
     private val BUS_SPINE_OFFSETS_Z = floatArrayOf(-4.20f, 0.0f, 4.20f)
 
+    private class FullCollisionInput(
+        val buildingObbs: List<ObbObstacleInput>,
+        val treeCircles: List<CircleObstacleInput>,
+        val signPostCircles: List<CircleObstacleInput>,
+        val barrierSegments: List<RoadsideBarrierInput>
+    )
+
     @Volatile
     private var spatialGrid: HashMap<Long, ArrayList<Collider>> = HashMap()
 
     @Volatile
     private var isBuilt = false
 
+    @Volatile
+    private var isFullBuilt = false
+
+    @Volatile
+    private var pendingFullData: FullCollisionInput? = null
+
+    private val buildLock = Any()
+
     private fun cellKey(cx: Int, cz: Int): Long =
         (cx.toLong() shl 32) or (cz.toLong() and 0xFFFFFFFFL)
+
+    fun rebuildStagedNearSpawn(
+        spawnX: Float,
+        spawnZ: Float,
+        radiusM: Float = 1050f,
+        buildingObbs: List<ObbObstacleInput>,
+        treeCircles: List<CircleObstacleInput>,
+        signPostCircles: List<CircleObstacleInput>,
+        barrierSegments: List<RoadsideBarrierInput> = emptyList()
+    ) {
+        val rSq = radiusM * radiusM
+        val nearObbs = ArrayList<ObbObstacleInput>(256)
+        for (i in 0 until buildingObbs.size) {
+            val b = buildingObbs[i]
+            val dx = b.cx - spawnX
+            val dz = b.cz - spawnZ
+            if (dx * dx + dz * dz <= rSq) nearObbs.add(b)
+        }
+        val nearTrees = ArrayList<CircleObstacleInput>(512)
+        for (i in 0 until treeCircles.size) {
+            val t = treeCircles[i]
+            val dx = t.cx - spawnX
+            val dz = t.cz - spawnZ
+            if (dx * dx + dz * dz <= rSq) nearTrees.add(t)
+        }
+        val nearSigns = ArrayList<CircleObstacleInput>(64)
+        for (i in 0 until signPostCircles.size) {
+            val s = signPostCircles[i]
+            val dx = s.cx - spawnX
+            val dz = s.cz - spawnZ
+            if (dx * dx + dz * dz <= rSq) nearSigns.add(s)
+        }
+        val nearBarriers = ArrayList<RoadsideBarrierInput>(256)
+        for (i in 0 until barrierSegments.size) {
+            val b = barrierSegments[i]
+            val mx = (b.x0 + b.x1) * 0.5f - spawnX
+            val mz = (b.z0 + b.z1) * 0.5f - spawnZ
+            if (mx * mx + mz * mz <= rSq) nearBarriers.add(b)
+        }
+        synchronized(buildLock) {
+            pendingFullData = FullCollisionInput(buildingObbs, treeCircles, signPostCircles, barrierSegments)
+            isFullBuilt = false
+            spatialGrid = buildGridInternal(nearObbs, nearTrees, nearSigns, nearBarriers)
+            isBuilt = true
+        }
+    }
+
+    fun buildFullAsyncIfPending(): Boolean {
+        val input = pendingFullData ?: return false
+        if (isFullBuilt) return false
+        val fullGrid = buildGridInternal(
+            input.buildingObbs,
+            input.treeCircles,
+            input.signPostCircles,
+            input.barrierSegments
+        )
+        synchronized(buildLock) {
+            if (pendingFullData === input) {
+                spatialGrid = fullGrid
+                isBuilt = true
+                isFullBuilt = true
+                pendingFullData = null
+                return true
+            }
+        }
+        return false
+    }
+
+    fun ensureFullBuiltNow() {
+        if (isFullBuilt) return
+        buildFullAsyncIfPending()
+    }
+
+    fun getGridStatsForTests(): Pair<Int, Long> {
+        val grid = spatialGrid
+        var totalRefs = 0L
+        for (bucket in grid.values) {
+            totalRefs += bucket.size
+        }
+        return grid.size to totalRefs
+    }
 
     fun rebuild(
         buildingObbs: List<ObbObstacleInput>,
@@ -135,6 +231,21 @@ object ThrissurCollisionSystem {
         signPostCircles: List<CircleObstacleInput>,
         barrierSegments: List<RoadsideBarrierInput> = emptyList()
     ) {
+        val grid = buildGridInternal(buildingObbs, treeCircles, signPostCircles, barrierSegments)
+        synchronized(buildLock) {
+            spatialGrid = grid
+            isBuilt = true
+            isFullBuilt = true
+            pendingFullData = null
+        }
+    }
+
+    private fun buildGridInternal(
+        buildingObbs: List<ObbObstacleInput>,
+        treeCircles: List<CircleObstacleInput>,
+        signPostCircles: List<CircleObstacleInput>,
+        barrierSegments: List<RoadsideBarrierInput> = emptyList()
+    ): HashMap<Long, ArrayList<Collider>> {
         val grid = HashMap<Long, ArrayList<Collider>>(1024)
 
         fun register(c: Collider, minX: Float, minZ: Float, maxX: Float, maxZ: Float) {
@@ -386,8 +497,7 @@ object ThrissurCollisionSystem {
             )
         }
 
-        spatialGrid = grid
-        isBuilt = true
+        return grid
     }
 
     /**

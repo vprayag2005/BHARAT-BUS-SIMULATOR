@@ -23,6 +23,7 @@ import com.bharatbussim.game.model.TransmissionGear
 import com.bharatbussim.game.model.Vec3
 import android.util.Log
 import com.bharatbussim.game.scenery.AdaptiveQualityController
+import com.bharatbussim.game.scenery.GlShaderProgramCache
 import com.bharatbussim.game.scenery.GpuTimerQueryProfiler
 import com.bharatbussim.game.scenery.GraphicsQualityPreset
 import com.bharatbussim.game.scenery.KeralaEnvironmentGlSystem
@@ -36,6 +37,10 @@ import com.bharatbussim.game.scenery.RenderDebugFlags
 import com.bharatbussim.game.scenery.RenderDebugSnapshot
 import com.bharatbussim.game.scenery.RenderPerformanceTelemetry
 import com.bharatbussim.game.scenery.SceneryCompressedTexHelper
+import com.bharatbussim.game.scenery.StartupBinaryCache
+import com.bharatbussim.game.scenery.StartupOrchestrator
+import com.bharatbussim.game.scenery.StartupProfiler
+import com.bharatbussim.game.scenery.WorldBakeSerializer
 import com.bharatbussim.game.scenery.trees.KeralaTreeAtlasBaker
 import com.bharatbussim.game.scenery.trees.TreeRenderSelfTest
 import com.bharatbussim.game.ui.theme.PremiumFonts
@@ -91,6 +96,91 @@ internal object ThrissurPrebuiltWorldCache {
     var latestCorridorBarriers: List<RoadsideBarrierInput> = emptyList()
 
     @Synchronized
+    fun clearCacheForTests() {
+        cachedData = null
+        latestCorridorBarriers = emptyList()
+    }
+
+    @Synchronized
+    fun buildOrLoadFromCache(context: Context?, roads: List<ThrissurOsmRoad>): PrebuiltStaticWorldData {
+        val existing = cachedData
+        if (existing != null && existing.roadCount == roads.size) return existing
+
+        if (StartupBinaryCache.isEnabled && roads.isNotEmpty()) {
+            val inputHash = WorldBakeSerializer.computeStaticWorldInputHash(context)
+            val payload = StartupBinaryCache.loadValidatedPayload(
+                context = context,
+                fileName = WorldBakeSerializer.FILE_STATIC_WORLD,
+                expectedVersion = WorldBakeSerializer.VERSION_STATIC_WORLD,
+                expectedInputHash = inputHash
+            )
+            if (payload != null) {
+                val baked = runCatching { WorldBakeSerializer.deserializeStaticWorld(payload) }.getOrNull()
+                if (baked != null && baked.roadCount == roads.size && baked.roadFloats.isNotEmpty()) {
+                    latestCorridorBarriers = baked.corridorBarriers
+                    if (baked.waterSurfaceVertexCount > 0 || baked.waterMistVertexCount > 0) {
+                        ThrissurAnimatedWaterBuilder.installBakedBuffers(
+                            surfaceFloats = baked.waterSurfaceFloats,
+                            surfaceVertexCount = baked.waterSurfaceVertexCount,
+                            mistFloats = baked.waterMistFloats,
+                            mistVertexCount = baked.waterMistVertexCount
+                        )
+                    }
+                    val (landmarkFloats, landmarkFloatCount, signFaces) =
+                        if (baked.landmarkFloatCount > 0) {
+                            val allFaces = ArrayList<QuadFace3D>(256)
+                            collectAllStaticLandmarkAndSignFaces(roads, allFaces)
+                            val signs = ArrayList<QuadFace3D>(128)
+                            for (i in 0 until allFaces.size) {
+                                val f = allFaces[i]
+                                if (f.signboard != null) signs.add(f)
+                            }
+                            Triple(baked.landmarkFloats, baked.landmarkFloatCount, signs)
+                        } else {
+                            buildLandmarkFloatsAndSigns(roads)
+                        }
+                    val data = PrebuiltStaticWorldData(
+                        roadCount = baked.roadCount,
+                        roadFloats = baked.roadFloats,
+                        corridorBarriers = baked.corridorBarriers,
+                        landmarkFloats = landmarkFloats,
+                        landmarkFloatCount = landmarkFloatCount,
+                        signboardFaces = signFaces
+                    )
+                    cachedData = data
+                    return data
+                }
+            }
+            val built = buildIfNeeded(roads)
+            runCatching {
+                val water = ThrissurAnimatedWaterBuilder.buildIfNeeded()
+                val bytes = WorldBakeSerializer.serializeStaticWorld(
+                    WorldBakeSerializer.BakedStaticWorldBundle(
+                        roadCount = built.roadCount,
+                        roadFloats = built.roadFloats,
+                        corridorBarriers = built.corridorBarriers,
+                        landmarkFloats = built.landmarkFloats,
+                        landmarkFloatCount = built.landmarkFloatCount,
+                        waterSurfaceFloats = water.surfaceFloats,
+                        waterSurfaceVertexCount = water.surfaceVertexCount,
+                        waterMistFloats = water.mistFloats,
+                        waterMistVertexCount = water.mistVertexCount
+                    )
+                )
+                StartupBinaryCache.writeToCache(
+                    context = context,
+                    fileName = WorldBakeSerializer.FILE_STATIC_WORLD,
+                    version = WorldBakeSerializer.VERSION_STATIC_WORLD,
+                    inputHash = inputHash,
+                    payloadBytes = bytes
+                )
+            }
+            return built
+        }
+        return buildIfNeeded(roads)
+    }
+
+    @Synchronized
     fun buildIfNeeded(roads: List<ThrissurOsmRoad>): PrebuiltStaticWorldData {
         val existing = cachedData
         if (existing != null && existing.roadCount == roads.size) return existing
@@ -98,6 +188,20 @@ internal object ThrissurPrebuiltWorldCache {
         val builtRoadNet = captureBuiltRoadNetwork(roads)
         val roadFloats = builtRoadNet.vertexFloats
         latestCorridorBarriers = builtRoadNet.corridorBarriers
+        val (landmarkFloats, cursor, signFaces) = buildLandmarkFloatsAndSigns(roads)
+        val built = PrebuiltStaticWorldData(
+            roadCount = roads.size,
+            roadFloats = roadFloats,
+            corridorBarriers = builtRoadNet.corridorBarriers,
+            landmarkFloats = landmarkFloats,
+            landmarkFloatCount = cursor,
+            signboardFaces = signFaces
+        )
+        cachedData = built
+        return built
+    }
+
+    private fun buildLandmarkFloatsAndSigns(roads: List<ThrissurOsmRoad>): Triple<FloatArray, Int, List<QuadFace3D>> {
         val allFaces = ArrayList<QuadFace3D>(12000)
         // Legacy Sakthan Bus Terminal removed; collect ONLY preserved landmarks & road signs.
         collectAllStaticLandmarkAndSignFaces(roads, allFaces)
@@ -186,16 +290,7 @@ internal object ThrissurPrebuiltWorldCache {
             }
         }
 
-        val built = PrebuiltStaticWorldData(
-            roadCount = roads.size,
-            roadFloats = roadFloats,
-            corridorBarriers = builtRoadNet.corridorBarriers,
-            landmarkFloats = landmarkFloats,
-            landmarkFloatCount = cursor,
-            signboardFaces = signFaces
-        )
-        cachedData = built
-        return built
+        return Triple(landmarkFloats, cursor, signFaces)
     }
 }
 
@@ -558,54 +653,75 @@ internal class ThrissurGlWorldRenderer(
         GLES30.glDepthFunc(GLES30.GL_LEQUAL)
         GLES30.glDisable(GLES30.GL_CULL_FACE)
 
-        skyProg = createProgram(SKY_VS, SKY_FS)
-        worldColorProg = createProgram(WORLD_COLOR_VS, WORLD_COLOR_FS)
-        instancedGDriveProg = createProgram(GDRIVE_INSTANCED_VS, GDRIVE_INSTANCED_FS)
-        fuelStationProg = createProgram(GDRIVE_INSTANCED_VS, FUEL_STATION_FS)
-        signboardProg = createProgram(SIGNBOARD_VS, SIGNBOARD_FS)
-        waterProg = createProgram(WATER_VS, WATER_FS)
-        hinoBusProg = createProgram(HINO_BUS_VS, HINO_BUS_FS)
-        hinoBusShadowProg = createProgram(HINO_BUS_SHADOW_VS, HINO_BUS_SHADOW_FS)
-        trafficVehicleProg = createProgram(TRAFFIC_VEHICLE_VS, TRAFFIC_VEHICLE_FS)
-        fuelWorkerProg = createProgram(FUEL_WORKER_VS, FUEL_WORKER_FS)
-        kuthiranEnvProg = createProgram(KUTHIRAN_ENV_VS, KUTHIRAN_ENV_FS)
+        StartupProfiler.measure("gl_context_and_shaders", StartupProfiler.Category.GPU) {
+            GlShaderProgramCache.initForCurrentContext(context)
 
-        maxSupportedAnisotropy = queryMaxAnisotropy()
-        gpuProfiler.initGl()
-        gpuProfiler.initAdpfSession(context)
-        keralaEnvGl.initGl(context, maxSupportedAnisotropy)
-        keralaPostFx.initGl()
-        keralaSceneryGl.initGl()
-        TreeRenderSelfTest.reset()
+            // Batch-load/compile 9 core shaders via persistent GLES 3.0 program binary cache.
+            // Rare far-zone shaders (fuelWorkerProg, kuthiranEnvProg) are deferred until first draw.
+            val coreProgs = GlShaderProgramCache.getOrCompileBatch(
+                listOf(
+                    GlShaderProgramCache.ShaderSpec("world_sky", SKY_VS, SKY_FS),
+                    GlShaderProgramCache.ShaderSpec("world_color", WORLD_COLOR_VS, WORLD_COLOR_FS),
+                    GlShaderProgramCache.ShaderSpec("world_gdrive", GDRIVE_INSTANCED_VS, GDRIVE_INSTANCED_FS),
+                    GlShaderProgramCache.ShaderSpec("world_fuel_station", GDRIVE_INSTANCED_VS, FUEL_STATION_FS),
+                    GlShaderProgramCache.ShaderSpec("world_signboard", SIGNBOARD_VS, SIGNBOARD_FS),
+                    GlShaderProgramCache.ShaderSpec("world_water", WATER_VS, WATER_FS),
+                    GlShaderProgramCache.ShaderSpec("world_hino_bus", HINO_BUS_VS, HINO_BUS_FS),
+                    GlShaderProgramCache.ShaderSpec("world_hino_shadow", HINO_BUS_SHADOW_VS, HINO_BUS_SHADOW_FS),
+                    GlShaderProgramCache.ShaderSpec("world_traffic", TRAFFIC_VEHICLE_VS, TRAFFIC_VEHICLE_FS)
+                )
+            )
+            skyProg = coreProgs[0]
+            worldColorProg = coreProgs[1]
+            instancedGDriveProg = coreProgs[2]
+            fuelStationProg = coreProgs[3]
+            signboardProg = coreProgs[4]
+            waterProg = coreProgs[5]
+            hinoBusProg = coreProgs[6]
+            hinoBusShadowProg = coreProgs[7]
+            trafficVehicleProg = coreProgs[8]
+            fuelWorkerProg = 0
+            kuthiranEnvProg = 0
 
-        // Cache ALL shader uniform locations once (zero driver lookup overhead per frame!)
-        cacheCamUniformLocs(worldColorProg, worldColorCamLocs)
-        cacheCamUniformLocs(instancedGDriveProg, instancedCamLocs)
-        cacheCamUniformLocs(fuelStationProg, fuelStationCamLocs)
-        cacheCamUniformLocs(signboardProg, signboardCamLocs)
-        cacheCamUniformLocs(waterProg, waterCamLocs)
-        cacheCamUniformLocs(hinoBusProg, hinoBusCamLocs)
-        cacheCamUniformLocs(trafficVehicleProg, trafficCamLocs)
-        cacheCamUniformLocs(fuelWorkerProg, fuelWorkerCamLocs)
-        cacheCamUniformLocs(kuthiranEnvProg, kuthiranEnvCamLocs)
+            maxSupportedAnisotropy = queryMaxAnisotropy()
+            gpuProfiler.initGl()
+            gpuProfiler.initAdpfSession(context)
+            keralaEnvGl.initGl(
+                context = context,
+                maxAnisotropy = maxSupportedAnisotropy,
+                prebakedSplat = StartupOrchestrator.consumePrebakedTerrainSplat()
+            )
+            keralaPostFx.initGl()
+            keralaSceneryGl.initGl()
+            TreeRenderSelfTest.reset()
 
-        uSkyHorizonFracLoc = GLES30.glGetUniformLocation(skyProg, "uHorizonFrac")
-        uSkyOvercastLoc = GLES30.glGetUniformLocation(skyProg, "uOvercastBlend")
-        uInstTexArrayLoc = GLES30.glGetUniformLocation(instancedGDriveProg, "uTexArray")
-        uFuelBaseTexLoc = GLES30.glGetUniformLocation(fuelStationProg, "uBaseTexArray")
-        uFuelWideTexLoc = GLES30.glGetUniformLocation(fuelStationProg, "uWideSignArray")
-        uFuelTallTexLoc = GLES30.glGetUniformLocation(fuelStationProg, "uTallSignArray")
-        uTrafficTexArrayLoc = GLES30.glGetUniformLocation(trafficVehicleProg, "uTexArray")
-        uSignTexLoc = GLES30.glGetUniformLocation(signboardProg, "uSignTex")
-        uSignBiasLoc = GLES30.glGetUniformLocation(signboardProg, "uBiasOffset")
-        uWaterTimeLoc = GLES30.glGetUniformLocation(waterProg, "uTimeSec")
-        uWorkerTexArrayLoc = GLES30.glGetUniformLocation(fuelWorkerProg, "uTexArray")
-        uWorkerWorldPosLoc = GLES30.glGetUniformLocation(fuelWorkerProg, "uWorldPos")
-        uWorkerYawCSLoc = GLES30.glGetUniformLocation(fuelWorkerProg, "uWorldYawCS")
-        uWorkerBoneMatsLoc = GLES30.glGetUniformLocation(fuelWorkerProg, "uBoneMats")
-        uKuthiranAtlasLoc = GLES30.glGetUniformLocation(kuthiranEnvProg, "uKuthiranAtlas")
-        uKuthiranPortalXformLoc = GLES30.glGetUniformLocation(kuthiranEnvProg, "uPortalTransform")
-        uKuthiranIsInteriorLoc = GLES30.glGetUniformLocation(kuthiranEnvProg, "uIsInterior")
+            // Cache core shader uniform locations once (zero driver lookup overhead per frame!)
+            cacheCamUniformLocs(worldColorProg, worldColorCamLocs)
+            cacheCamUniformLocs(instancedGDriveProg, instancedCamLocs)
+            cacheCamUniformLocs(fuelStationProg, fuelStationCamLocs)
+            cacheCamUniformLocs(signboardProg, signboardCamLocs)
+            cacheCamUniformLocs(waterProg, waterCamLocs)
+            cacheCamUniformLocs(hinoBusProg, hinoBusCamLocs)
+            cacheCamUniformLocs(trafficVehicleProg, trafficCamLocs)
+
+            uSkyHorizonFracLoc = GLES30.glGetUniformLocation(skyProg, "uHorizonFrac")
+            uSkyOvercastLoc = GLES30.glGetUniformLocation(skyProg, "uOvercastBlend")
+            uInstTexArrayLoc = GLES30.glGetUniformLocation(instancedGDriveProg, "uTexArray")
+            uFuelBaseTexLoc = GLES30.glGetUniformLocation(fuelStationProg, "uBaseTexArray")
+            uFuelWideTexLoc = GLES30.glGetUniformLocation(fuelStationProg, "uWideSignArray")
+            uFuelTallTexLoc = GLES30.glGetUniformLocation(fuelStationProg, "uTallSignArray")
+            uTrafficTexArrayLoc = GLES30.glGetUniformLocation(trafficVehicleProg, "uTexArray")
+            uSignTexLoc = GLES30.glGetUniformLocation(signboardProg, "uSignTex")
+            uSignBiasLoc = GLES30.glGetUniformLocation(signboardProg, "uBiasOffset")
+            uWaterTimeLoc = GLES30.glGetUniformLocation(waterProg, "uTimeSec")
+            uWorkerTexArrayLoc = -1
+            uWorkerWorldPosLoc = -1
+            uWorkerYawCSLoc = -1
+            uWorkerBoneMatsLoc = -1
+            uKuthiranAtlasLoc = -1
+            uKuthiranPortalXformLoc = -1
+            uKuthiranIsInteriorLoc = -1
+        }
 
         uBusPosLoc = GLES30.glGetUniformLocation(hinoBusProg, "uBusPos")
         uBusYawCSLoc = GLES30.glGetUniformLocation(hinoBusProg, "uBusYawCS")
@@ -737,6 +853,39 @@ internal class ThrissurGlWorldRenderer(
         gpuProfiler.releaseAdpf()
     }
 
+    private fun ensureFuelWorkerProgram(): Int {
+        if (fuelWorkerProg != 0) return fuelWorkerProg
+        fuelWorkerProg = GlShaderProgramCache.getOrCompileProgram(
+            name = "world_fuel_worker",
+            vertexSrc = FUEL_WORKER_VS,
+            fragmentSrc = FUEL_WORKER_FS
+        )
+        if (fuelWorkerProg != 0) {
+            cacheCamUniformLocs(fuelWorkerProg, fuelWorkerCamLocs)
+            uWorkerTexArrayLoc = GLES30.glGetUniformLocation(fuelWorkerProg, "uTexArray")
+            uWorkerWorldPosLoc = GLES30.glGetUniformLocation(fuelWorkerProg, "uWorldPos")
+            uWorkerYawCSLoc = GLES30.glGetUniformLocation(fuelWorkerProg, "uWorldYawCS")
+            uWorkerBoneMatsLoc = GLES30.glGetUniformLocation(fuelWorkerProg, "uBoneMats")
+        }
+        return fuelWorkerProg
+    }
+
+    private fun ensureKuthiranEnvProgram(): Int {
+        if (kuthiranEnvProg != 0) return kuthiranEnvProg
+        kuthiranEnvProg = GlShaderProgramCache.getOrCompileProgram(
+            name = "world_kuthiran_env",
+            vertexSrc = KUTHIRAN_ENV_VS,
+            fragmentSrc = KUTHIRAN_ENV_FS
+        )
+        if (kuthiranEnvProg != 0) {
+            cacheCamUniformLocs(kuthiranEnvProg, kuthiranEnvCamLocs)
+            uKuthiranAtlasLoc = GLES30.glGetUniformLocation(kuthiranEnvProg, "uKuthiranAtlas")
+            uKuthiranPortalXformLoc = GLES30.glGetUniformLocation(kuthiranEnvProg, "uPortalTransform")
+            uKuthiranIsInteriorLoc = GLES30.glGetUniformLocation(kuthiranEnvProg, "uIsInterior")
+        }
+        return kuthiranEnvProg
+    }
+
     private fun uploadOrphanedDynamicColorVbo(buf: FloatBuffer, byteLen: Int): Int {
         if (byteLen <= 0) return dynamicColorVbo
         dynamicColorRingIdx = (dynamicColorRingIdx + 1) % dynamicColorRingVbos.size
@@ -775,16 +924,27 @@ internal class ThrissurGlWorldRenderer(
         val w = viewportW.toFloat()
         val h = viewportH.toFloat()
 
-        // Ensure static GPU VBOs are uploaded once roads & preserved landmark assets are ready.
-        // Legacy Zone 1 Google Drive buildings/trees/grass are completely disabled (0 loads, 0 draws).
+        // Stage 1 GPU uploads: roads, landmarks, and AI traffic vehicles needed immediately at spawn.
+        // Secondary far-zone uploads (water, fuel stations/workers, Shoranur railway, Kuthiran tunnel)
+        // stream 1 zone per frame AFTER the first playable frame (or immediately if camera teleports nearby).
         if (state.roads.isNotEmpty()) {
             ensureRoadAndLandmarkVbos(state.roads)
-            ensureAnimatedWaterVbos()
-            ensureFuelStationMeshes(state.roads)
-            ensureFuelWorkerMeshes()
-            ensureShoranurRailwayMeshes()
-            ensureKuthiranTunnelMeshes()
             ensureTrafficVehicleMeshes()
+
+            val nearKuthiran = state.busPos.x > 1200f && state.busPos.z > 400f
+            val nearRailway = state.busPos.z > 850f || (state.busPos.x < -40f && state.busPos.z in -140f..220f)
+            if (nearKuthiran && !builtKuthiranEnv) ensureKuthiranTunnelMeshes()
+            if (nearRailway && !builtRailwayModels) ensureShoranurRailwayMeshes()
+
+            if (notifiedGpuReady) {
+                when {
+                    waterSurfaceVbo == 0 -> ensureAnimatedWaterVbos()
+                    !builtFuelStationModels -> ensureFuelStationMeshes(state.roads)
+                    !builtFuelWorkerModels -> ensureFuelWorkerMeshes()
+                    !builtRailwayModels -> ensureShoranurRailwayMeshes()
+                    !builtKuthiranEnv -> ensureKuthiranTunnelMeshes()
+                }
+            }
         }
 
         // Compute CameraRig identical to Thrissur3DRoadViewport (bypass clip clamp during cinematic refuel cutscene!)
@@ -856,6 +1016,15 @@ internal class ThrissurGlWorldRenderer(
         // 0A. Non-blocking 100m road-graph scenery chunk streaming (<= 24 active chunks, hysteresis)
         GpuTimerQueryProfiler.traceBegin("BBS_SceneryStream")
         if (state.roads.isNotEmpty()) {
+            StartupOrchestrator.consumePrebuiltWorldIndex()?.let { prebuiltIdx ->
+                keralaSceneryGl.installPrebuiltWorldIndex(
+                    index = prebuiltIdx,
+                    spawnX = camEye.x,
+                    spawnZ = camEye.z,
+                    fwdX = fwd.x,
+                    fwdZ = fwd.z
+                )
+            }
             keralaSceneryGl.updateStreaming(
                 context = context,
                 roads = state.roads,
@@ -866,7 +1035,9 @@ internal class ThrissurGlWorldRenderer(
                 quality = quality,
                 maxAnisotropy = maxSupportedAnisotropy
             )
-            TreeRenderSelfTest.runIfReady(keralaSceneryGl, keralaEnvGl, keralaPostFx)
+            if (RenderDebugFlags.runStartupSelfTest) {
+                TreeRenderSelfTest.runIfReady(keralaSceneryGl, keralaEnvGl, keralaPostFx)
+            }
         }
         GpuTimerQueryProfiler.traceEnd()
         emaChunkUpdateMs = emaChunkUpdateMs * 0.88f + keralaSceneryGl.lastChunkUpdateMs * 0.12f
@@ -1150,12 +1321,16 @@ internal class ThrissurGlWorldRenderer(
         val trfMs = (System.nanoTime() - trfStartNs) * 1e-6f
         emaTrafficMs = emaTrafficMs * 0.88f + trfMs * 0.12f
 
-        if (hinoIndexedMesh == null) {
+        if (hinoIndexedMesh == null && hinoMesh.isEmpty()) {
             HinoRealMeshCache.cachedIndexedMesh?.let { hinoIndexedMesh = it }
-        }
-        if (hinoMesh.isEmpty()) {
             val cached = HinoRealMeshCache.cachedMesh
             if (cached.isNotEmpty()) hinoMesh = cached
+            if (hinoIndexedMesh == null && hinoMesh.isEmpty()) {
+                HinoRealMeshCache.getOrLoad(context)
+                HinoRealMeshCache.cachedIndexedMesh?.let { hinoIndexedMesh = it }
+                val afterLoad = HinoRealMeshCache.cachedMesh
+                if (afterLoad.isNotEmpty()) hinoMesh = afterLoad
+            }
         }
         val busStartNs = System.nanoTime()
         if (state.cameraMode == CameraViewMode.Chase || state.cameraMode == CameraViewMode.Orbit) {
@@ -1505,6 +1680,11 @@ internal class ThrissurGlWorldRenderer(
 
         if (!notifiedGpuReady && roadVertexCount > 0 && landmarkVertexCount > 0 && state.roads.isNotEmpty() && keralaSceneryGl.isInitialSceneryReady) {
             notifiedGpuReady = true
+            val shHits = GlShaderProgramCache.cacheHits.get()
+            val shMisses = GlShaderProgramCache.cacheMisses.get()
+            StartupProfiler.markFirstPlayableFrame(
+                "roads=${state.roads.size} roadVerts=$roadVertexCount chunks=${keralaSceneryGl.loadedChunkCount} shaderCacheHits=$shHits/${shHits + shMisses}"
+            )
             onWorldGpuReady?.invoke()
         }
         GpuTimerQueryProfiler.traceEnd() // BBS_FrameTotal
@@ -2653,7 +2833,7 @@ internal class ThrissurGlWorldRenderer(
         var hasActiveNozzleHand = false
 
         // 1. Render 17-Bone GPU-Skinned 3D Fuel Station Attendants (Petrol Worker 1 & Diesel Worker 2)
-        if (builtFuelWorkerModels && fuelWorkerAtlasTexArrayId != 0 && fuelWorkerProg != 0) {
+        if (builtFuelWorkerModels && fuelWorkerAtlasTexArrayId != 0 && ensureFuelWorkerProgram() != 0) {
             val workersToDraw: List<FuelWorkerWorldPose> = if (refuel.activeWorkers.isNotEmpty()) {
                 refuel.activeWorkers
             } else {
@@ -4204,7 +4384,14 @@ internal class ThrissurGlWorldRenderer(
             val bmp = context.assets.open(assetName).use {
                 BitmapFactory.decodeStream(it, null, opts)
             } ?: return 0
+            uploadBitmapTexture2D(bmp)
+        } catch (_: Throwable) {
+            0
+        }
+    }
 
+    private fun uploadBitmapTexture2D(bmp: android.graphics.Bitmap): Int {
+        return try {
             val texIds = IntArray(1)
             GLES30.glGenTextures(1, texIds, 0)
             val tid = texIds[0]
@@ -4231,6 +4418,7 @@ internal class ThrissurGlWorldRenderer(
             bmp.recycle()
             tid
         } catch (_: Throwable) {
+            bmp.recycle()
             0
         }
     }
@@ -4293,8 +4481,18 @@ internal class ThrissurGlWorldRenderer(
         busGlassIdxCount = uploadIbo(busGlassIbo, mesh.glassIndices)
         GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, 0)
 
-        if (busAlbedoTexId == 0) busAlbedoTexId = uploadBusTexture2D("hino_rm2_albedo_ao.png")
-        if (busDetailTexId == 0) busDetailTexId = uploadBusTexture2D("hino_rm2_detail_nrm_rma.png")
+        if (busAlbedoTexId == 0) {
+            val fromAsset = uploadBusTexture2D("hino_rm2_albedo_ao.png")
+            busAlbedoTexId = if (fromAsset != 0) fromAsset else {
+                uploadBitmapTexture2D(HinoProceduralTextureBuilder.buildProceduralBusAlbedoBitmap())
+            }
+        }
+        if (busDetailTexId == 0) {
+            val fromAsset = uploadBusTexture2D("hino_rm2_detail_nrm_rma.png")
+            busDetailTexId = if (fromAsset != 0) fromAsset else {
+                uploadBitmapTexture2D(HinoProceduralTextureBuilder.buildProceduralBusDetailBitmap())
+            }
+        }
         builtBusIndexedVertCount = mesh.vertexCount
     }
 
@@ -4396,8 +4594,14 @@ internal class ThrissurGlWorldRenderer(
         depthB: Float,
         overcastBlend: Float = 0f
     ) {
-        if (hinoIndexedMesh == null) {
+        if (hinoIndexedMesh == null && hinoMesh.isEmpty()) {
             HinoRealMeshCache.cachedIndexedMesh?.let { hinoIndexedMesh = it }
+            if (hinoIndexedMesh == null && HinoRealMeshCache.cachedMesh.isEmpty()) {
+                HinoRealMeshCache.getOrLoad(context)
+                HinoRealMeshCache.cachedIndexedMesh?.let { hinoIndexedMesh = it }
+                val cached = HinoRealMeshCache.cachedMesh
+                if (cached.isNotEmpty()) hinoMesh = cached
+            }
         }
         val idxMesh = hinoIndexedMesh
         val legacyMesh = hinoMesh
@@ -4508,6 +4712,10 @@ internal class ThrissurGlWorldRenderer(
             busShadowDirectBuf.clear()
             busShadowDirectBuf.put(busShadowFloats, 0, shC)
             busShadowDirectBuf.position(0)
+            GLES30.glEnable(GLES30.GL_DEPTH_TEST)
+            GLES30.glDepthFunc(GLES30.GL_LEQUAL)
+            GLES30.glEnable(GLES30.GL_BLEND)
+            GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA)
             GLES30.glDepthMask(false)
             val busShadowVbo = uploadOrphanedDynamicColorVbo(busShadowDirectBuf, shC * 4)
             drawStaticColorVbo(busShadowVbo, shC / 8, camEye, right, up, fwd, projScaleX, projScaleY, depthA, depthB)
@@ -4805,7 +5013,7 @@ internal class ThrissurGlWorldRenderer(
         if (builtRoadCount == roads.size && roadVbo != 0 && builtLandmarksForRoads == roads.size && landmarkVbo != 0) {
             return
         }
-        val prebuilt = ThrissurPrebuiltWorldCache.buildIfNeeded(roads)
+        val prebuilt = ThrissurPrebuiltWorldCache.buildOrLoadFromCache(context, roads)
 
         if (builtRoadCount != roads.size || roadVbo == 0) {
             val roadFloats = prebuilt.roadFloats
@@ -5660,6 +5868,7 @@ internal class ThrissurGlWorldRenderer(
             return
         }
 
+        if (ensureKuthiranEnvProgram() == 0) return
         GLES30.glDisable(GLES30.GL_BLEND)
         GLES30.glUseProgram(kuthiranEnvProg)
         setCameraUniforms(kuthiranEnvCamLocs, camEye, right, up, fwd, projScaleX, projScaleY, depthA, depthB)
@@ -5761,6 +5970,54 @@ internal class ThrissurGlWorldRenderer(
         GLES30.glEnable(GLES30.GL_BLEND)
     }
 
+    private fun uploadTrafficFallbackAtlasArray(): Int {
+        val tileSize = 256
+        val texIds = IntArray(1)
+        GLES30.glGenTextures(1, texIds, 0)
+        val tid = texIds[0]
+        if (tid == 0) return 0
+
+        val pixels = com.bharatbussim.game.model.TrafficProceduralFallbackBuilder.buildFallbackAtlasTileArgb(tileSize)
+        val rgbaBytes = ByteBuffer.allocateDirect(tileSize * tileSize * 4).order(ByteOrder.nativeOrder())
+        val rgbaInts = rgbaBytes.asIntBuffer()
+        packArgbPixelsToRgbaBuffer(
+            pixels = pixels,
+            rgbaBytes = rgbaBytes,
+            rgbaInts = rgbaInts,
+            isLittleEndian = ByteOrder.nativeOrder() == ByteOrder.LITTLE_ENDIAN
+        )
+
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D_ARRAY, tid)
+        GLES30.glTexImage3D(
+            GLES30.GL_TEXTURE_2D_ARRAY,
+            0,
+            GLES30.GL_RGBA8,
+            tileSize,
+            tileSize,
+            1,
+            0,
+            GLES30.GL_RGBA,
+            GLES30.GL_UNSIGNED_BYTE,
+            null
+        )
+        GLES30.glTexSubImage3D(
+            GLES30.GL_TEXTURE_2D_ARRAY,
+            0,
+            0, 0, 0,
+            tileSize, tileSize, 1,
+            GLES30.GL_RGBA,
+            GLES30.GL_UNSIGNED_BYTE,
+            rgbaBytes
+        )
+        GLES30.glGenerateMipmap(GLES30.GL_TEXTURE_2D_ARRAY)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D_ARRAY, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR_MIPMAP_LINEAR)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D_ARRAY, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D_ARRAY, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_REPEAT)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D_ARRAY, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_REPEAT)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D_ARRAY, 0)
+        return tid
+    }
+
     private fun ensureTrafficVehicleMeshes() {
         if (builtTrafficModels) return
         val models = TrafficMeshLoader.ensureLoaded(context)
@@ -5768,6 +6025,9 @@ internal class ThrissurGlWorldRenderer(
 
         if (trafficAtlasTexArrayId == 0) {
             trafficAtlasTexArrayId = uploadAtlasTextureArray("thrissur_traffic_atlas.png")
+            if (trafficAtlasTexArrayId == 0) {
+                trafficAtlasTexArrayId = uploadTrafficFallbackAtlasArray()
+            }
         }
         if (trafficAtlasTexArrayId == 0) return
 

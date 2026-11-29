@@ -64,6 +64,23 @@ internal class KeralaSceneryGlSystem(
         const val MAX_LOD0_TREES_HIGH = 10
         const val MAX_LOD0_TREES_LOW = 7
 
+        const val FILE_TREES_DETAIL_ETC2 = "baked_trees_detail_etc2.bbstex"
+        const val FILE_TOWN_DETAIL_ETC2 = "baked_town_detail_etc2.bbstex"
+
+        fun treesDetailInputHash(context: Context?): ByteArray =
+            FastAssetReader.computeAssetInputsHash(
+                context = context,
+                assetPaths = listOf("kerala_trees_pbr_detail.png"),
+                extraSalts = listOf("BBS_TREES_DETAIL_ETC2_V1")
+            )
+
+        fun townDetailInputHash(context: Context?): ByteArray =
+            FastAssetReader.computeAssetInputsHash(
+                context = context,
+                assetPaths = listOf("kerala_town_pbr_detail.png"),
+                extraSalts = listOf("BBS_TOWN_DETAIL_ETC2_V1")
+            )
+
         internal const val SCENERY_PBR_VS = """#version 300 es
 precision highp float;
 
@@ -731,13 +748,25 @@ void main() {
         }
     }
 
-    private class WorldCpuIndex(
+    internal class WorldCpuIndex(
         val allAssets: Map<String, SceneryModelAsset>,
         val chunkInstances: HashMap<Long, ArrayList<SceneryInstance>>,
-        val prebakedTrees: KeralaTreeAtlasBaker.PrebakedTreeAtlas? = null,
-        val prebakedBark: Pair<SceneryCompressedTexHelper.PrebakedCompressedTexArray, SceneryCompressedTexHelper.PrebakedCompressedTexArray>? = null,
-        val prebakedBuildings: SceneryCompressedTexHelper.PrebakedCompressedTexArray? = null
-    )
+        var prebakedTrees: KeralaTreeAtlasBaker.PrebakedTreeAtlas? = null,
+        var prebakedBark: Pair<SceneryCompressedTexHelper.PrebakedCompressedTexArray, SceneryCompressedTexHelper.PrebakedCompressedTexArray>? = null,
+        var prebakedBuildings: SceneryCompressedTexHelper.PrebakedCompressedTexArray? = null,
+        var prebakedSigns: SceneryCompressedTexHelper.PrebakedCompressedTexArray? = null,
+        var prebakedTreesDetail: SceneryCompressedTexHelper.PrebakedCompressedTexArray? = null,
+        var prebakedTownDetail: SceneryCompressedTexHelper.PrebakedCompressedTexArray? = null
+    ) {
+        fun releaseUploadedPrebakedAtlases() {
+            prebakedTrees = null
+            prebakedBark = null
+            prebakedBuildings = null
+            prebakedSigns = null
+            prebakedTreesDetail = null
+            prebakedTownDetail = null
+        }
+    }
 
     private class UniformBlock {
         var uCamEye = -1
@@ -981,6 +1010,77 @@ void main() {
         modelsUploaded = false
     }
 
+    /**
+     * Installs a pre-warmed [WorldCpuIndex] prepared in parallel by [StartupOrchestrator] before
+     * GL surface creation, avoiding duplicate scenery builds and pre-preparing spawn chunks immediately.
+     */
+    fun installPrebuiltWorldIndex(
+        index: WorldCpuIndex,
+        spawnX: Float,
+        spawnZ: Float,
+        fwdX: Float,
+        fwdZ: Float,
+        maxPreloadChunks: Int = 20
+    ) {
+        worldBuildStarted = true
+        val fLen = hypot(fwdX, fwdZ).coerceAtLeast(1e-4f)
+        val qFwdX = fwdX / fLen
+        val qFwdZ = fwdZ / fLen
+        val qRightX = -qFwdZ
+        val qRightZ = qFwdX
+        prepareSpawnChunksAsync(index.chunkInstances, index.allAssets, spawnX, spawnZ, qFwdX, qFwdZ, qRightX, qRightZ, maxPreloadChunks)
+        worldCpuIndex = index
+    }
+
+    private fun prepareSpawnChunksAsync(
+        chunkMap: HashMap<Long, ArrayList<SceneryInstance>>,
+        assets: Map<String, SceneryModelAsset>,
+        initCamX: Float,
+        initCamZ: Float,
+        initFwdX: Float,
+        initFwdZ: Float,
+        initRightX: Float,
+        initRightZ: Float,
+        initPreloadLimit: Int
+    ) {
+        data class SpawnCand(val key: Long, val cx: Int, val cz: Int, val centerX: Float, val centerZ: Float, val score: Float)
+        val spawnCands = ArrayList<SpawnCand>(64)
+        val initCx = floor(initCamX * INV_CHUNK_SIZE).toInt()
+        val initCz = floor(initCamZ * INV_CHUNK_SIZE).toInt()
+        for (dz in -7..7) {
+            for (dx in -7..7) {
+                val cx = initCx + dx
+                val cz = initCz + dz
+                val key = chunkKey(cx, cz)
+                if (!chunkMap.containsKey(key)) continue
+                val centerX = (cx + 0.5f) * CHUNK_SIZE_M
+                val centerZ = (cz + 0.5f) * CHUNK_SIZE_M
+                val ddx = centerX - initCamX
+                val ddz = centerZ - initCamZ
+                val along = ddx * initFwdX + ddz * initFwdZ
+                if (along < -130f) continue
+                val lat = abs(ddx * initRightX + ddz * initRightZ)
+                val score = if (along < -35f) {
+                    ddx * ddx + ddz * ddz + 240_000f
+                } else {
+                    (along * 0.55f) * (along * 0.55f) + (lat * 1.65f) * (lat * 1.65f)
+                }
+                spawnCands.add(SpawnCand(key, cx, cz, centerX, centerZ, score))
+            }
+        }
+        spawnCands.sortBy { it.score }
+        val preCount = minOf(initPreloadLimit, spawnCands.size)
+        for (si in 0 until preCount) {
+            val sc = spawnCands[si]
+            val list = chunkMap[sc.key] ?: continue
+            if (pendingChunkKeys.add(sc.key)) {
+                readyCpuChunks.add(
+                    prepareChunkOnWorker(sc.key, sc.cx, sc.cz, sc.centerX, sc.centerZ, list, assets)
+                )
+            }
+        }
+    }
+
     fun resetGpuHandles() {
         opaqueProgId = 0
         cutoutProgId = 0
@@ -1020,14 +1120,33 @@ void main() {
         readyCpuChunks.clear()
     }
 
+    private fun ensureOverdrawProgram(): Int {
+        if (overdrawProgId != 0) return overdrawProgId
+        overdrawProgId = GlShaderProgramCache.getOrCompileProgram(
+            name = "scenery_overdraw",
+            vertexSrc = SCENERY_PBR_VS,
+            fragmentSrc = SCENERY_OVERDRAW_FS
+        ) { log -> lastShaderInfoLog = "OVERDRAW: $log" }
+        if (overdrawProgId != 0) overdrawUniforms.bindFrom(overdrawProgId)
+        return overdrawProgId
+    }
+
     fun initGl() {
         if (shadersPrecompiled || uploadFailed) return
         try {
             lastShaderInfoLog = ""
-            opaqueProgId = compileProgram("scenery_opaque", SCENERY_PBR_VS, SCENERY_OPAQUE_FS)
-            cutoutProgId = compileProgram("scenery_cutout", SCENERY_PBR_VS, SCENERY_CUTOUT_FS)
-            shadowProgId = compileProgram("scenery_shadow", SCENERY_SHADOW_VS, SCENERY_SHADOW_FS)
-            overdrawProgId = compileProgram("scenery_overdraw", SCENERY_PBR_VS, SCENERY_OVERDRAW_FS)
+            // Batch-load/compile 3 essential shaders via persistent GLES 3.0 program binary cache;
+            // defer debug-only overdraw shader until overdrawDebug is enabled.
+            val progs = GlShaderProgramCache.getOrCompileBatch(
+                listOf(
+                    GlShaderProgramCache.ShaderSpec("scenery_opaque", SCENERY_PBR_VS, SCENERY_OPAQUE_FS),
+                    GlShaderProgramCache.ShaderSpec("scenery_cutout", SCENERY_PBR_VS, SCENERY_CUTOUT_FS),
+                    GlShaderProgramCache.ShaderSpec("scenery_shadow", SCENERY_SHADOW_VS, SCENERY_SHADOW_FS)
+                )
+            ) { name, log -> lastShaderInfoLog = "$name: $log" }
+            opaqueProgId = progs[0]
+            cutoutProgId = progs[1]
+            shadowProgId = progs[2]
             if (opaqueProgId == 0 || cutoutProgId == 0) {
                 uploadFailed = true
                 Log.e(TAG, "FATAL shader precompile failure: opaque=$opaqueProgId cutout=$cutoutProgId log=$lastShaderInfoLog")
@@ -1035,7 +1154,6 @@ void main() {
             }
             opaqueUniforms.bindFrom(opaqueProgId)
             cutoutUniforms.bindFrom(cutoutProgId)
-            if (overdrawProgId != 0) overdrawUniforms.bindFrom(overdrawProgId)
             if (shadowProgId != 0) uShLightVp = GLES30.glGetUniformLocation(shadowProgId, "uLightVP")
 
             identityInstVbo = uploadFloatVbo(floatArrayOf(0f, 0f, 0f, 0f, 1f, 1f, 1f, 1f, 0f, 0f))
@@ -1055,7 +1173,7 @@ void main() {
             GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
 
             shadersPrecompiled = true
-            Log.i(TAG, "Precompiled 4 scenery shaders + $RING_BUFFER_COUNT-deep ring instance VBOs (provider=${contentProvider.providerName})")
+            Log.i(TAG, "Precompiled 3 scenery shaders (cached) + $RING_BUFFER_COUNT-deep ring instance VBOs (provider=${contentProvider.providerName})")
         } catch (t: Throwable) {
             Log.e(TAG, "Scenery shader precompile failed", t)
             uploadFailed = true
@@ -1127,82 +1245,44 @@ void main() {
                     }
                     var needsTrees = false
                     var needsBuildings = false
+                    var needsSigns = false
                     for (asset in bundle.assets.values) {
                         when (asset.atlasGroup) {
                             SceneryAtlasGroup.TREES_AND_FLORA -> needsTrees = true
                             SceneryAtlasGroup.BUILDINGS_AND_PROPS -> needsBuildings = true
-                            else -> {}
+                            SceneryAtlasGroup.SIGNS_AND_POSTERS -> needsSigns = true
                         }
                     }
                     val preTrees = if (needsTrees) {
-                        try {
-                            KeralaTreeAtlasBaker.prebakeTreeTextureArray()
-                        } catch (t: Throwable) {
-                            Log.w(TAG, "Background tree atlas prebake failed", t)
-                            null
-                        }
+                        runCatching { KeralaTreeAtlasBaker.prebakeTreeTextureArray(appCtx) }.getOrNull()
                     } else null
                     val preBark = if (needsTrees) {
-                        try {
-                            KeralaTreeAtlasBaker.prebakeBarkPbrTextureArrays()
-                        } catch (t: Throwable) {
-                            Log.w(TAG, "Background bark atlas prebake failed", t)
-                            null
-                        }
+                        runCatching { KeralaTreeAtlasBaker.prebakeBarkPbrTextureArrays(appCtx) }.getOrNull()
                     } else null
                     val preBuildings = if (needsBuildings) {
-                        try {
-                            KeralaBuildingAtlasBaker.prebakeBuildingTextureArray(appCtx)
-                        } catch (t: Throwable) {
-                            Log.w(TAG, "Background building atlas prebake failed", t)
-                            null
-                        }
+                        runCatching { KeralaBuildingAtlasBaker.prebakeBuildingTextureArray(appCtx) }.getOrNull()
+                    } else null
+                    val preSigns = if (needsSigns) {
+                        runCatching { KeralaScenerySignBaker.prebakeSignTextureArray(appCtx) }.getOrNull()
+                    } else null
+                    val preTreesDet = if (needsTrees && StartupBinaryCache.isEnabled) {
+                        SceneryCompressedTexHelper.loadCachedTexArray(appCtx, FILE_TREES_DETAIL_ETC2, treesDetailInputHash(appCtx))
+                    } else null
+                    val preTownDet = if (needsBuildings && StartupBinaryCache.isEnabled) {
+                        SceneryCompressedTexHelper.loadCachedTexArray(appCtx, FILE_TOWN_DETAIL_ETC2, townDetailInputHash(appCtx))
                     } else null
 
-                    // Pre-prepare up to 20 forward-corridor chunks around spawn so Frame 1 shows trees stretching far ahead!
-                    data class SpawnCand(val key: Long, val cx: Int, val cz: Int, val centerX: Float, val centerZ: Float, val score: Float)
-                    val spawnCands = ArrayList<SpawnCand>(64)
-                    val initCx = floor(initCamX * INV_CHUNK_SIZE).toInt()
-                    val initCz = floor(initCamZ * INV_CHUNK_SIZE).toInt()
-                    for (dz in -7..7) {
-                        for (dx in -7..7) {
-                            val cx = initCx + dx
-                            val cz = initCz + dz
-                            val key = chunkKey(cx, cz)
-                            if (!chunkMap.containsKey(key)) continue
-                            val centerX = (cx + 0.5f) * CHUNK_SIZE_M
-                            val centerZ = (cz + 0.5f) * CHUNK_SIZE_M
-                            val ddx = centerX - initCamX
-                            val ddz = centerZ - initCamZ
-                            val along = ddx * initFwdX + ddz * initFwdZ
-                            if (along < -130f) continue
-                            val lat = abs(ddx * initRightX + ddz * initRightZ)
-                            val score = if (along < -35f) {
-                                ddx * ddx + ddz * ddz + 240_000f
-                            } else {
-                                (along * 0.55f) * (along * 0.55f) + (lat * 1.65f) * (lat * 1.65f)
-                            }
-                            spawnCands.add(SpawnCand(key, cx, cz, centerX, centerZ, score))
-                        }
-                    }
-                    spawnCands.sortBy { it.score }
-                    val preCount = minOf(initPreloadLimit, spawnCands.size)
-                    for (si in 0 until preCount) {
-                        val sc = spawnCands[si]
-                        val list = chunkMap[sc.key] ?: continue
-                        if (pendingChunkKeys.add(sc.key)) {
-                            readyCpuChunks.add(
-                                prepareChunkOnWorker(sc.key, sc.cx, sc.cz, sc.centerX, sc.centerZ, list, bundle.assets)
-                            )
-                        }
-                    }
+                    prepareSpawnChunksAsync(chunkMap, bundle.assets, initCamX, initCamZ, initFwdX, initFwdZ, initRightX, initRightZ, initPreloadLimit)
 
                     worldCpuIndex = WorldCpuIndex(
                         allAssets = bundle.assets,
                         chunkInstances = chunkMap,
                         prebakedTrees = preTrees,
                         prebakedBark = preBark,
-                        prebakedBuildings = preBuildings
+                        prebakedBuildings = preBuildings,
+                        prebakedSigns = preSigns,
+                        prebakedTreesDetail = preTreesDet,
+                        prebakedTownDetail = preTownDet
                     )
                     val dt = SystemClock.uptimeMillis() - t0
                     Log.i(
@@ -1239,7 +1319,7 @@ void main() {
                     val barkIds = KeralaTreeAtlasBaker.uploadBarkPbrTextureArrays(1.0f, cpuIndex.prebakedBark)
                     barkAlbedoArrayTexId = barkIds.first
                     barkPbrArrayTexId = barkIds.second
-                    treesDetailTexId = loadAssetDetailTex(context, "kerala_trees_pbr_detail.png")
+                    treesDetailTexId = loadAssetDetailTex(context, "kerala_trees_pbr_detail.png", cpuIndex.prebakedTreesDetail)
                     Log.i(TAG, "Uploaded ETC2 1024x1024 Bark & Tree PBR arrays (albedo=$barkAlbedoArrayTexId, pbr=$barkPbrArrayTexId, aniso=1.0)")
                 } catch (t: Throwable) {
                     Log.e(TAG, "Tree/bark atlas upload failed", t)
@@ -1248,19 +1328,20 @@ void main() {
             if (needsBuildings) {
                 try {
                     buildingsTexArrayId = KeralaBuildingAtlasBaker.uploadBuildingTextureArray(1.0f, cpuIndex.prebakedBuildings, context.applicationContext)
-                    townDetailTexId = loadAssetDetailTex(context, "kerala_town_pbr_detail.png")
+                    townDetailTexId = loadAssetDetailTex(context, "kerala_town_pbr_detail.png", cpuIndex.prebakedTownDetail)
                 } catch (t: Throwable) {
                     Log.e(TAG, "Building atlas upload failed", t)
                 }
             }
             if (needsSigns) {
                 try {
-                    signsTexArrayId = KeralaScenerySignBaker.uploadSignTextureArray(context)
+                    signsTexArrayId = KeralaScenerySignBaker.uploadSignTextureArray(context, cpuIndex.prebakedSigns, maxAnisotropy)
                 } catch (t: Throwable) {
                     Log.e(TAG, "Sign atlas upload failed", t)
                 }
             }
             atlasesUploaded = true
+            cpuIndex.releaseUploadedPrebakedAtlases()
             lastUploadMs += (System.nanoTime() - u0) * 1e-6f
         }
         if (!modelsUploaded) {
@@ -2122,7 +2203,7 @@ void main() {
         lastCullMs = (System.nanoTime() - cullStartNs) * 1e-6f
         preparedFrameReady = true
 
-        if (overdrawDebug && overdrawProgId != 0) {
+        if (overdrawDebug && ensureOverdrawProgram() != 0) {
             val folStartNs = System.nanoTime()
             enableSceneryVertexAttribs()
             GLES30.glEnable(GLES30.GL_DEPTH_TEST)
@@ -2869,7 +2950,21 @@ void main() {
         GLES30.glVertexAttribPointer(9, 2, GLES30.GL_FLOAT, false, INST_STRIDE_BYTES, byteOffset + 32)
     }
 
-    private fun loadAssetDetailTex(context: Context, assetName: String): Int {
+    private fun loadAssetDetailTex(
+        context: Context,
+        assetName: String,
+        prebaked: SceneryCompressedTexHelper.PrebakedCompressedTexArray? = null
+    ): Int {
+        val readyEtc2 = prebaked ?: if (StartupBinaryCache.isEnabled) {
+            val file = if (assetName == "kerala_trees_pbr_detail.png") FILE_TREES_DETAIL_ETC2 else FILE_TOWN_DETAIL_ETC2
+            val hash = if (assetName == "kerala_trees_pbr_detail.png") treesDetailInputHash(context) else townDetailInputHash(context)
+            SceneryCompressedTexHelper.loadCachedTexArray(context, file, hash)
+        } else null
+        if (readyEtc2 != null) {
+            val compId = SceneryCompressedTexHelper.uploadPrebakedCompressedTex2D(readyEtc2, 1.0f, GLES30.GL_REPEAT)
+            if (compId != 0) return compId
+        }
+
         GLES30.glGenTextures(1, oneIntScratch, 0)
         val texId = oneIntScratch[0]
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, texId)
