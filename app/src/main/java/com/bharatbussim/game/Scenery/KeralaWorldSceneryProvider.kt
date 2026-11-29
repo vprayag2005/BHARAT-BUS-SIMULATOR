@@ -79,6 +79,7 @@ internal object KeralaWorldSceneryProvider : SceneryContentProvider {
             merged.putAll(KeralaPropsMeshGenerator.buildAllPropModels())
             merged.putAll(KeralaScenerySignBaker.buildAllSignModels())
             merged.putAll(BusTerminalsWorldProvider.buildAllTerminalModels())
+            merged.putAll(KeralaMedianPropsAndFloraBuilder.buildAllMedianModels())
             cachedAssets = merged
             return merged
         }
@@ -99,10 +100,14 @@ internal object KeralaWorldSceneryProvider : SceneryContentProvider {
             val townPlacement = KeralaScenerySeededPlacer.ensureArchitectureAndPropsBuilt(roads)
             val treeCorridor = KeralaTreeCorridorProvider.buildContent(roads)
             val landUse = KeralaRoadLandUseMap.buildOrGet(roads)
+            val terminalsWorld = BusTerminalsWorldProvider.ensureBuilt()
 
-            // Build spatial mask from all placed buildings & obbs + road segment grid so ZERO trees
-            // (including Zone 1..5 kit trees & corridor foliage) ever clip into buildings or intrude on roads!
-            val maskGrid = buildBuildingMaskGrid(townPlacement.buildingObbs, townPlacement.instances)
+            // Build spatial mask from all placed buildings & terminal compound walls + road segment grid so ZERO trees
+            // (including Zone 1..5 kit trees & corridor foliage) ever clip into buildings or terminal walls!
+            val allMaskObbs = ArrayList<ObbObstacleInput>(townPlacement.buildingObbs.size + terminalsWorld.buildingObbs.size)
+            allMaskObbs.addAll(townPlacement.buildingObbs)
+            allMaskObbs.addAll(terminalsWorld.buildingObbs)
+            val maskGrid = buildBuildingMaskGrid(allMaskObbs, townPlacement.instances)
             val roadSegGrid = KeralaTreeCorridorProvider.buildRoadSegmentGrid(roads)
 
             val combined = ArrayList<SceneryInstance>(
@@ -159,8 +164,9 @@ internal object KeralaWorldSceneryProvider : SceneryContentProvider {
             }
             fillRoadsideGaps(roads, maskGrid, roadSegGrid, allAssets, combined, colliders)
 
-            val combinedBuildingObbs = ArrayList<ObbObstacleInput>(townPlacement.buildingObbs.size + 256)
+            val combinedBuildingObbs = ArrayList<ObbObstacleInput>(townPlacement.buildingObbs.size + terminalsWorld.buildingObbs.size + 256)
             combinedBuildingObbs.addAll(townPlacement.buildingObbs)
+            combinedBuildingObbs.addAll(terminalsWorld.buildingObbs)
             KeralaRoadsideGapFiller.fillAllBlankRoadsides(
                 roads = roads,
                 assets = allAssets,
@@ -168,10 +174,12 @@ internal object KeralaWorldSceneryProvider : SceneryContentProvider {
                 buildingObbs = combinedBuildingObbs,
                 propAndTreeColliders = colliders
             )
-            val terminalsWorld = BusTerminalsWorldProvider.ensureBuilt()
+            val (medianInstances, medianColliders) = KeralaMedianPropsAndFloraBuilder.buildMedianInstancesAndColliders(roads, allAssets)
+            combined.addAll(medianInstances)
+            colliders.addAll(medianColliders)
+
             combined.addAll(terminalsWorld.instances)
             colliders.addAll(terminalsWorld.circleObstacles)
-            combinedBuildingObbs.addAll(terminalsWorld.buildingObbs)
             KeralaRoadsideCoverageAnalyser.invalidateCache()
 
             return WorldPlacement(

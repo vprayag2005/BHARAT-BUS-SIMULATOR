@@ -589,14 +589,51 @@ void main() {
         albedo = mix(vColor * (0.94 - grime), vec3(0.19, 0.20, 0.22), clamp(chip * 0.46, 0.0, 0.56));
         roughness = 0.62;
         specScale = 0.22;
-    } else if (matId == 2 || matId == 6) {
-        // MAT_KERB / MAT_MEDIAN
-        float joint = 1.0 - smoothstep(0.0, 0.045, abs(fract(float(vRoadUv.y) * 0.95) - 0.5));
-        float baseGrime = (1.0 - smoothstep(0.0, 0.35, float(vRoadUv.x))) * 0.34;
-        albedo = vColor * (0.90 + (nFine.b - 0.5) * 0.18 * detailFade);
-        albedo = mix(albedo, vec3(0.32, 0.28, 0.24), baseGrime);
-        albedo *= (1.0 - joint * 0.38 * detailFade);
+    } else if (matId == 2) {
+        // MAT_KERB: Weathered Kerala granite or black/yellow painted highway kerb blocks with joints & chipping
+        float joint = 1.0 - smoothstep(0.0, 0.042, abs(fract(float(vRoadUv.y) * 0.95) - 0.5));
+        float baseGrime = (1.0 - smoothstep(0.0, 0.38, float(vRoadUv.x))) * 0.36;
+        float paintChip = smoothstep(0.62, 0.88, nFine.r * 0.55 + nMicro.b * 0.45) * detailFade;
+        albedo = vColor * (0.90 + (nFine.b - 0.5) * 0.20 * detailFade);
+        albedo = mix(albedo, vec3(0.42, 0.41, 0.39), paintChip * 0.26);
+        albedo = mix(albedo, vec3(0.32, 0.26, 0.20), baseGrime);
+        albedo *= (1.0 - joint * 0.40 * detailFade);
         roughness = 0.86;
+    } else if (matId == 6) {
+        // MAT_MEDIAN: Organic planter soil/grass/dry patches OR precast NJ concrete barriers OR galvanized W-beam steel
+        float isGalvMetal = step(0.62, vColor.r) * step(vColor.r * 0.96, vColor.b);
+        float isOrganicGreen = step(vColor.r * 0.94, vColor.g) * step(vColor.b * 1.14, vColor.g);
+        float isWarmSoil = step(vColor.b * 1.18, vColor.r) * (1.0 - step(0.70, vColor.g));
+        float isPlanter = clamp(isOrganicGreen + isWarmSoil, 0.0, 1.0);
+
+        // 1. Planter top: mixed lush Bermuda grass, warm Kerala red-brown soil & dry straw patches
+        float soilPatch = smoothstep(0.48, 0.78, nMacro.r * 0.58 + nFine.r * 0.42);
+        float dryStraw = smoothstep(0.58, 0.84, nMacro.b * 0.50 + nFine.b * 0.50);
+        vec3 lushGrass = vColor * (0.88 + (nFine.g - 0.5) * 0.28 * detailFade);
+        vec3 soilCol = vec3(0.28, 0.17, 0.105) * (0.86 + (nMicro.r - 0.5) * 0.24);
+        vec3 dryCol = vec3(0.44, 0.38, 0.21) * (0.90 + (nFine.b - 0.5) * 0.18);
+        vec3 planterAlbedo = mix(lushGrass, soilCol, soilPatch * 0.62);
+        planterAlbedo = mix(planterAlbedo, dryCol, dryStraw * 0.34);
+
+        // 2. Precast NJ concrete barrier & gutters: 4m panel seams, weathered streak grime, concrete aggregate
+        float panelJoint = 1.0 - smoothstep(0.0, 0.032, abs(fract(float(vRoadUv.y) * 0.25) - 0.5));
+        float toeGrime = (1.0 - smoothstep(0.0, 0.32, float(vRoadUv.x))) * 0.36;
+        float concreteVar = 0.92 + (nFine.b - 0.5) * 0.18 + (nMicro.r - 0.5) * 0.10;
+        vec3 njAlbedo = vColor * concreteVar * (1.0 - panelJoint * 0.42 * detailFade);
+        njAlbedo = mix(njAlbedo, vec3(0.24, 0.21, 0.18), toeGrime);
+
+        // 3. Galvanized W-beam crash barrier: metallic zinc sparkle & longitudinal corrugation shading
+        float wRib = sin(clamp(float(vRoadUv.x), 0.0, 1.0) * 9.42477) * 0.12;
+        vec3 metalAlbedo = vColor * (0.90 + wRib + (nMicro.b - 0.5) * 0.14 * detailFade);
+
+        albedo = mix(mix(njAlbedo, metalAlbedo, isGalvMetal), planterAlbedo, isPlanter);
+        roughness = mix(mix(0.78, 0.34, isGalvMetal), 0.92, isPlanter);
+        specScale = mix(mix(0.14, 0.58, isGalvMetal), 0.06, isPlanter);
+        bump = mix(
+            vec3((nFine.r - 0.5) * 0.18, 0.0, (nMicro.g - 0.5) * 0.16),
+            vec3((nFine.r - 0.5) * 0.32, 0.0, (nMicro.r - 0.5) * 0.32),
+            isPlanter
+        );
     } else if (matId == 3) {
         // MAT_FOOTPATH: Realistic Kerala interlocking concrete block pavers (staggered terracotta & warm grey blocks)
         highp vec2 fpUv = vec2(float(vRoadUv.x) * 4.5, float(vRoadUv.y) * 3.8);

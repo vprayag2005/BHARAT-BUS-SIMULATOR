@@ -1111,6 +1111,7 @@ void main() {
             val initRightX = -qFwdZ
             val initRightZ = qFwdX
             val initPreloadLimit = minOf(20, quality.maxActiveChunks)
+            val appCtx = context.applicationContext
             bgExecutor.execute {
                 val t0 = SystemClock.uptimeMillis()
                 try {
@@ -1151,7 +1152,7 @@ void main() {
                     } else null
                     val preBuildings = if (needsBuildings) {
                         try {
-                            KeralaBuildingAtlasBaker.prebakeBuildingTextureArray()
+                            KeralaBuildingAtlasBaker.prebakeBuildingTextureArray(appCtx)
                         } catch (t: Throwable) {
                             Log.w(TAG, "Background building atlas prebake failed", t)
                             null
@@ -1246,7 +1247,7 @@ void main() {
             }
             if (needsBuildings) {
                 try {
-                    buildingsTexArrayId = KeralaBuildingAtlasBaker.uploadBuildingTextureArray(1.0f, cpuIndex.prebakedBuildings)
+                    buildingsTexArrayId = KeralaBuildingAtlasBaker.uploadBuildingTextureArray(1.0f, cpuIndex.prebakedBuildings, context.applicationContext)
                     townDetailTexId = loadAssetDetailTex(context, "kerala_town_pbr_detail.png")
                 } catch (t: Throwable) {
                     Log.e(TAG, "Building atlas upload failed", t)

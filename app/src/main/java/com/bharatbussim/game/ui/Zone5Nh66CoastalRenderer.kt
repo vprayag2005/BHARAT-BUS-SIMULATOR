@@ -42,7 +42,7 @@ internal object Zone5Nh66CoastalRenderer {
     const val CHETTUVA_DECK_SOUTH_Z = 95.0f
     const val CHETTUVA_RAMP_SOUTH_Z = 35.0f
     const val CHETTUVA_DECK_Y = 7.20f
-    const val CHETTUVA_DECK_HALF_W = 11.00f
+    const val CHETTUVA_DECK_HALF_W = 13.80f
 
     // 2. Nattika Toll Plaza (NH 66 between Thalikulam & Triprayar — 10-lane + 2 Free Outer Bypass Lanes)
     const val NATTIKA_CENTER_X = -2536.0f
@@ -66,7 +66,7 @@ internal object Zone5Nh66CoastalRenderer {
     const val CANOLI_DECK_SOUTH_Z = -2715.0f
     const val CANOLI_RAMP_SOUTH_Z = -2765.0f
     const val CANOLI_DECK_Y = 4.65f
-    const val CANOLI_DECK_HALF_W = 11.00f
+    const val CANOLI_DECK_HALF_W = 13.80f
 
     // 4. Kottapuram / Kodungallur NW-3 Bridge (Major Water Bridge 6 — High Navigational Clearance)
     const val KOTTAPURAM_CENTER_X = -1520.0f
@@ -76,7 +76,7 @@ internal object Zone5Nh66CoastalRenderer {
     const val KOTTAPURAM_DECK_SOUTH_Z = -4220.0f
     const val KOTTAPURAM_RAMP_SOUTH_Z = -4320.0f
     const val KOTTAPURAM_DECK_Y = 12.60f            // ~10.8m clear vertical navigation height over NW-3!
-    const val KOTTAPURAM_DECK_HALF_W = 11.00f
+    const val KOTTAPURAM_DECK_HALF_W = 13.80f
 
     const val MOOTHAKUNNAM_TERM_X = -1520.0f
     const val MOOTHAKUNNAM_TERM_Z = -4425.0f
@@ -158,19 +158,19 @@ internal object Zone5Nh66CoastalRenderer {
      */
     fun nattikaFlareHalfWidthAtZ(z: Float): Float {
         return when {
-            z >= NATTIKA_FLARE_NORTH_START_Z -> 11.0f
+            z >= NATTIKA_FLARE_NORTH_START_Z -> CHETTUVA_DECK_HALF_W
             z > NATTIKA_PQC_NORTH_Z -> {
                 val u = ((NATTIKA_FLARE_NORTH_START_Z - z) / (NATTIKA_FLARE_NORTH_START_Z - NATTIKA_PQC_NORTH_Z)).coerceIn(0f, 1f)
                 val s = 0.5f - 0.5f * cos(u * PI.toFloat())
-                11.0f + (NATTIKA_OUTER_HALF_W - 11.0f) * s
+                CHETTUVA_DECK_HALF_W + (NATTIKA_OUTER_HALF_W - CHETTUVA_DECK_HALF_W) * s
             }
             z >= NATTIKA_PQC_SOUTH_Z -> NATTIKA_OUTER_HALF_W
             z > NATTIKA_FLARE_SOUTH_END_Z -> {
                 val u = ((NATTIKA_PQC_SOUTH_Z - z) / (NATTIKA_PQC_SOUTH_Z - NATTIKA_FLARE_SOUTH_END_Z)).coerceIn(0f, 1f)
                 val s = 0.5f - 0.5f * cos(u * PI.toFloat())
-                NATTIKA_OUTER_HALF_W + (11.0f - NATTIKA_OUTER_HALF_W) * s
+                NATTIKA_OUTER_HALF_W + (CHETTUVA_DECK_HALF_W - NATTIKA_OUTER_HALF_W) * s
             }
-            else -> 11.0f
+            else -> CHETTUVA_DECK_HALF_W
         }
     }
 
@@ -204,21 +204,21 @@ internal object Zone5Nh66CoastalRenderer {
      */
     fun computeZone5RoadSurfaceY(x: Float, z: Float): Float {
         var y = 0.06f
-        if (z in CHETTUVA_RAMP_SOUTH_Z..CHETTUVA_RAMP_NORTH_Z && abs(x - CHETTUVA_CENTER_X) <= 16.5f) {
+        if (z in CHETTUVA_RAMP_SOUTH_Z..CHETTUVA_RAMP_NORTH_Z && abs(x - CHETTUVA_CENTER_X) <= 17.5f) {
             val p = cosineBridgeProfileSouthbound(
                 z, CHETTUVA_RAMP_NORTH_Z, CHETTUVA_DECK_NORTH_Z,
                 CHETTUVA_DECK_SOUTH_Z, CHETTUVA_RAMP_SOUTH_Z
             )
             y = max(y, 0.06f + p * (CHETTUVA_DECK_Y - 0.06f))
         }
-        if (z in CANOLI_RAMP_SOUTH_Z..CANOLI_RAMP_NORTH_Z && abs(x - CANOLI_CENTER_X) <= 16.5f) {
+        if (z in CANOLI_RAMP_SOUTH_Z..CANOLI_RAMP_NORTH_Z && abs(x - CANOLI_CENTER_X) <= 17.5f) {
             val p = cosineBridgeProfileSouthbound(
                 z, CANOLI_RAMP_NORTH_Z, CANOLI_DECK_NORTH_Z,
                 CANOLI_DECK_SOUTH_Z, CANOLI_RAMP_SOUTH_Z
             )
             y = max(y, 0.06f + p * (CANOLI_DECK_Y - 0.06f))
         }
-        if (z in KOTTAPURAM_RAMP_SOUTH_Z..KOTTAPURAM_RAMP_NORTH_Z && abs(x - KOTTAPURAM_CENTER_X) <= 16.5f) {
+        if (z in KOTTAPURAM_RAMP_SOUTH_Z..KOTTAPURAM_RAMP_NORTH_Z && abs(x - KOTTAPURAM_CENTER_X) <= 17.5f) {
             val p = cosineBridgeProfileSouthbound(
                 z, KOTTAPURAM_RAMP_NORTH_Z, KOTTAPURAM_DECK_NORTH_Z,
                 KOTTAPURAM_DECK_SOUTH_Z, KOTTAPURAM_RAMP_SOUTH_Z
@@ -972,7 +972,7 @@ internal object Zone5Nh66CoastalRenderer {
         for (pIdx in 0..6) {
             val pz = CHETTUVA_DECK_SOUTH_Z + 12f + pIdx * 36.0f
             val capY = CHETTUVA_DECK_Y - 1.50f
-            for (pxOff in floatArrayOf(-5.6f, 5.6f)) {
+            for (pxOff in floatArrayOf(-7.8f, 7.8f)) {
                 val px = cx + pxOff
                 // Wet moss-stained tidal base
                 addAxisBox(out, px - 1.45f, 0.02f, pz - 2.25f, px + 1.45f, 1.45f, pz + 2.25f, MatConcreteMossWet, MatConcreteMossWet, MatConcreteMossWet)
@@ -1040,9 +1040,22 @@ internal object Zone5Nh66CoastalRenderer {
                 )
             }
         }
-        // 3 Twin Pier Bents in Canoli Canal
+        // 3 Twin Pier Bents in Canoli Canal (plus deck central NJ divider & finger expansion joints)
+        for (i in 0 until segs) {
+            val za = CANOLI_RAMP_SOUTH_Z + (CANOLI_RAMP_NORTH_Z - CANOLI_RAMP_SOUTH_Z) * (i.toFloat() / segs)
+            val zb = CANOLI_RAMP_SOUTH_Z + (CANOLI_RAMP_NORTH_Z - CANOLI_RAMP_SOUTH_Z) * ((i + 1).toFloat() / segs)
+            val ya = computeZone5RoadSurfaceY(cx, za)
+            val yb = computeZone5RoadSurfaceY(cx, zb)
+            out.add(QuadFace3D(Vec3(cx - 0.24f, ya + 0.68f, za), Vec3(cx + 0.24f, ya + 0.68f, za), Vec3(cx + 0.24f, yb + 0.68f, zb), Vec3(cx - 0.24f, yb + 0.68f, zb), MatConcreteDeck))
+            for (ms in floatArrayOf(-0.24f, 0.24f)) {
+                out.add(QuadFace3D(Vec3(cx + ms, ya, za), Vec3(cx + ms, yb, zb), Vec3(cx + ms, yb + 0.68f, zb), Vec3(cx + ms, ya + 0.68f, za), MatConcreteDeckShadow))
+            }
+        }
+        for (jz in floatArrayOf(CANOLI_DECK_SOUTH_Z, CANOLI_CENTER_Z, CANOLI_DECK_NORTH_Z)) {
+            out.add(QuadFace3D(Vec3(cx - hw, CANOLI_DECK_Y + 0.025f, jz - 0.20f), Vec3(cx + hw, CANOLI_DECK_Y + 0.025f, jz - 0.20f), Vec3(cx + hw, CANOLI_DECK_Y + 0.025f, jz + 0.20f), Vec3(cx - hw, CANOLI_DECK_Y + 0.025f, jz + 0.20f), MatNattikaStairDark))
+        }
         for (pz in floatArrayOf(-2692f, -2660f, -2628f)) {
-            for (pxOff in floatArrayOf(-5.5f, 5.5f)) {
+            for (pxOff in floatArrayOf(-7.6f, 7.6f)) {
                 addAxisBox(out, cx + pxOff - 0.95f, 0.02f, pz - 1.35f, cx + pxOff + 0.95f, CANOLI_DECK_Y - 1.15f, pz + 1.35f, MatConcretePier, MatConcretePierDark, MatConcreteMossWet)
             }
             addAxisBox(out, cx - hw, CANOLI_DECK_Y - 1.70f, pz - 1.45f, cx + hw, CANOLI_DECK_Y - 1.12f, pz + 1.45f, MatConcreteDeck, MatConcretePier, MatConcretePierDark)
@@ -1138,7 +1151,7 @@ internal object Zone5Nh66CoastalRenderer {
         for (pz in pierZs) {
             val isNavChannelPier = (pz == -4092f || pz == -4008f)
             val capY = KOTTAPURAM_DECK_Y - 1.72f
-            for (pxOff in floatArrayOf(-5.8f, 5.8f)) {
+            for (pxOff in floatArrayOf(-8.0f, 8.0f)) {
                 val px = cx + pxOff
                 // Heavy marine caisson dolphin bumper + yellow-black fender stripe around shipping channel piers!
                 addAxisBox(

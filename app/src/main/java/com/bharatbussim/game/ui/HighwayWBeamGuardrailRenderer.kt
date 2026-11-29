@@ -184,6 +184,7 @@ internal object HighwayWBeamGuardrailRenderer {
                 for (i in 3 until frames.size - 3) {
                     val f = frames[i]
                     if (!isExplicitlyClearForGuardrail(road.id, f)) continue
+                    if (KeralaMedianAndServiceBuilder.serviceRoadSideExtentM(road, f, side) > 0.25f) continue
                     val gx = f.pos.x + f.right.x * side * (f.halfWidthM + SHOULDER_OFFSET_M)
                     val gz = f.pos.z + f.right.z * side * (f.halfWidthM + SHOULDER_OFFSET_M)
                     if (!isClearOfIntersectingRoads(gx, gz, road.id, partnerId, roadAabbs)) continue

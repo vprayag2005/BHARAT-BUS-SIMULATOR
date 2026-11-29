@@ -1,6 +1,8 @@
 package com.bharatbussim.game.scenery.buildings
 
+import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
@@ -120,17 +122,50 @@ internal object BuildingAtlasLayers {
     const val COASTAL_FISH_MARKET_TILES = 77
     const val GURUVAYUR_TEMPLE_LAMP_WALL = 78
 
-    const val TOTAL_LAYERS = 79
+    // 1K Photo-Realistic Bus Stand PBR Layers (79..92, loaded from assets/terminal_pbr/*.png)
+    const val TERM_APRON_CONCRETE_1K = 79
+    const val TERM_BAY_CONCRETE_1K = 80
+    const val TERM_WALL_CREAM_1K = 81
+    const val TERM_WALL_OCHRE_1K = 82
+    const val TERM_WALL_GREEN_1K = 83
+    const val TERM_WALL_BLUEGREY_1K = 84
+    const val TERM_CORRUGATED_ROOF_1K = 85
+    const val TERM_PAINTED_STEEL_1K = 86
+    const val TERM_PLATFORM_PAVER_1K = 87
+    const val TERM_SHOP_OPEN_1K = 88
+    const val TERM_SHOP_CLOSED_1K = 89
+    const val TERM_DRAIN_SLAB_1K = 90
+    const val TERM_ROAD_PAINT_1K = 91
+    const val TERM_BAY_NUMBERS_1K = 92
+
+    const val TOTAL_LAYERS = 93
 }
 
 /**
- * Procedurally bakes 48 rich 1024x1024 architectural & street-prop textures into a GL_TEXTURE_2D_ARRAY.
+ * Procedurally bakes & loads 1024x1024 architectural & bus-stand PBR textures into a GL_TEXTURE_2D_ARRAY.
  * Every surface carries authentic Kerala monsoon weathering, water streaks, mortar lines, and micro-detail.
  */
 internal object KeralaBuildingAtlasBaker {
 
     private const val TEX_SIZE = 256
     private const val OUTPUT_TEX_SIZE = 1024
+
+    private val TERMINAL_PNG_ASSETS: Map<Int, String> = mapOf(
+        BuildingAtlasLayers.TERM_APRON_CONCRETE_1K to "terminal_pbr/term_apron_concrete_1k.png",
+        BuildingAtlasLayers.TERM_BAY_CONCRETE_1K to "terminal_pbr/term_bay_concrete_1k.png",
+        BuildingAtlasLayers.TERM_WALL_CREAM_1K to "terminal_pbr/term_wall_cream_1k.png",
+        BuildingAtlasLayers.TERM_WALL_OCHRE_1K to "terminal_pbr/term_wall_ochre_1k.png",
+        BuildingAtlasLayers.TERM_WALL_GREEN_1K to "terminal_pbr/term_wall_green_1k.png",
+        BuildingAtlasLayers.TERM_WALL_BLUEGREY_1K to "terminal_pbr/term_wall_bluegrey_1k.png",
+        BuildingAtlasLayers.TERM_CORRUGATED_ROOF_1K to "terminal_pbr/term_corrugated_roof_1k.png",
+        BuildingAtlasLayers.TERM_PAINTED_STEEL_1K to "terminal_pbr/term_painted_steel_1k.png",
+        BuildingAtlasLayers.TERM_PLATFORM_PAVER_1K to "terminal_pbr/term_platform_paver_1k.png",
+        BuildingAtlasLayers.TERM_SHOP_OPEN_1K to "terminal_pbr/term_shop_shutter_open_1k.png",
+        BuildingAtlasLayers.TERM_SHOP_CLOSED_1K to "terminal_pbr/term_shop_shutter_closed_1k.png",
+        BuildingAtlasLayers.TERM_DRAIN_SLAB_1K to "terminal_pbr/term_drain_slab_1k.png",
+        BuildingAtlasLayers.TERM_ROAD_PAINT_1K to "terminal_pbr/term_road_paint_1k.png",
+        BuildingAtlasLayers.TERM_BAY_NUMBERS_1K to "terminal_pbr/term_bay_ground_numbers_1k.png"
+    )
 
     fun isPaletteTintableWallLayer(layer: Int): Boolean =
         (layer in BuildingAtlasLayers.WALL_CREAM_WEATHERED..BuildingAtlasLayers.WALL_LATERITE_TERRACOTTA) ||
@@ -139,11 +174,35 @@ internal object KeralaBuildingAtlasBaker {
             layer == BuildingAtlasLayers.WALL_COLONIAL_ARCH_BRICK ||
             layer == BuildingAtlasLayers.WALL_SCHOOL_GOVT_VERANDA ||
             layer == BuildingAtlasLayers.MODERN_SHOWROOM_CLADDING ||
-            layer == BuildingAtlasLayers.COLONIAL_CREAM_STUCCO_PORTICO
+            layer == BuildingAtlasLayers.COLONIAL_CREAM_STUCCO_PORTICO ||
+            layer == BuildingAtlasLayers.TERM_CORRUGATED_ROOF_1K ||
+            layer == BuildingAtlasLayers.TERM_PAINTED_STEEL_1K
 
     private const val GL_TEXTURE_MAX_ANISOTROPY_EXT = 0x84FE
 
-    fun prebakeBuildingTextureArray(): SceneryCompressedTexHelper.PrebakedCompressedTexArray {
+    private fun tryDecodeTerminalPngInto(context: Context?, layer: Int, outArgb: IntArray): Boolean {
+        val assetPath = TERMINAL_PNG_ASSETS[layer] ?: return false
+        if (context == null) return false
+        return try {
+            context.assets.open(assetPath).use { stream ->
+                val opts = BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.ARGB_8888 }
+                val decoded = BitmapFactory.decodeStream(stream, null, opts) ?: return false
+                val sized = if (decoded.width == OUTPUT_TEX_SIZE && decoded.height == OUTPUT_TEX_SIZE) {
+                    decoded
+                } else {
+                    Bitmap.createScaledBitmap(decoded, OUTPUT_TEX_SIZE, OUTPUT_TEX_SIZE, true)
+                }
+                sized.getPixels(outArgb, 0, OUTPUT_TEX_SIZE, 0, 0, OUTPUT_TEX_SIZE, OUTPUT_TEX_SIZE)
+                if (sized !== decoded) sized.recycle()
+                decoded.recycle()
+                true
+            }
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    fun prebakeBuildingTextureArray(context: Context? = null): SceneryCompressedTexHelper.PrebakedCompressedTexArray {
         val threadLocalBmp = ThreadLocal<Pair<Bitmap, Canvas>>()
         val createdBitmaps = java.util.Collections.synchronizedList(ArrayList<Bitmap>())
         return try {
@@ -153,15 +212,17 @@ internal object KeralaBuildingAtlasBaker {
                 withAlpha = false,
                 preserveAlphaCoverage = false
             ) { layer, outArgb ->
-                var pair = threadLocalBmp.get()
-                if (pair == null) {
-                    val b = Bitmap.createBitmap(OUTPUT_TEX_SIZE, OUTPUT_TEX_SIZE, Bitmap.Config.ARGB_8888)
-                    createdBitmaps.add(b)
-                    pair = b to Canvas(b)
-                    threadLocalBmp.set(pair)
+                if (!tryDecodeTerminalPngInto(context, layer, outArgb)) {
+                    var pair = threadLocalBmp.get()
+                    if (pair == null) {
+                        val b = Bitmap.createBitmap(OUTPUT_TEX_SIZE, OUTPUT_TEX_SIZE, Bitmap.Config.ARGB_8888)
+                        createdBitmaps.add(b)
+                        pair = b to Canvas(b)
+                        threadLocalBmp.set(pair)
+                    }
+                    drawLayer(pair.second, layer)
+                    pair.first.getPixels(outArgb, 0, OUTPUT_TEX_SIZE, 0, 0, OUTPUT_TEX_SIZE, OUTPUT_TEX_SIZE)
                 }
-                drawLayer(pair.second, layer)
-                pair.first.getPixels(outArgb, 0, OUTPUT_TEX_SIZE, 0, 0, OUTPUT_TEX_SIZE, OUTPUT_TEX_SIZE)
             }
         } finally {
             for (b in createdBitmaps) {
@@ -172,7 +233,8 @@ internal object KeralaBuildingAtlasBaker {
 
     fun uploadBuildingTextureArray(
         maxAnisotropy: Float = 1.0f,
-        prebaked: SceneryCompressedTexHelper.PrebakedCompressedTexArray? = null
+        prebaked: SceneryCompressedTexHelper.PrebakedCompressedTexArray? = null,
+        context: Context? = null
     ): Int {
         val effAniso = maxAnisotropy.coerceAtMost(1.0f)
         val compressedId = if (prebaked != null) {
@@ -185,11 +247,13 @@ internal object KeralaBuildingAtlasBaker {
                 preserveAlphaCoverage = false,
                 maxAnisotropy = effAniso
             ) { layer, outArgb ->
-                val bmp = Bitmap.createBitmap(OUTPUT_TEX_SIZE, OUTPUT_TEX_SIZE, Bitmap.Config.ARGB_8888)
-                val canvas = Canvas(bmp)
-                drawLayer(canvas, layer)
-                bmp.getPixels(outArgb, 0, OUTPUT_TEX_SIZE, 0, 0, OUTPUT_TEX_SIZE, OUTPUT_TEX_SIZE)
-                bmp.recycle()
+                if (!tryDecodeTerminalPngInto(context, layer, outArgb)) {
+                    val bmp = Bitmap.createBitmap(OUTPUT_TEX_SIZE, OUTPUT_TEX_SIZE, Bitmap.Config.ARGB_8888)
+                    val canvas = Canvas(bmp)
+                    drawLayer(canvas, layer)
+                    bmp.getPixels(outArgb, 0, OUTPUT_TEX_SIZE, 0, 0, OUTPUT_TEX_SIZE, OUTPUT_TEX_SIZE)
+                    bmp.recycle()
+                }
             }
         }
         if (compressedId != 0) {
@@ -215,8 +279,10 @@ internal object KeralaBuildingAtlasBaker {
         val pixels = IntArray(OUTPUT_TEX_SIZE * OUTPUT_TEX_SIZE)
 
         for (layer in 0 until BuildingAtlasLayers.TOTAL_LAYERS) {
-            drawLayer(canvas, layer)
-            bmp.getPixels(pixels, 0, OUTPUT_TEX_SIZE, 0, 0, OUTPUT_TEX_SIZE, OUTPUT_TEX_SIZE)
+            if (!tryDecodeTerminalPngInto(context, layer, pixels)) {
+                drawLayer(canvas, layer)
+                bmp.getPixels(pixels, 0, OUTPUT_TEX_SIZE, 0, 0, OUTPUT_TEX_SIZE, OUTPUT_TEX_SIZE)
+            }
             buf.clear()
             for (i in pixels.indices) {
                 val p = pixels[i]
@@ -339,6 +405,20 @@ internal object KeralaBuildingAtlasBaker {
             BuildingAtlasLayers.RAILWAY_QUARTERS_OCHRE_VERANDA -> drawRailwayQuartersOchreVeranda(canvas, rng)
             BuildingAtlasLayers.COASTAL_FISH_MARKET_TILES -> drawCoastalFishMarketTiles(canvas, rng)
             BuildingAtlasLayers.GURUVAYUR_TEMPLE_LAMP_WALL -> drawGuruvayurTempleLampWall(canvas, rng)
+            BuildingAtlasLayers.TERM_APRON_CONCRETE_1K,
+            BuildingAtlasLayers.TERM_BAY_CONCRETE_1K,
+            BuildingAtlasLayers.TERM_DRAIN_SLAB_1K,
+            BuildingAtlasLayers.TERM_BAY_NUMBERS_1K -> drawWeatheredPlaster(canvas, rng, 0xFF84827B.toInt(), 0xFF66645E.toInt(), false)
+            BuildingAtlasLayers.TERM_WALL_CREAM_1K -> drawWeatheredPlaster(canvas, rng, 0xFFD2CBB8.toInt(), 0xFFA69E8A.toInt(), true)
+            BuildingAtlasLayers.TERM_WALL_OCHRE_1K -> drawWeatheredPlaster(canvas, rng, 0xFFC0AA86.toInt(), 0xFF94805F.toInt(), true)
+            BuildingAtlasLayers.TERM_WALL_GREEN_1K -> drawWeatheredPlaster(canvas, rng, 0xFFA5AEA0.toInt(), 0xFF7B8576.toInt(), true)
+            BuildingAtlasLayers.TERM_WALL_BLUEGREY_1K -> drawWeatheredPlaster(canvas, rng, 0xFF959FA6.toInt(), 0xFF707A82.toInt(), true)
+            BuildingAtlasLayers.TERM_CORRUGATED_ROOF_1K -> drawCorrugatedTinRoof(canvas, rng)
+            BuildingAtlasLayers.TERM_PAINTED_STEEL_1K -> drawConcreteOrMetalPole(canvas, rng)
+            BuildingAtlasLayers.TERM_PLATFORM_PAVER_1K -> drawFootpathTile(canvas, rng)
+            BuildingAtlasLayers.TERM_SHOP_OPEN_1K -> drawRollingShutter(canvas, rng, open = true)
+            BuildingAtlasLayers.TERM_SHOP_CLOSED_1K -> drawRollingShutter(canvas, rng, open = false)
+            BuildingAtlasLayers.TERM_ROAD_PAINT_1K -> drawWeatheredPlaster(canvas, rng, 0xFFE5E2D8.toInt(), 0xFFC8C5BA.toInt(), false)
         }
         canvas.restore()
     }

@@ -193,31 +193,21 @@ internal object KeralaTreeCorridorProvider : SceneryContentProvider {
      * accounting for rural laterite shoulders (`+3.44m`), town footpaths (`+2.91m`),
      * NH 66 service roads (`+7.25m`), and NH 544 South service roads (`+9.50m`).
      */
-    internal fun computeOuterShoulderOffsetM(road: ThrissurOsmRoad, f: RoadFrame): Float {
+    internal fun computeOuterShoulderOffsetM(
+        road: ThrissurOsmRoad,
+        f: RoadFrame,
+        sideSign: Float = 0f
+    ): Float {
         val hw = f.halfWidthM
-        if (road.id == "ROAD_NH66_CHAVAKKAD_TO_TRIPRAYAR" || road.id == "ROAD_NH66_TRIPRAYAR_TO_KOTTAPURAM") {
-            val z = f.pos.z
-            val inNh66Svc = f.pos.y <= 0.25f &&
-                z <= 900f && z >= -4360f &&
-                z !in (Zone5Nh66CoastalRenderer.CHETTUVA_RAMP_SOUTH_Z - 35f)..(Zone5Nh66CoastalRenderer.CHETTUVA_RAMP_NORTH_Z + 35f) &&
-                z !in -1265f..-1175f &&
-                z !in (Zone5Nh66CoastalRenderer.NATTIKA_FLARE_SOUTH_END_Z - 25f)..(Zone5Nh66CoastalRenderer.NATTIKA_FLARE_NORTH_START_Z + 25f) &&
-                z !in -2505f..-2325f &&
-                z !in (Zone5Nh66CoastalRenderer.CANOLI_RAMP_SOUTH_Z - 35f)..(Zone5Nh66CoastalRenderer.CANOLI_RAMP_NORTH_Z + 35f) &&
-                z !in (Zone5Nh66CoastalRenderer.KOTTAPURAM_RAMP_SOUTH_Z - 35f)..(Zone5Nh66CoastalRenderer.KOTTAPURAM_RAMP_NORTH_Z + 35f)
-            if (inNh66Svc) return hw + 7.45f
+        val svc = when {
+            sideSign > 0f -> com.bharatbussim.game.ui.KeralaMedianAndServiceBuilder.serviceRoadSideExtentM(road, f, 1f)
+            sideSign < 0f -> com.bharatbussim.game.ui.KeralaMedianAndServiceBuilder.serviceRoadSideExtentM(road, f, -1f)
+            else -> max(
+                com.bharatbussim.game.ui.KeralaMedianAndServiceBuilder.serviceRoadSideExtentM(road, f, -1f),
+                com.bharatbussim.game.ui.KeralaMedianAndServiceBuilder.serviceRoadSideExtentM(road, f, 1f)
+            )
         }
-        if (road.id == "ROAD_NH544_MANNUTHY_TO_PALIYEKKARA" || road.id == "ROAD_NH544_PALIYEKKARA_TO_CHALAKUDY") {
-            val z = f.pos.z
-            val inNh544Svc = f.pos.y <= 0.30f && (
-                (z in -1280f..-660f && abs(z - (-927f)) > 36f) ||
-                    (z in -2095f..-1945f) ||
-                    (z in -2880f..-2405f) ||
-                    (z in -3820f..-3120f) ||
-                    (z in -4805f..-4260f)
-                )
-            if (inNh544Svc) return hw + 9.70f
-        }
+        if (svc > 0.25f) return hw + svc + 0.45f
         return if (road.id in TOWN_ONLY_ROAD_IDS) {
             hw + 3.25f
         } else {

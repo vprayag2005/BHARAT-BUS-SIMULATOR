@@ -239,7 +239,259 @@ internal class TerminalBuildContext(
     }
 }
 
+internal data class TerminalGateDef(
+    val side: Char,
+    val pos: Float,
+    val isEntry: Boolean
+)
+
+internal data class TerminalIslandDef(
+    val minX: Float,
+    val maxX: Float,
+    val minZ: Float,
+    val maxZ: Float
+)
+
+internal data class StandardTerminalConfig(
+    val prefix: String,
+    val centerX: Float,
+    val centerZ: Float,
+    val plotMinX: Float,
+    val plotMaxX: Float,
+    val plotMinZ: Float,
+    val plotMaxZ: Float,
+    val standYaw: Float,
+    val platWorldX: Float,
+    val platWorldZ: Float,
+    val shopsWorldX: Float,
+    val shopsWorldZ: Float,
+    val shopLayers: IntArray,
+    val gateSignLayer: Int,
+    val gates: List<TerminalGateDef>,
+    val islands: List<TerminalIslandDef>,
+    val lights: Array<FloatArray>,
+    val entryBoardX: Float,
+    val entryBoardZ: Float,
+    val entryBoardYaw: Float,
+    val exitBoardX: Float,
+    val exitBoardZ: Float,
+    val exitBoardYaw: Float
+)
+
 internal object TerminalCommonElementsBuilder {
+    private fun rotX(lx: Float, lz: Float, yaw: Float): Float =
+        lx * cos(yaw) - lz * sin(yaw)
+
+    private fun rotZ(lx: Float, lz: Float, yaw: Float): Float =
+        lx * sin(yaw) + lz * cos(yaw)
+
+    /**
+     * Populates one clean 6-element Kerala bus stand from its compiled KBS1 meshes:
+     * 10 empty bays on apron, covered boarding platform, 4-6 shops in one row,
+     * 4-sided compound wall with gate pillars & boards, divider islands, and perimeter lights.
+     */
+    fun buildStandardTerminal(
+        spec: BusTerminalSpec,
+        ctx: TerminalBuildContext,
+        cfg: StandardTerminalConfig
+    ) {
+        val apronId = "${cfg.prefix}_apron_v2"
+        val platId = "${cfg.prefix}_platform_v2"
+        val shopsId = "${cfg.prefix}_shops_v2"
+        val wallId = "${cfg.prefix}_compound_wall_v2"
+        val lightId = "term_stand_street_light_v2"
+
+        val uniqueIds = LinkedHashSet<String>()
+        for (id in listOf(apronId, platId, shopsId, wallId)) {
+            uniqueIds.add(id)
+            ctx.registerModel(TerminalMeshLoader.getModel(id))
+        }
+        ctx.registerModel(TerminalMeshLoader.getModel(lightId))
+
+        // 1. Concrete apron, 10 bays, bay lines, ground numbers, kerbs, arrows, drain slabs
+        ctx.place(apronId, cfg.centerX, cfg.centerZ)
+
+        // 2. Covered boarding platform & structural roof
+        ctx.place(platId, cfg.platWorldX, cfg.platWorldZ)
+        ctx.addObb(
+            cfg.platWorldX,
+            cfg.platWorldZ,
+            21.75f,
+            2.95f,
+            yawRad = cfg.standYaw,
+            label = "${spec.id}_platform_deck"
+        )
+
+        // 3. Single row of 4-6 small shops behind platform
+        ctx.place(shopsId, cfg.shopsWorldX, cfg.shopsWorldZ)
+        ctx.addObb(
+            cfg.shopsWorldX,
+            cfg.shopsWorldZ,
+            cfg.shopLayers.size * 3.6f + 0.25f,
+            2.55f,
+            yawRad = cfg.standYaw,
+            label = "${spec.id}_shops_row"
+        )
+
+        // 4. 4-sided plastered compound wall & gate pillar colliders
+        ctx.place(wallId, cfg.centerX, cfg.centerZ)
+        val wallClearance = 3.55f
+        val sides = charArrayOf('N', 'S', 'W', 'E')
+        for (side in sides) {
+            val isNS = side == 'N' || side == 'S'
+            val p0 = if (isNS) cfg.plotMinX else cfg.plotMinZ + 0.85f
+            val p1 = if (isNS) cfg.plotMaxX else cfg.plotMaxZ - 0.85f
+            val edgeGates = cfg.gates.filter { it.side == side }.sortedBy { it.pos }
+            var cur = p0
+            var segIdx = 0
+            for (g in edgeGates) {
+                val gs = g.pos - wallClearance
+                val ge = g.pos + wallClearance
+                if (gs - cur > 0.6f) {
+                    val mid = (cur + gs) * 0.5f
+                    val half = (gs - cur) * 0.5f
+                    if (isNS) {
+                        val wz = if (side == 'N') cfg.plotMaxZ else cfg.plotMinZ
+                        ctx.addObb(mid, wz, half, 0.25f, material = ImpactMaterial.STONE_WALL, label = "${spec.id}_wall_${side}_${segIdx++}")
+                    } else {
+                        val wx = if (side == 'E') cfg.plotMaxX else cfg.plotMinX
+                        ctx.addObb(wx, mid, 0.25f, half, material = ImpactMaterial.STONE_WALL, label = "${spec.id}_wall_${side}_${segIdx++}")
+                    }
+                }
+                // Gate pillars (inner clearance 2.08m each side = 4.16m clear)
+                for (sign in floatArrayOf(-1f, 1f)) {
+                    val pCoord = g.pos + sign * 2.53f
+                    val tag = if (sign < 0f) "a" else "b"
+                    if (isNS) {
+                        val wz = if (side == 'N') cfg.plotMaxZ else cfg.plotMinZ
+                        ctx.addObb(pCoord, wz, 0.45f, 0.45f, material = ImpactMaterial.STONE_WALL, label = "${spec.id}_pillar_${side}_${g.pos.toInt()}_$tag")
+                    } else {
+                        val wx = if (side == 'E') cfg.plotMaxX else cfg.plotMinX
+                        ctx.addObb(wx, pCoord, 0.45f, 0.45f, material = ImpactMaterial.STONE_WALL, label = "${spec.id}_pillar_${side}_${g.pos.toInt()}_$tag")
+                    }
+                }
+                cur = max(cur, ge)
+            }
+            if (p1 - cur > 0.6f) {
+                val mid = (cur + p1) * 0.5f
+                val half = (p1 - cur) * 0.5f
+                if (isNS) {
+                    val wz = if (side == 'N') cfg.plotMaxZ else cfg.plotMinZ
+                    ctx.addObb(mid, wz, half, 0.25f, material = ImpactMaterial.STONE_WALL, label = "${spec.id}_wall_${side}_${segIdx}")
+                } else {
+                    val wx = if (side == 'E') cfg.plotMaxX else cfg.plotMinX
+                    ctx.addObb(wx, mid, 0.25f, half, material = ImpactMaterial.STONE_WALL, label = "${spec.id}_wall_${side}_${segIdx}")
+                }
+            }
+        }
+
+        // Interior kerbed divider islands
+        for ((idx, isl) in cfg.islands.withIndex()) {
+            ctx.addObb(
+                (isl.minX + isl.maxX) * 0.5f,
+                (isl.minZ + isl.maxZ) * 0.5f,
+                (isl.maxX - isl.minX) * 0.5f,
+                (isl.maxZ - isl.minZ) * 0.5f,
+                label = "${spec.id}_island_$idx"
+            )
+        }
+
+        // 5. Perimeter street lights
+        for ((idx, ls) in cfg.lights.withIndex()) {
+            ctx.place(lightId, ls[0], ls[1], yawRad = ls[2])
+            ctx.addCircle(ls[0], ls[1], 0.28f, ImpactMaterial.METAL_SIGN_POLE, "${spec.id}_light_$idx")
+        }
+
+        // 6. Bilingual Stand Name Boards (Gate Gantry + Platform Fascia + Compound Wall)
+        val wallNameModel = TerminalSignBaker.wallNameBoardModelId(cfg.gateSignLayer)
+        val entryGate = cfg.gates.first { it.isEntry }
+        val isEntryNS = entryGate.side == 'N' || entryGate.side == 'S'
+        val entryGateYaw = when (entryGate.side) {
+            'N' -> 0f
+            'S' -> PI.toFloat()
+            'W' -> (-PI * 0.5).toFloat()
+            else -> (PI * 0.5).toFloat()
+        }
+        val entryGateX = if (isEntryNS) entryGate.pos else (if (entryGate.side == 'E') cfg.plotMaxX else cfg.plotMinX)
+        val entryGateZ = if (isEntryNS) (if (entryGate.side == 'N') cfg.plotMaxZ else cfg.plotMinZ) else entryGate.pos
+
+        // Overhead main Entry Gate gantry name board
+        ctx.place(wallNameModel, entryGateX, entryGateZ, yawRad = entryGateYaw, baseY = TERMINAL_GROUND_Y + 4.42f, scale = 0.88f)
+
+        // Platform canopy front fascia name board
+        val platSignX = cfg.platWorldX + rotX(0f, 5.65f, cfg.standYaw)
+        val platSignZ = cfg.platWorldZ + rotZ(0f, 5.65f, cfg.standYaw)
+        ctx.place(wallNameModel, platSignX, platSignZ, yawRad = cfg.standYaw, baseY = TERMINAL_GROUND_Y + 4.46f, scale = 1.0f)
+
+        // Exterior compound wall name board on longest solid segment along Entry side
+        val edgeMin = if (isEntryNS) cfg.plotMinX else cfg.plotMinZ
+        val edgeMax = if (isEntryNS) cfg.plotMaxX else cfg.plotMaxZ
+        val sortedEdgeGates = cfg.gates.filter { it.side == entryGate.side }.map { it.pos }.sorted()
+        var bestMid = (edgeMin + edgeMax) * 0.5f
+        var bestSpan = -1f
+        var segStart = edgeMin
+        for (gp in sortedEdgeGates + listOf(edgeMax + wallClearance)) {
+            val segEnd = (gp - wallClearance).coerceAtMost(edgeMax)
+            val span = segEnd - segStart
+            if (span > bestSpan) {
+                bestSpan = span
+                bestMid = (segStart + segEnd) * 0.5f
+            }
+            segStart = (gp + wallClearance).coerceAtLeast(edgeMin)
+        }
+        val wallPlaqueX = if (isEntryNS) bestMid else (if (entryGate.side == 'E') cfg.plotMaxX + 0.28f else cfg.plotMinX - 0.28f)
+        val wallPlaqueZ = if (isEntryNS) (if (entryGate.side == 'N') cfg.plotMaxZ + 0.28f else cfg.plotMinZ - 0.28f) else bestMid
+        ctx.place(wallNameModel, wallPlaqueX, wallPlaqueZ, yawRad = entryGateYaw, baseY = TERMINAL_GROUND_Y + 0.55f, scale = 0.80f)
+
+        // Freestanding Entry & Exit boards
+        ctx.placeEntryExitSigns(
+            spec,
+            cfg.entryBoardX, cfg.entryBoardZ, cfg.entryBoardYaw,
+            cfg.exitBoardX, cfg.exitBoardZ, cfg.exitBoardYaw
+        )
+
+        // 10 Bay Pole Sign Plates (BAY 1 .. BAY 10)
+        for (bay in 1..10) {
+            val lx = (-4.5f + (bay - 1)) * 4.0f - 1.72f
+            val lz = 2.95f
+            val bx = cfg.platWorldX + rotX(lx, lz, cfg.standYaw)
+            val bz = cfg.platWorldZ + rotZ(lx, lz, cfg.standYaw)
+            ctx.place(
+                TerminalSignBaker.bayPolePlateModelId(bay),
+                bx,
+                bz,
+                yawRad = cfg.standYaw,
+                baseY = TERMINAL_GROUND_Y + 2.58f
+            )
+        }
+
+        // Shop Fascia Boards (1 per shop)
+        val shopCount = cfg.shopLayers.size
+        val startShopX = -0.5f * (shopCount - 1) * 7.2f
+        for ((sIdx, layer) in cfg.shopLayers.withIndex()) {
+            val lx = startShopX + sIdx * 7.2f
+            val lz = 2.55f
+            val sx = cfg.shopsWorldX + rotX(lx, lz, cfg.standYaw)
+            val sz = cfg.shopsWorldZ + rotZ(lx, lz, cfg.standYaw)
+            ctx.place(
+                TerminalSignBaker.shopFasciaBoardModelId(layer),
+                sx,
+                sz,
+                yawRad = cfg.standYaw,
+                baseY = TERMINAL_GROUND_Y + 3.26f
+            )
+        }
+
+        ctx.signatures[spec.id] = TerminalVisualSignature(
+            terminalId = spec.id,
+            roofType = spec.roofType,
+            paletteId = spec.paletteId,
+            bayCount = spec.bays.size,
+            uniqueArchModelIds = uniqueIds,
+            uniqueSignLayers = setOf(cfg.gateSignLayer)
+        )
+    }
+
     const val MODEL_BENCH = "term_prop_bench"
     const val MODEL_BOLLARD = "term_prop_bollard"
     const val MODEL_RAILING_4M = "term_prop_railing_4m"

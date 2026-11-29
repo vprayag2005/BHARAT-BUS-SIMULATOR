@@ -10,8 +10,8 @@ internal enum class KeralaTownStreet(
     val mapName: String,
     val mapDescription: String,
     val roadId: String,
-    private val targetX: Float,
-    private val targetZ: Float,
+    val targetX: Float,
+    val targetZ: Float,
     val modelPrefix: String
 ) {
     THRISSUR(KeralaTownId.SWARAJ_ROUND, "Thrissur", "Swaraj heritage shops", "ROAD_SWARAJ_ROUND", 76f, 15f, "bldg_tcr_"),
@@ -61,7 +61,8 @@ internal enum class KeralaTownStreet(
 
     fun laneOffset(road: ThrissurOsmRoad, frame: RoadFrame): Float = when {
         road.oneWayClockwise -> -2.6f
-        road.divided -> -(frame.halfWidthM * 0.72f).coerceIn(4.5f, 7.6f)
+        road.divided && road.lanes >= 6 -> -7.05f
+        road.divided -> -(frame.halfWidthM * 0.70f).coerceIn(3.4f, 6.4f)
         else -> -(frame.halfWidthM * 0.46f).coerceIn(0.9f, 3.2f)
     }
 

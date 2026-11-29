@@ -232,6 +232,7 @@ internal object KeralaRoadMeshBuilder {
         val buf = DynamicFloatBuffer(2_400_000)
         val barriers = ArrayList<RoadsideBarrierInput>(4096)
         val roadById = roads.associateBy { it.id }
+        val medianPlans = KeralaMedianAndServiceBuilder.ensurePlans(roads)
 
         // Precompute exact branch trim bounds from bellmouths so branch carriageways stop cleanly
         // at bThroatIdx (0.000m overlap over trunk asphalt => zero z-fighting!)
@@ -258,15 +259,53 @@ internal object KeralaRoadMeshBuilder {
         // 0. Preserved landmark ground plazas (railway ballast, Shoranur station yard, riverbeds, Paliyekkara PQC overlay)
         appendConvertedLegacyPlazas(buf, legacyPlaza8FloatVerts)
 
-        // 1. Continuous Watertight Road Carriageways, Medians, 3D Kerbs, Drains, Footpaths, Laterite Shoulders & Markings
+        // 1. Continuous Watertight Road Carriageways, Mixed Medians, Service Roads, 3D Kerbs, Drains, Footpaths, Laterite Shoulders & Markings
         for (road in roads) {
             val frames = road.frames
             if (frames.size < 2) continue
             val iStart = (startTrimIdx[road.id] ?: 0).coerceIn(0, frames.size - 2)
             val iEnd = (endTrimIdx[road.id] ?: (frames.size - 1)).coerceIn(iStart + 1, frames.size - 1)
+            val plan = medianPlans[road.id]
 
-            emitRoadCarriagewayAndMarkings(buf, road, iStart, iEnd, bellmouths)
-            emitRoadContinuousEdgesAndBarriers(buf, barriers, road, iStart, iEnd, fuelPlacements)
+            emitRoadCarriagewayAndMarkings(buf, road, iStart, iEnd, bellmouths, plan)
+            if (plan != null) {
+                KeralaMedianAndServiceBuilder.emitDividedMediansAndOpenings(
+                    emitQuad = { x0, y0, z0, u0, v0, x1, y1, z1, u1, v1, x2, y2, z2, u2, v2, x3, y3, z3, u3, v3, nx, ny, nz, r, g, b, matBias, autoNorm ->
+                        if (autoNorm) {
+                            buf.emitAutoNormalQuad(x0, y0, z0, u0, v0, x1, y1, z1, u1, v1, x2, y2, z2, u2, v2, x3, y3, z3, u3, v3, r, g, b, matBias)
+                        } else {
+                            buf.emitQuad(x0, y0, z0, u0, v0, x1, y1, z1, u1, v1, x2, y2, z2, u2, v2, x3, y3, z3, u3, v3, nx, ny, nz, r, g, b, matBias)
+                        }
+                    },
+                    emitTri = { x0, y0, z0, u0, v0, x1, y1, z1, u1, v1, x2, y2, z2, u2, v2, nx, ny, nz, r, g, b, matBias ->
+                        buf.emitTri(x0, y0, z0, u0, v0, x1, y1, z1, u1, v1, x2, y2, z2, u2, v2, nx, ny, nz, r, g, b, matBias)
+                    },
+                    barriers = barriers,
+                    road = road,
+                    plan = plan,
+                    iStart = iStart,
+                    iEnd = iEnd,
+                    crownHeightAt = { idx -> crownHeightAt(road, idx, iStart, iEnd) },
+                    isInTollFlare = { z -> isInsideTollPlazaFlare(road.id, z) }
+                )
+                KeralaMedianAndServiceBuilder.emitServiceRoadsAndSeparators(
+                    emitQuad = { x0, y0, z0, u0, v0, x1, y1, z1, u1, v1, x2, y2, z2, u2, v2, x3, y3, z3, u3, v3, nx, ny, nz, r, g, b, matBias, autoNorm ->
+                        if (autoNorm) {
+                            buf.emitAutoNormalQuad(x0, y0, z0, u0, v0, x1, y1, z1, u1, v1, x2, y2, z2, u2, v2, x3, y3, z3, u3, v3, r, g, b, matBias)
+                        } else {
+                            buf.emitQuad(x0, y0, z0, u0, v0, x1, y1, z1, u1, v1, x2, y2, z2, u2, v2, x3, y3, z3, u3, v3, nx, ny, nz, r, g, b, matBias)
+                        }
+                    },
+                    barriers = barriers,
+                    road = road,
+                    plan = plan,
+                    iStart = iStart,
+                    iEnd = iEnd,
+                    fuelPlacements = fuelPlacements,
+                    isInsideFuelApron = ::isInsideFuelStationApron
+                )
+            }
+            emitRoadContinuousEdgesAndBarriers(buf, barriers, road, iStart, iEnd, fuelPlacements, plan)
         }
 
         // 2. Watertight Shared-Vertex Junction Bellmouths (Asphalt + Curved Markings + Continuous Kerbs/Drains/Footpaths/Shoulders + Barriers)
@@ -412,17 +451,16 @@ internal object KeralaRoadMeshBuilder {
         road: ThrissurOsmRoad,
         iStart: Int,
         iEnd: Int,
-        bellmouths: List<RoadJunctionBellmouth>
+        bellmouths: List<RoadJunctionBellmouth>,
+        plan: KeralaMedianAndServiceBuilder.DividedMedianPlan?
     ) {
         val frames = road.frames
         val asphaltMat = packMatBias(MAT_ASPHALT, 0f)
         val paintMat = packMatBias(MAT_PAINT, -0.014f)
         val pqcMat = packMatBias(MAT_PQC_CONCRETE, -0.004f)
-        val medianMat = packMatBias(MAT_MEDIAN, -0.003f)
-        val kerbMat = packMatBias(MAT_KERB, -0.003f)
 
         val isDivided = road.divided && road.widthM >= 18f
-        val medianHalfW = if (isDivided) 0.85f else 0f
+        val isTypeA = road.roadClass == "A"
 
         for (i in iStart until iEnd) {
             val f0 = frames[i]
@@ -470,40 +508,56 @@ internal object KeralaRoadMeshBuilder {
                 sr, sg, sb, surfMat
             )
 
-            // Raised Divided Highway Central Median with Black-and-Yellow Kerbs (outside toll flares & bridges with custom medians)
             val midZ = (f0.pos.z + f1.pos.z) * 0.5f
             val inToll = isInsideTollPlazaFlare(road.id, midZ)
-            val skipMedianForCustomBridge = (road.id == "ROAD_NH544_PALIYEKKARA_TO_CHALAKUDY" &&
-                (midZ in -2385f..-2115f || midZ in -5245f..-4835f)) ||
-                (road.id == "ROAD_NH66_CHAVAKKAD_TO_TRIPRAYAR" && midZ in 30f..400f) ||
-                (road.id == "ROAD_NH66_TRIPRAYAR_TO_KOTTAPURAM" && midZ in -4330f..-3770f)
-            val nearEndOfDivided = !road.closedLoop && (i < iStart + 2 || i >= iEnd - 2)
-            if (isDivided && !inToll && !skipMedianForCustomBridge && !nearEndOfDivided && !f0.centerCovered && !f1.centerCovered) {
-                emitRaisedMedianSegment(buf, f0, f1, y0 + c0, y1 + c1, medianHalfW, kerbMat, medianMat)
-            }
 
             // Road Markings (White Edge Lines, Yellow Centerlines, Dashed White Lane Dividers)
             val segLen = hypot(f1.pos.x - f0.pos.x, f1.pos.z - f0.pos.z)
             if (segLen < 0.05f) continue
 
-            // 1. Continuous Solid White Edge Lines (offset 0.36m inward from carriageway edge, skipped only where edge is open to a bellmouth)
-            val edgeIn = 0.36f
+            // 1. Continuous Solid White Edge Lines (keeps 1.65m outer paved shoulder outside edge line on 6-lane Type A NH)
+            val edgeIn0 = when {
+                isTypeA && !inToll && f0.pos.y > 0.35f -> 1.25f
+                isTypeA && !inToll && hw0 > 12.6f -> 1.62f
+                else -> 0.36f
+            }
+            val edgeIn1 = when {
+                isTypeA && !inToll && f1.pos.y > 0.35f -> 1.25f
+                isTypeA && !inToll && hw1 > 12.6f -> 1.62f
+                else -> 0.36f
+            }
             val lineHalfW = 0.085f
             if (!f0.leftEdgeCovered && !f1.leftEdgeCovered) {
                 emitRoadStripe(
                     buf, f0, f1, y0, y1, c0, c1,
-                    -(hw0 - edgeIn) - lineHalfW, -(hw0 - edgeIn) + lineHalfW,
-                    -(hw1 - edgeIn) - lineHalfW, -(hw1 - edgeIn) + lineHalfW,
+                    -(hw0 - edgeIn0) - lineHalfW, -(hw0 - edgeIn0) + lineHalfW,
+                    -(hw1 - edgeIn1) - lineHalfW, -(hw1 - edgeIn1) + lineHalfW,
                     PAINT_WHITE_R, PAINT_WHITE_G, PAINT_WHITE_B, paintMat
                 )
             }
             if (!f0.rightEdgeCovered && !f1.rightEdgeCovered) {
                 emitRoadStripe(
                     buf, f0, f1, y0, y1, c0, c1,
-                    (hw0 - edgeIn) - lineHalfW, (hw0 - edgeIn) + lineHalfW,
-                    (hw1 - edgeIn) - lineHalfW, (hw1 - edgeIn) + lineHalfW,
+                    (hw0 - edgeIn0) - lineHalfW, (hw0 - edgeIn0) + lineHalfW,
+                    (hw1 - edgeIn1) - lineHalfW, (hw1 - edgeIn1) + lineHalfW,
                     PAINT_WHITE_R, PAINT_WHITE_G, PAINT_WHITE_B, paintMat
                 )
+            }
+            // Outer shoulder reflective cat's-eye studs every ~22m on Type A NH
+            if (isTypeA && !inToll && kotlin.math.floor(v0 / 22f) != kotlin.math.floor(v1 / 22f)) {
+                val s = 0.075f
+                for (side in floatArrayOf(-1f, 1f)) {
+                    val lat = side * (hw0 - edgeIn0)
+                    val sx = f0.pos.x + f0.right.x * lat
+                    val sz = f0.pos.z + f0.right.z * lat
+                    buf.emitQuad(
+                        sx - f0.right.x * s - f0.tangent.x * s, y0 + c0 + 0.020f, sz - f0.right.z * s - f0.tangent.z * s, 0f, 0f,
+                        sx + f0.right.x * s - f0.tangent.x * s, y0 + c0 + 0.020f, sz + f0.right.z * s - f0.tangent.z * s, 1f, 0f,
+                        sx + f0.right.x * s + f0.tangent.x * s, y0 + c0 + 0.020f, sz + f0.right.z * s + f0.tangent.z * s, 1f, 1f,
+                        sx - f0.right.x * s + f0.tangent.x * s, y0 + c0 + 0.020f, sz - f0.right.z * s + f0.tangent.z * s, 0f, 1f,
+                        0f, 1f, 0f, PAINT_WHITE_R, PAINT_WHITE_G, PAINT_WHITE_B, paintMat
+                    )
+                }
             }
 
             if (inToll) continue // Toll plaza fan-out lines handled by toll pavement markings
@@ -520,46 +574,78 @@ internal object KeralaRoadMeshBuilder {
                     )
                 }
             } else if (isDivided) {
-                // Divided 4-lane / 6-lane NH: Solid yellow inner shoulder lines flanking median + dashed white lane dividers
-                val medEdge = medianHalfW + 0.24f
-                if (centerOk) {
+                // Divided 6-lane / 4-lane NH: Solid yellow-white inner shoulder lines flanking median + broken white lane lines (3m dash, 7.5m gap)
+                val medShoulder = if (isTypeA) 0.55f else 0.30f
+                val medEdge0 = f0.medianHalfWidthM + medShoulder
+                val medEdge1 = f1.medianHalfWidthM + medShoulder
+                val isOpenMedianHere = plan?.findOpeningAt((v0 + v1) * 0.5f) != null
+                if (centerOk && !isOpenMedianHere && f0.medianHalfWidthM >= 0.35f) {
                     emitRoadStripe(
                         buf, f0, f1, y0, y1, c0, c1,
-                        -medEdge - 0.08f, -medEdge + 0.08f,
-                        -medEdge - 0.08f, -medEdge + 0.08f,
+                        -medEdge0 - 0.075f, -medEdge0 + 0.075f,
+                        -medEdge1 - 0.075f, -medEdge1 + 0.075f,
                         PAINT_YELLOW_R, PAINT_YELLOW_G, PAINT_YELLOW_B, paintMat
                     )
                     emitRoadStripe(
                         buf, f0, f1, y0, y1, c0, c1,
-                        medEdge - 0.08f, medEdge + 0.08f,
-                        medEdge - 0.08f, medEdge + 0.08f,
+                        medEdge0 - 0.075f, medEdge0 + 0.075f,
+                        medEdge1 - 0.075f, medEdge1 + 0.075f,
                         PAINT_YELLOW_R, PAINT_YELLOW_G, PAINT_YELLOW_B, paintMat
+                    )
+                } else if (centerOk && isOpenMedianHere) {
+                    // Dotted white guide lines flanking a median U-turn pocket
+                    emitDashedStripeVar(
+                        buf, f0, f1, y0, y1, c0, c1,
+                        -medEdge0, -medEdge1, 0.075f, 1.5f, 1.5f,
+                        PAINT_WHITE_R, PAINT_WHITE_G, PAINT_WHITE_B, paintMat
+                    )
+                    emitDashedStripeVar(
+                        buf, f0, f1, y0, y1, c0, c1,
+                        medEdge0, medEdge1, 0.075f, 1.5f, 1.5f,
+                        PAINT_WHITE_R, PAINT_WHITE_G, PAINT_WHITE_B, paintMat
                     )
                 }
                 val lanesPerSide = (road.lanes / 2).coerceIn(2, 3)
-                val usableW0 = (hw0 - edgeIn - medEdge).coerceAtLeast(3.5f)
-                val usableW1 = (hw1 - edgeIn - medEdge).coerceAtLeast(3.5f)
+                val usableW0 = (hw0 - edgeIn0 - medEdge0).coerceAtLeast(3.5f)
+                val usableW1 = (hw1 - edgeIn1 - medEdge1).coerceAtLeast(3.5f)
                 for (l in 1 until lanesPerSide) {
                     val frac = l.toFloat() / lanesPerSide.toFloat()
-                    val off0 = medEdge + usableW0 * frac
-                    val off1 = medEdge + usableW1 * frac
+                    val off0 = medEdge0 + usableW0 * frac
+                    val off1 = medEdge1 + usableW1 * frac
                     emitDashedStripeVar(
                         buf, f0, f1, y0, y1, c0, c1,
-                        -off0, -off1, 0.075f, 3.5f, 5.5f,
+                        -off0, -off1, 0.075f, 3.0f, 7.5f,
                         PAINT_WHITE_R, PAINT_WHITE_G, PAINT_WHITE_B, paintMat
                     )
                     emitDashedStripeVar(
                         buf, f0, f1, y0, y1, c0, c1,
-                        off0, off1, 0.075f, 3.5f, 5.5f,
+                        off0, off1, 0.075f, 3.0f, 7.5f,
                         PAINT_WHITE_R, PAINT_WHITE_G, PAINT_WHITE_B, paintMat
                     )
                 }
+                // Straight-ahead directional lane arrows on every 6-lane carriageways every ~240m
+                if (isTypeA && centerOk && kotlin.math.floor(v0 / 240f) != kotlin.math.floor(v1 / 240f) && !f0.leftEdgeCovered && !f0.rightEdgeCovered) {
+                    val laneW = usableW0 / lanesPerSide
+                    for (l in 0 until lanesPerSide) {
+                        val centerLat = medEdge0 + laneW * (l + 0.5f)
+                        emitDirectionalLaneArrow(
+                            buf,
+                            Vec3(f0.pos.x - f0.right.x * centerLat, y0 + c0, f0.pos.z - f0.right.z * centerLat),
+                            f0.tangent, f0.right, paintMat
+                        )
+                        emitDirectionalLaneArrow(
+                            buf,
+                            Vec3(f0.pos.x + f0.right.x * centerLat, y0 + c0, f0.pos.z + f0.right.z * centerLat),
+                            f0.tangent * -1f, f0.right * -1f, paintMat
+                        )
+                    }
+                }
             } else if (road.lanes >= 3 && (road.id == "ROAD_NH544_KUTHIRAN_LEFT_TUBE" || road.id == "ROAD_NH544_KUTHIRAN_RIGHT_TUBE")) {
-                // 3-lane unidirectional Kuthiran Twin-Tube: 2 crisp dashed white lane lines
-                for (laneOff in floatArrayOf(-2.0f, 2.0f)) {
+                // 3-lane unidirectional Kuthiran Twin-Tube: 2 crisp broken white lane dividers (3m dash, 7m gap)
+                for (laneOff in floatArrayOf(-1.85f, 1.85f)) {
                     emitDashedStripe(
                         buf, f0, f1, y0, y1, c0, c1,
-                        laneOff, 0.075f, dashLenM = 3.5f, gapLenM = 5.0f,
+                        laneOff, 0.075f, dashLenM = 3.0f, gapLenM = 7.0f,
                         PAINT_WHITE_R, PAINT_WHITE_G, PAINT_WHITE_B, paintMat
                     )
                 }
@@ -688,7 +774,8 @@ internal object KeralaRoadMeshBuilder {
         road: ThrissurOsmRoad,
         iStart: Int,
         iEnd: Int,
-        fuelPlacements: List<ThrissurFuelStationSystem.FuelStationPlacement>
+        fuelPlacements: List<ThrissurFuelStationSystem.FuelStationPlacement>,
+        plan: KeralaMedianAndServiceBuilder.DividedMedianPlan?
     ) {
         val frames = road.frames
         val isHwKerb = isHighwayBlackYellowKerb(road.roadType, road.id)
@@ -704,6 +791,12 @@ internal object KeralaRoadMeshBuilder {
                 val covered0 = if (sideSign < 0f) f0.leftEdgeCovered else f0.rightEdgeCovered
                 val covered1 = if (sideSign < 0f) f1.leftEdgeCovered else f1.rightEdgeCovered
                 if (covered0 && covered1) continue
+                if (plan != null && (plan.serviceOffsetAt(f0.cumulativeDist, sideSign) > 0.35f ||
+                        plan.serviceOffsetAt(f1.cumulativeDist, sideSign) > 0.35f)
+                ) {
+                    // Parallel service road + separator kerb + slip ramp owns this edge
+                    continue
+                }
 
                 val e0x = f0.pos.x + f0.right.x * sideSign * f0.halfWidthM
                 val e0z = f0.pos.z + f0.right.z * sideSign * f0.halfWidthM
@@ -1157,13 +1250,30 @@ internal object KeralaRoadMeshBuilder {
                 val clearR = ob.bThroat.halfWidthM + 2.2f
                 if (dx * dx + dz * dz < clearR * clearR) return true
             }
-            // 3. Guard against degenerate corner folding across its own throat centerline
+            // 3. Guard against degenerate corner folding across its own throat centerline or downstream branch lanes
             val t = (((px - ownAx) * ownDx + (pz - ownAz) * ownDz) / ownLenSq).coerceIn(0.08f, 0.92f)
             val projX = ownAx + ownDx * t
             val projZ = ownAz + ownDz * t
             val dOwnX = px - projX
             val dOwnZ = pz - projZ
             if (dOwnX * dOwnX + dOwnZ * dOwnZ < ownClearR * ownClearR) return true
+            val bFramesList = branchRoad.frames
+            for (bf in bFramesList) {
+                val bdx = px - bf.pos.x
+                val bdz = pz - bf.pos.z
+                val br = (bf.halfWidthM - 0.15f).coerceAtLeast(1.4f)
+                if (bdx * bdx + bdz * bdz < br * br) return true
+            }
+            for (tr in arrayOf(trunkRoad, trunkRoadAfter)) {
+                if (tr == null) continue
+                for (tf in tr.frames) {
+                    val tdx = px - tf.pos.x
+                    val tdz = pz - tf.pos.z
+                    val trR = (tf.halfWidthM - 0.15f).coerceAtLeast(1.4f)
+                    if (tdx * tdx + tdz * tdz < trR * trR) return true
+                }
+            }
+            if (BusTerminalRegistry.isInsideAnyTerminalApron(px, pz, marginM = 2.0f)) return true
             return false
         }
 
@@ -1598,6 +1708,10 @@ internal object KeralaRoadMeshBuilder {
         val usableHalfW = (f.halfWidthM - 0.72f).coerceAtLeast(1.8f)
         var lat = -usableHalfW + stripeW * 0.5f
         while (lat <= usableHalfW - stripeW * 0.5f) {
+            if (f.medianHalfWidthM > 0.25f && abs(lat) < f.medianHalfWidthM + 0.35f) {
+                lat += pitch
+                continue
+            }
             val l0 = lat - stripeW * 0.5f
             val l1 = lat + stripeW * 0.5f
             val x0 = f.pos.x - f.tangent.x * halfLen + f.right.x * l0

@@ -57,10 +57,10 @@ private val VadakkeBarrierRed = Color(0xFFDC2626)
 private val VadakkeBarrierWhite = Color(0xFFF8FAFC)
 
 // Shared bay geometry constants (synchronized with ThrissurSimViewModel bay spawn)
-internal const val VADAKKE_BAY_TILT_RAD = 0.24f // ~13.75 deg echelon sawtooth tilt
-internal const val VADAKKE_BAY_1_CENTER_X = -53.0f
-internal const val VADAKKE_BAY_PITCH_X = 4.95f
-internal const val VADAKKE_BAY_CENTER_Z = 229.2f
+internal const val VADAKKE_BAY_TILT_RAD = -0.24f // ~13.75 deg echelon sawtooth tilt matching SBS v2 bays
+internal const val VADAKKE_BAY_1_CENTER_X = -20.0f
+internal const val VADAKKE_BAY_PITCH_X = -4.0f
+internal const val VADAKKE_BAY_CENTER_Z = 233.5f
 
 internal fun DrawScope.drawVadakkeModernTerminalYard(
     rig: CameraRig,

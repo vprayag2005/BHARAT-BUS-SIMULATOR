@@ -278,17 +278,17 @@ class ThrissurSimViewModel : ViewModel() {
     private var fuelDoorOpenFrac = 0f
     private var lastCutsceneCam: RefuelCutsceneCam = RefuelCutsceneCam.NONE
 
-    private fun createSakthanBaySpawn(bayNumber: Int = kotlin.random.Random.nextInt(1, 9)): Triple<Vec3, Float, Int> {
-        val clampedBay = bayNumber.coerceIn(1, 8)
-        val bayCenterX = -19.75f + (clampedBay - 1) * 5.0f
+    private fun createSakthanBaySpawn(bayNumber: Int = kotlin.random.Random.nextInt(1, 11)): Triple<Vec3, Float, Int> {
+        val clampedBay = bayNumber.coerceIn(1, 10)
+        val bayCenterX = -19.75f + (clampedBay - 1) * 4.0f
         return Triple(Vec3(bayCenterX, 0.06f, -181.5f), 0f, clampedBay)
     }
 
-    private fun createVadakkeBaySpawn(bayNumber: Int = kotlin.random.Random.nextInt(1, 9)): Triple<Vec3, Float, Int> {
-        val clampedBay = bayNumber.coerceIn(1, 8)
-        val bayCenterX = -53.0f + (clampedBay - 1) * 4.95f
-        val bayHeading = (PI + 0.24).toFloat() // Facing South-South-West out of angled echelon bay toward West EXIT
-        return Triple(Vec3(bayCenterX, 0.06f, 229.2f), bayHeading, clampedBay)
+    private fun createVadakkeBaySpawn(bayNumber: Int = kotlin.random.Random.nextInt(1, 11)): Triple<Vec3, Float, Int> {
+        val clampedBay = bayNumber.coerceIn(1, 10)
+        val bayCenterX = -20.0f + (clampedBay - 1) * -4.0f
+        val bayHeading = (PI - 0.24).toFloat() // Facing South-South-East out of sawtooth bay toward West EXIT
+        return Triple(Vec3(bayCenterX, 0.06f, 233.5f), bayHeading, clampedBay)
     }
 
     private fun createStationBaySpawn(bayNumber: Int = kotlin.random.Random.nextInt(1, 5)): Triple<Vec3, Float, Int> {
@@ -1369,16 +1369,16 @@ class ThrissurSimViewModel : ViewModel() {
                     newPos.x in 65f..150f ->
                     "Bharathappuzha (Nila River) Dual Bridges • SH 22 & 1902 Cochin Bridge"
                 hypot(newPos.x - (-2625f), newPos.z - 1260f) < 68f -> "Guruvayur Sree Krishna Temple • East Nada Square"
-                newPos.x in -2790f..-2682f && newPos.z in 1252f..1335f -> "Guruvayur Municipal Bus Terminal • 8 Sawtooth Bays"
+                newPos.x in -2790f..-2682f && newPos.z in 1252f..1365f -> "Guruvayur Bus Stand • 10 Bays"
                 hypot(newPos.x - (-4500f), newPos.z - 1080f) < 85f -> "Chavakkad Beach & Azhi Estuary"
                 hypot(newPos.x - (-2220f), newPos.z - (-2410f)) < 85f -> "Triprayar - Nattika Beach Terminus"
                 newPos.x in 84f..100f && newPos.z in 1515f..1845f -> "Wadakkanchery Railway Overbridge (ROB) • SH 22"
                 newPos.x in 76f..128f && newPos.z in 1845f..2030f -> "Wadakkanchery Town • SH 22"
-                newPos.x in 126f..196f && newPos.z in 3015f..3135f -> {
-                    if (newPos.x in 156f..178f && newPos.z in 3048f..3098f) {
-                        val bayIdx = (((newPos.z - 3048.4f) / SHORANUR_TERM_BAY_PITCH_Z).toInt() + 1).coerceIn(1, 8)
-                        "Shoranur Bus Terminal • Bay $bayIdx"
-                    } else "Shoranur Bus Terminal • Sawtooth Pavilion"
+                newPos.x in 120f..226f && newPos.z in 3018f..3132f -> {
+                    if (newPos.x in 160f..178f && newPos.z in 3054f..3096f) {
+                        val bayIdx = (((newPos.z - 3055.0f) / SHORANUR_TERM_BAY_PITCH_Z).toInt() + 1).coerceIn(1, 10)
+                        "Shoranur Bus Stand • Bay $bayIdx"
+                    } else "Shoranur Bus Stand"
                 }
                 newPos.x in 16f..74f && newPos.z in 3165f..3310f -> {
                     if (newPos.x in 50f..63f && newPos.z in 3200f..3264f) {
@@ -3895,10 +3895,10 @@ class ThrissurSimViewModel : ViewModel() {
             )
             "GURUVAYUR_STAND" -> LandmarkSpawn(
                 roadId = "ROAD_KANJANI_TO_GURUVAYUR_CHAVAKKAD",
-                pos = Vec3(-2706.0f, 0.06f, 1261.5f),
-                headingRad = -1.15f,
-                streetLabel = "Guruvayur Municipal Bus Terminal • 8 Sawtooth Bays",
-                banner = "Zone 4 • Upgraded Guruvayur Bus Terminal (8 Sawtooth Docking Bays, Terracotta Canopy & Route Boards)"
+                pos = Vec3(-2713.0f, 0.06f, 1325.5f),
+                headingRad = PI.toFloat(),
+                streetLabel = "Guruvayur Bus Stand • Bay 1 (10 Bays)",
+                banner = "Zone 4 • Guruvayur Bus Stand (10 Bays, Pitched Gable Canopy, 6 Shops & Compound Wall)"
             )
             "BHARATHAPPUZHA_BRIDGES" -> LandmarkSpawn(
                 roadId = "ROAD_THRISSUR_TO_SHORANUR",
@@ -3928,7 +3928,7 @@ class ThrissurSimViewModel : ViewModel() {
             "CHETTUVA_BRIDGE" -> LandmarkSpawn(
                 roadId = "ROAD_NH66_CHAVAKKAD_TO_TRIPRAYAR",
                 pos = Vec3(
-                    Zone5Nh66CoastalRenderer.CHETTUVA_CENTER_X - 4.4f,
+                    Zone5Nh66CoastalRenderer.CHETTUVA_CENTER_X - 7.0f,
                     ShoranurRailwaySystem.computeRoadSurfaceY(Zone5Nh66CoastalRenderer.CHETTUVA_CENTER_X, 378.0f),
                     378.0f
                 ),
@@ -3957,7 +3957,7 @@ class ThrissurSimViewModel : ViewModel() {
             "TRIPRAYAR_CANAL" -> LandmarkSpawn(
                 roadId = "ROAD_NH66_TRIPRAYAR_TO_KOTTAPURAM",
                 pos = Vec3(
-                    Zone5Nh66CoastalRenderer.CANOLI_CENTER_X - 4.4f,
+                    Zone5Nh66CoastalRenderer.CANOLI_CENTER_X - 7.0f,
                     ShoranurRailwaySystem.computeRoadSurfaceY(Zone5Nh66CoastalRenderer.CANOLI_CENTER_X, -2572.0f),
                     -2572.0f
                 ),
@@ -3968,7 +3968,7 @@ class ThrissurSimViewModel : ViewModel() {
             "KOTTAPURAM_BRIDGE" -> LandmarkSpawn(
                 roadId = "ROAD_NH66_TRIPRAYAR_TO_KOTTAPURAM",
                 pos = Vec3(
-                    Zone5Nh66CoastalRenderer.KOTTAPURAM_CENTER_X - 4.4f,
+                    Zone5Nh66CoastalRenderer.KOTTAPURAM_CENTER_X - 7.0f,
                     ShoranurRailwaySystem.computeRoadSurfaceY(Zone5Nh66CoastalRenderer.KOTTAPURAM_CENTER_X, -3805.0f),
                     -3805.0f
                 ),
@@ -3979,7 +3979,7 @@ class ThrissurSimViewModel : ViewModel() {
             "OLLUR_ROB" -> LandmarkSpawn(
                 roadId = "ROAD_NH544_MANNUTHY_TO_PALIYEKKARA",
                 pos = Vec3(
-                    Zone3Nh544SouthRenderer.ollurRobCenterXAt(-1362.0f) - 4.2f,
+                    Zone3Nh544SouthRenderer.ollurRobCenterXAt(-1362.0f) - 7.0f,
                     ShoranurRailwaySystem.computeRoadSurfaceY(Zone3Nh544SouthRenderer.ollurRobCenterXAt(-1362.0f), -1362.0f),
                     -1362.0f
                 ),
@@ -3997,7 +3997,7 @@ class ThrissurSimViewModel : ViewModel() {
             "KURUMALI_BRIDGE" -> LandmarkSpawn(
                 roadId = "ROAD_NH544_PALIYEKKARA_TO_CHALAKUDY",
                 pos = Vec3(
-                    Zone3Nh544SouthRenderer.KURUMALI_CENTER_X - 4.8f,
+                    Zone3Nh544SouthRenderer.KURUMALI_CENTER_X - 7.0f,
                     ShoranurRailwaySystem.computeRoadSurfaceY(Zone3Nh544SouthRenderer.KURUMALI_CENTER_X, -2148.0f),
                     -2148.0f
                 ),
@@ -4008,7 +4008,7 @@ class ThrissurSimViewModel : ViewModel() {
             "CHALAKUDY_BRIDGE" -> LandmarkSpawn(
                 roadId = "ROAD_NH544_PALIYEKKARA_TO_CHALAKUDY",
                 pos = Vec3(
-                    Zone3Nh544SouthRenderer.CHALAKUDY_CENTER_X - 4.8f,
+                    Zone3Nh544SouthRenderer.CHALAKUDY_CENTER_X - 7.0f,
                     ShoranurRailwaySystem.computeRoadSurfaceY(Zone3Nh544SouthRenderer.CHALAKUDY_CENTER_X, -4870.0f),
                     -4870.0f
                 ),

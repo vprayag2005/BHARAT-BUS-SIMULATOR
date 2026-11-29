@@ -30,7 +30,7 @@ import kotlin.math.sqrt
  */
 object ThrissurTrafficSystem {
 
-    private const val MAX_RENDER_INSTANCES = 280
+    private const val MAX_RENDER_INSTANCES = 360
     private const val PLAYER_BUS_HALF_X = 1.38f
     private const val PLAYER_BUS_HALF_Z = 5.95f
 
@@ -158,17 +158,31 @@ object ThrissurTrafficSystem {
                     listOf(+1 to -2.6f, +1 to +2.4f)
                 }
                 road.id == "ROAD_NH544_KUTHIRAN_LEFT_TUBE" -> {
-                    // 3-Lane 10.5m Eastbound Tunnel Tube (dir = +1)
-                    listOf(+1 to -2.2f, +1 to +1.8f)
+                    // 3-Lane 12.0m Eastbound Tunnel Tube (dir = +1)
+                    listOf(+1 to -3.4f, +1 to 0.0f, +1 to +3.4f)
                 }
                 road.id == "ROAD_NH544_KUTHIRAN_RIGHT_TUBE" -> {
-                    // 3-Lane 10.5m Westbound Tunnel Tube (dir = -1)
-                    listOf(-1 to +2.2f, -1 to -1.8f)
+                    // 3-Lane 12.0m Westbound Tunnel Tube (dir = -1)
+                    listOf(-1 to +3.4f, -1 to 0.0f, -1 to -3.4f)
                 }
-                road.divided && road.widthM >= 18f -> {
-                    // 4-lane or 6-lane divided NH with central median (median half-width ~1.4m)
-                    val innerOff = (hw * 0.42f).coerceIn(3.4f, 4.6f)
-                    val outerOff = (hw * 0.72f).coerceIn(6.2f, 7.6f)
+                road.divided && road.lanes >= 6 -> {
+                    // 6-Lane Divided National Highway (NH 544 / NH 66): 3 strict LHT lanes per direction outside median
+                    val innerOff = 3.55f
+                    val midOff = 7.05f
+                    val outerOff = 10.55f
+                    listOf(
+                        +1 to -outerOff,
+                        +1 to -midOff,
+                        +1 to -innerOff,
+                        -1 to +innerOff,
+                        -1 to +midOff,
+                        -1 to +outerOff
+                    )
+                }
+                road.divided && road.widthM >= 17.5f -> {
+                    // 4-Lane Divided Arterial (Type B, e.g., East Fort - Mannuthy): 2 LHT lanes per direction
+                    val innerOff = 3.25f
+                    val outerOff = 6.35f
                     listOf(
                         +1 to -outerOff,
                         +1 to -innerOff,
@@ -201,11 +215,11 @@ object ThrissurTrafficSystem {
             val baseSpacingM = when {
                 road.id == "ROAD_SWARAJ_ROUND" -> 62f
                 isSakthanApproach -> 58f
-                road.id == "ROAD_NH544_MANNUTHY_TO_PALIYEKKARA" -> 210f
-                road.id == "ROAD_NH544_PALIYEKKARA_TO_CHALAKUDY" -> 340f
-                road.id == "ROAD_NH66_CHAVAKKAD_TO_TRIPRAYAR" -> 320f
-                road.id == "ROAD_NH66_TRIPRAYAR_TO_KOTTAPURAM" -> 340f
-                isHighway -> 285f
+                road.id == "ROAD_NH544_MANNUTHY_TO_PALIYEKKARA" -> 290f
+                road.id == "ROAD_NH544_PALIYEKKARA_TO_CHALAKUDY" -> 420f
+                road.id == "ROAD_NH66_CHAVAKKAD_TO_TRIPRAYAR" -> 390f
+                road.id == "ROAD_NH66_TRIPRAYAR_TO_KOTTAPURAM" -> 420f
+                isHighway -> 320f
                 else -> 135f
             }
 
@@ -224,6 +238,7 @@ object ThrissurTrafficSystem {
                 val maxPerLane = when {
                     road.id == "ROAD_SWARAJ_ROUND" -> 7
                     isSakthanApproach -> 4
+                    isHighway && road.lanes >= 6 -> 4
                     isHighway && road.divided -> 5
                     else -> 6
                 }

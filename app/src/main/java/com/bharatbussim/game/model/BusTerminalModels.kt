@@ -134,7 +134,13 @@ object BusTerminalRegistry {
     @Volatile
     private var cachedExitRoads: Set<String> = emptySet()
 
+    @Volatile
+    private var appContext: Context? = null
+
+    fun getAppContext(): Context? = appContext
+
     fun ensureLoaded(context: Context? = null): List<BusTerminalSpec> {
+        if (context != null) appContext = context.applicationContext
         cachedTerminals?.let { return it }
         synchronized(this) {
             cachedTerminals?.let { return it }

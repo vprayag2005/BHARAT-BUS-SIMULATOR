@@ -53,9 +53,9 @@ private val ShorGlassTint = Color(0xFF1A374D)
 private val ShorBarrierRed = Color(0xFFDC2626)
 private val ShorBarrierWhite = Color(0xFFF8FAFC)
 
-internal const val SHORANUR_TERM_BAY_CENTER_X = 166.5f
-internal const val SHORANUR_TERM_BAY_1_CENTER_Z = 3051.5f
-internal const val SHORANUR_TERM_BAY_PITCH_Z = 6.20f
+internal const val SHORANUR_TERM_BAY_CENTER_X = 169.5f
+internal const val SHORANUR_TERM_BAY_1_CENTER_Z = 3057.0f
+internal const val SHORANUR_TERM_BAY_PITCH_Z = 4.0f
 
 internal fun DrawScope.drawShoranurTerminalYard(
     rig: CameraRig,

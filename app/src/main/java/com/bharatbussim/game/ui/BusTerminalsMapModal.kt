@@ -27,8 +27,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DirectionsBus
-import androidx.compose.material.icons.filled.MyLocation
-import androidx.compose.material.icons.filled.Navigation
+import androidx.compose.material.icons.filled.LocationCity
+import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bharatbussim.game.model.BusTerminalSpec
 import com.bharatbussim.game.model.TerminalRoutePathfinder
+import com.bharatbussim.game.scenery.KeralaTownStreet
 import com.bharatbussim.game.ui.theme.HudAmber
 import com.bharatbussim.game.ui.theme.HudCyan
 import com.bharatbussim.game.ui.theme.HudEmerald
@@ -69,10 +70,61 @@ import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
 
+internal enum class MapPlaceCategory { ALL, STANDS, TOWNS, PLACES }
+
+private data class MapPlacePin(
+    val id: String,
+    val title: String,
+    val subtitle: String,
+    val wx: Float,
+    val wz: Float,
+    val isTown: Boolean
+)
+
+private fun buildMapPlacePins(): List<MapPlacePin> {
+    val towns = KeralaTownStreet.entries.map {
+        MapPlacePin(
+            id = it.mapId,
+            title = it.mapName,
+            subtitle = "Town • ${it.mapDescription}",
+            wx = it.targetX,
+            wz = it.targetZ,
+            isTown = true
+        )
+    }
+    val landmarks = listOf(
+        MapPlacePin("PALIYEKKARA_TOLL", "Paliyekkara Toll Plaza", "Toll • 12-Lane NH 544 FASTag", 996.8f, -1768.0f, false),
+        MapPlacePin("NATTIKA_TOLL", "Nattika Toll Plaza", "Toll • 10-Lane NH 66 FASTag", Zone5Nh66CoastalRenderer.NATTIKA_CENTER_X, Zone5Nh66CoastalRenderer.NATTIKA_CENTER_Z, false),
+        MapPlacePin("KURUMALI_BRIDGE", "Kurumali River Bridge", "Bridge • NH 544 Puthukkad (140m)", Zone3Nh544SouthRenderer.KURUMALI_CENTER_X, -2148.0f, false),
+        MapPlacePin("CHALAKUDY_BRIDGE", "Chalakudy River Bridge", "Bridge • NH 544 (280m Span)", Zone3Nh544SouthRenderer.CHALAKUDY_CENTER_X, -4870.0f, false),
+        MapPlacePin("ENAMAVU_BRIDGE", "Enamavu Sluice Bridge", "Bridge • SH 75 18-Gate Barrage", -1548.0f, Zone4KoleRailHeritageRenderer.ENAMAVU_CENTER_Z, false),
+        MapPlacePin("BHARATHAPPUZHA_BRIDGES", "Bharathappuzha Nila Bridges", "Bridge • SH 22 & 1902 Steel Truss", Zone4KoleRailHeritageRenderer.BHARATHAPPUZHA_CENTER_X, 2622.0f, false),
+        MapPlacePin("CHETTUVA_BRIDGE", "Chettuva Backwaters Bridge", "Bridge • NH 66 (360m Span)", Zone5Nh66CoastalRenderer.CHETTUVA_CENTER_X, 378.0f, false),
+        MapPlacePin("TRIPRAYAR_CANAL", "Triprayar Canoli Canal Bridge", "Bridge • NH 66 & Sree Rama Ghat", Zone5Nh66CoastalRenderer.CANOLI_CENTER_X, -2572.0f, false),
+        MapPlacePin("KOTTAPURAM_BRIDGE", "Kottapuram NW-3 Bridge", "Bridge • NH 66 High-Clearance (540m)", Zone5Nh66CoastalRenderer.KOTTAPURAM_CENTER_X, -3805.0f, false),
+        MapPlacePin("OLLUR_ROB", "Ollur Railway Overbridge", "ROB • NH 544 25kV Rail Crossing", Zone3Nh544SouthRenderer.ollurRobCenterXAt(-1362.0f), -1362.0f, false),
+        MapPlacePin("WADAKKANCHERY_ROB", "Wadakkanchery ROB", "ROB • SH 22 2-Track Railway Bridge", 92.0f, 1605.0f, false),
+        MapPlacePin("KUTHIRAN_TUNNEL", "Kuthiran Twin Tunnel", "Tunnel • NH 544 6-Lane Western Ghats", 2062.0f, 1163.5f, false),
+        MapPlacePin("MANNUTHY_FLYOVER", "Mannuthy 4-Way Flyover", "Interchange • NH 544 Junction", 1053.5f, 142.0f, false),
+        MapPlacePin("THRISSUR_RAILWAY_TCR", "Thrissur Railway Station", "Station • TCR Heritage Courtyard", -86.5f, -125.0f, false),
+        MapPlacePin("SHORANUR_STATION", "Shoranur Junction (SRR)", "Station • 2-Track Rail Interchange", 70.0f, 3235.0f, false),
+        MapPlacePin("SWARAJ_ROUND", "Swaraj Round & Vadakkumnathan", "Landmark • 15m Ring & Maidan", 3.1f, -48.0f, false),
+        MapPlacePin("PUTHANPALLY_BASILICA", "Puthanpally Basilica", "Landmark • Twin Indo-Gothic Towers", 98.0f, -74.5f, false),
+        MapPlacePin("GURUVAYUR_TEMPLE", "Guruvayur Sree Krishna Temple", "Landmark • East Nada Gopuram", -2660.0f, 1260.0f, false),
+        MapPlacePin("PEECHI_DAM", "Peechi Dam & Spillway", "Landmark • Botanical Gardens & Dam", 3385.5f, 119.8f, false),
+        MapPlacePin("KOLE_WETLANDS", "Thrissur Kole Wetlands", "Place • SH 75 Paddy Embankment", -1340.0f, 134.0f, false),
+        MapPlacePin("MUTHUVARA_LC", "Muthuvara Level Crossing", "Rail LC-14 • SH 69 Live Crossing", Zone4KoleRailHeritageRenderer.MUTHUVARA_LC_X, Zone4KoleRailHeritageRenderer.MUTHUVARA_LC_Z, false),
+        MapPlacePin("CHAVAKKAD_BEACH", "Chavakkad Beach & Seawall", "Place • Coastal Drive & Lighthouse", -4500.0f, 1132.0f, false),
+        MapPlacePin("MANIKANDANAL_SIGNAL", "Manikandanal Junction", "Signal • Swaraj Round South", 21.5f, -72.0f, false)
+    )
+    return towns + landmarks
+}
+
 /**
- * Interactive District Map + "Bus Stands" List Panel for all 7 Thrissur District Bus Terminals.
- * Supports pan/zoom, tapping any terminal marker or list card, and direct
- * "Navigate", "Go here", and "Free camera" inspection actions.
+ * Interactive District Map + Clickable Categorized Fast-Travel Directory:
+ *  - Bus Stands (Navigate, Go here, Free camera)
+ *  - Towns (All playable district towns -> click or Go here to fast-forward)
+ *  - Places (Bridges, Tolls, Tunnels, ROBs, Railway Stations, Temples -> click or Go here to fast-forward)
  */
 @Composable
 internal fun BusTerminalsMapModal(
@@ -81,18 +133,29 @@ internal fun BusTerminalsMapModal(
     onGoHere: (String) -> Unit,
     onFreeCamera: (String) -> Unit,
     onClearNavigation: () -> Unit,
+    onSelectLandmark: (String) -> Unit = {},
     onClose: () -> Unit
 ) {
     val terminals = state.terminals
-    var selectedId by remember(state.activeNavTerminalId) {
+    val placePins = remember { buildMapPlacePins() }
+    val townPins = remember(placePins) { placePins.filter { it.isTown } }
+    val landmarkPins = remember(placePins) { placePins.filter { !it.isTown } }
+
+    var activeCategory by remember { mutableStateOf(MapPlaceCategory.ALL) }
+    var selectedTerminalId by remember(state.activeNavTerminalId) {
         mutableStateOf(state.activeNavTerminalId ?: terminals.firstOrNull()?.id)
     }
+    var selectedPlaceId by remember { mutableStateOf<String?>(null) }
+
     var mapCenterX by remember { mutableFloatStateOf(state.busPos.x) }
     var mapCenterZ by remember { mutableFloatStateOf(state.busPos.z) }
-    var mapZoom by remember { mutableFloatStateOf(0.065f) } // px per meter base multiplier
+    var mapZoom by remember { mutableFloatStateOf(0.065f) }
 
-    val selectedTerminal = remember(selectedId, terminals) {
-        terminals.firstOrNull { it.id == selectedId } ?: terminals.firstOrNull()
+    val selectedTerminal = remember(selectedTerminalId, terminals) {
+        if (selectedTerminalId == null) null else terminals.firstOrNull { it.id == selectedTerminalId }
+    }
+    val selectedPlace = remember(selectedPlaceId, placePins) {
+        if (selectedPlaceId == null) null else placePins.firstOrNull { it.id == selectedPlaceId }
     }
 
     val labelPaint = remember {
@@ -145,21 +208,21 @@ internal fun BusTerminalsMapModal(
                 ) {
                     Icon(
                         imageVector = Icons.Filled.DirectionsBus,
-                        contentDescription = "Bus Stands",
+                        contentDescription = "Thrissur Map",
                         tint = HudAmber,
                         modifier = Modifier.size(22.dp)
                     )
                     Column {
                         Text(
-                            text = "THRISSUR DISTRICT MAP • BUS STANDS (${terminals.size})",
+                            text = "THRISSUR MAP • ${terminals.size} STANDS • ${townPins.size} TOWNS • ${landmarkPins.size} PLACES",
                             color = HudTextPrimary,
                             fontFamily = OutfitDisplayFamily,
-                            fontSize = 14.sp,
+                            fontSize = 13.5.sp,
                             fontWeight = FontWeight.ExtraBold,
-                            letterSpacing = 0.6.sp
+                            letterSpacing = 0.5.sp
                         )
                         Text(
-                            text = "തൃശ്ശൂർ ജില്ലാ ബസ് സ്റ്റാൻഡുകൾ • Tap any terminal to Navigate, Go here, or Inspect",
+                            text = "Tap any Bus Stand, Town, Bridge or Toll Plaza on map or list to Fast Forward (Go here)",
                             color = HudTextMuted,
                             fontSize = 10.sp,
                             maxLines = 1,
@@ -198,17 +261,17 @@ internal fun BusTerminalsMapModal(
 
             Spacer(Modifier.height(8.dp))
 
-            // Main Split Body: Left Interactive District Map + Detail Card | Right "Bus Stands" List Panel
+            // Main Split Body: Left Interactive District Map + Detail Card | Right Clickable Sections Panel
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                // LEFT: Interactive Map Canvas + Selected Terminal Detail Card
+                // LEFT: Interactive Map Canvas + Selected Place/Terminal Detail Card
                 Column(
                     modifier = Modifier
-                        .weight(1.35f)
+                        .weight(1.32f)
                         .fillMaxHeight(),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
@@ -228,26 +291,42 @@ internal fun BusTerminalsMapModal(
                                     mapZoom = newZoom
                                 }
                             }
-                            .pointerInput(terminals, mapCenterX, mapCenterZ, mapZoom) {
+                            .pointerInput(terminals, placePins, mapCenterX, mapCenterZ, mapZoom) {
                                 detectTapGestures { tapOffset ->
                                     val w = size.width.toFloat()
                                     val h = size.height.toFloat()
                                     val cx = w * 0.5f
                                     val cy = h * 0.5f
                                     val pxPerM = mapZoom * density
-                                    var bestId: String? = null
-                                    var bestDist = 42f * density
+                                    var bestDist = 38f * density
+                                    var hitTermId: String? = null
+                                    var hitPlaceId: String? = null
                                     for (t in terminals) {
                                         val sx = cx + (t.mapPosition.x - mapCenterX) * pxPerM
                                         val sy = cy - (t.mapPosition.z - mapCenterZ) * pxPerM
                                         val d = hypot(tapOffset.x - sx, tapOffset.y - sy)
                                         if (d < bestDist) {
                                             bestDist = d
-                                            bestId = t.id
+                                            hitTermId = t.id
+                                            hitPlaceId = null
                                         }
                                     }
-                                    if (bestId != null) {
-                                        selectedId = bestId
+                                    for (p in placePins) {
+                                        val sx = cx + (p.wx - mapCenterX) * pxPerM
+                                        val sy = cy - (p.wz - mapCenterZ) * pxPerM
+                                        val d = hypot(tapOffset.x - sx, tapOffset.y - sy)
+                                        if (d < bestDist) {
+                                            bestDist = d
+                                            hitPlaceId = p.id
+                                            hitTermId = null
+                                        }
+                                    }
+                                    if (hitTermId != null) {
+                                        selectedTerminalId = hitTermId
+                                        selectedPlaceId = null
+                                    } else if (hitPlaceId != null) {
+                                        selectedPlaceId = hitPlaceId
+                                        selectedTerminalId = null
                                     }
                                 }
                             }
@@ -300,12 +379,63 @@ internal fun BusTerminalsMapModal(
                                 )
                             }
 
-                            // 3. All 7 Bus Terminal Markers (badges + bilingual labels when zoomed in)
+                            val showPlaceLabels = mapZoom >= 0.085f
+                            // 3A. Towns & Landmarks markers (emerald diamonds for towns, cyan squares for bridges/tolls/places)
+                            for (pin in placePins) {
+                                if (activeCategory == MapPlaceCategory.STANDS) continue
+                                if (activeCategory == MapPlaceCategory.TOWNS && !pin.isTown) continue
+                                if (activeCategory == MapPlaceCategory.PLACES && pin.isTown) continue
+                                val pos = toScreen(pin.wx, pin.wz)
+                                if (pos.x < -50f || pos.x > w + 50f || pos.y < -50f || pos.y > h + 50f) continue
+                                val isSel = pin.id == selectedPlaceId
+                                val sz = if (isSel) 9.5f * density else if (pin.isTown) 6.5f * density else 5.2f * density
+                                if (pin.isTown) {
+                                    val dPath = Path().apply {
+                                        moveTo(pos.x, pos.y - sz)
+                                        lineTo(pos.x + sz, pos.y)
+                                        lineTo(pos.x, pos.y + sz)
+                                        lineTo(pos.x - sz, pos.y)
+                                        close()
+                                    }
+                                    drawPath(dPath, color = if (isSel) HudAmber else Color(0xFF10B981))
+                                    drawPath(dPath, color = Color.White, style = Stroke(width = 1.4f * density))
+                                } else {
+                                    drawRect(
+                                        color = if (isSel) HudAmber else Color(0xFF06B6D4),
+                                        topLeft = Offset(pos.x - sz, pos.y - sz),
+                                        size = androidx.compose.ui.geometry.Size(sz * 2f, sz * 2f)
+                                    )
+                                    drawRect(
+                                        color = Color.White,
+                                        topLeft = Offset(pos.x - sz, pos.y - sz),
+                                        size = androidx.compose.ui.geometry.Size(sz * 2f, sz * 2f),
+                                        style = Stroke(width = 1.2f * density)
+                                    )
+                                }
+                                if ((pin.isTown && mapZoom >= 0.038f) || showPlaceLabels || isSel) {
+                                    labelPaint.textSize = 10f * density
+                                    val tw = labelPaint.measureText(pin.title)
+                                    val lx = pos.x + sz + 4f * density
+                                    val ly = pos.y + 3f * density
+                                    drawContext.canvas.nativeCanvas.drawRoundRect(
+                                        lx - 3f * density,
+                                        ly - 10f * density,
+                                        lx + tw + 5f * density,
+                                        ly + 4f * density,
+                                        4f * density,
+                                        4f * density,
+                                        pillPaint
+                                    )
+                                    drawContext.canvas.nativeCanvas.drawText(pin.title, lx, ly, labelPaint)
+                                }
+                            }
+
+                            // 3B. All 7 Bus Terminal Markers
                             val showLabels = mapZoom >= 0.055f
                             for (t in terminals) {
                                 val pos = toScreen(t.mapPosition.x, t.mapPosition.z)
                                 if (pos.x < -60f || pos.x > w + 60f || pos.y < -60f || pos.y > h + 60f) continue
-                                val isSelected = t.id == selectedTerminal?.id
+                                val isSelected = t.id == selectedTerminalId
                                 val isNavTarget = t.id == state.activeNavTerminalId
                                 val r = if (isSelected) 11f * density else 8.5f * density
                                 drawCircle(
@@ -329,7 +459,6 @@ internal fun BusTerminalsMapModal(
                                     center = pos,
                                     style = Stroke(width = 2f * density)
                                 )
-                                // Crisp bus icon dot inside marker
                                 drawRect(
                                     color = Color.White,
                                     topLeft = Offset(pos.x - r * 0.42f, pos.y - r * 0.35f),
@@ -358,7 +487,7 @@ internal fun BusTerminalsMapModal(
                                 }
                             }
 
-                            // 4. Live Player Bus Marker (pointing along busHeadingRad)
+                            // 4. Live Player Bus Marker
                             val busScreen = toScreen(state.busPos.x, state.busPos.z)
                             val sinH = sin(state.busHeadingRad)
                             val cosH = cos(state.busHeadingRad)
@@ -407,7 +536,7 @@ internal fun BusTerminalsMapModal(
                         }
                     }
 
-                    // Selected Terminal Detail Card with "Navigate", "Go here", "Free camera"
+                    // Selected Terminal OR Place Detail Card
                     if (selectedTerminal != null) {
                         val distKm = TerminalRoutePathfinder.directDistanceMeters(state.busPos, selectedTerminal) / 1000f
                         Row(
@@ -446,34 +575,62 @@ internal fun BusTerminalsMapModal(
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
-
                             Spacer(Modifier.width(8.dp))
-
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                TerminalActionChip(
-                                    label = "Navigate",
-                                    bg = Color(0xFF0E7490),
-                                    tag = "terminal_navigate_button"
-                                ) { onNavigate(selectedTerminal.id) }
-                                TerminalActionChip(
-                                    label = "Go here",
-                                    bg = Color(0xFF15803D),
-                                    tag = "terminal_go_here_button"
-                                ) { onGoHere(selectedTerminal.id) }
-                                TerminalActionChip(
-                                    label = "Free camera",
-                                    bg = Color(0xFFB45309),
-                                    tag = "terminal_free_camera_button"
-                                ) { onFreeCamera(selectedTerminal.id) }
+                                TerminalActionChip("Navigate", Color(0xFF0E7490), "terminal_navigate_button") {
+                                    onNavigate(selectedTerminal.id)
+                                }
+                                TerminalActionChip("Go here", Color(0xFF15803D), "terminal_go_here_button") {
+                                    onGoHere(selectedTerminal.id)
+                                }
+                                TerminalActionChip("Free camera", Color(0xFFB45309), "terminal_free_camera_button") {
+                                    onFreeCamera(selectedTerminal.id)
+                                }
+                            }
+                        }
+                    } else if (selectedPlace != null) {
+                        val distKm = hypot(selectedPlace.wx - state.busPos.x, selectedPlace.wz - state.busPos.z) / 1000f
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color(0xFF172235))
+                                .border(1.dp, Color(0x6606B6D4), RoundedCornerShape(12.dp))
+                                .padding(horizontal = 12.dp, vertical = 9.dp)
+                                .testTag("selected_place_detail_card"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = selectedPlace.title,
+                                    color = HudTextPrimary,
+                                    fontFamily = OutfitDisplayFamily,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "${selectedPlace.subtitle} • ${String.format(Locale.US, "%.1f km", distKm)} away",
+                                    color = if (selectedPlace.isTown) HudEmerald else HudCyan,
+                                    fontSize = 10.5.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            TerminalActionChip("Go here (Fast Forward)", Color(0xFF15803D), "place_go_here_button") {
+                                onSelectLandmark(selectedPlace.id)
                             }
                         }
                     }
                 }
 
-                // RIGHT: Scrollable "Bus Stands" List Panel (all 7 terminals)
+                // RIGHT: Categorized Clickable Directory (Bus Stands, Towns, Bridges & Tolls)
                 Column(
                     modifier = Modifier
-                        .weight(0.85f)
+                        .weight(0.92f)
                         .fillMaxHeight()
                         .clip(RoundedCornerShape(12.dp))
                         .background(Color(0xFF0E1624))
@@ -481,90 +638,253 @@ internal fun BusTerminalsMapModal(
                         .padding(8.dp)
                         .testTag("bus_stands_list_panel")
                 ) {
-                    Text(
-                        text = "BUS STANDS",
-                        color = HudCyan,
-                        fontFamily = OutfitDisplayFamily,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = 1.0.sp
-                    )
+                    // Section Filter Bar
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        CategoryFilterTab("All", activeCategory == MapPlaceCategory.ALL) { activeCategory = MapPlaceCategory.ALL }
+                        CategoryFilterTab("Stands", activeCategory == MapPlaceCategory.STANDS) { activeCategory = MapPlaceCategory.STANDS }
+                        CategoryFilterTab("Towns", activeCategory == MapPlaceCategory.TOWNS) { activeCategory = MapPlaceCategory.TOWNS }
+                        CategoryFilterTab("Places", activeCategory == MapPlaceCategory.PLACES) { activeCategory = MapPlaceCategory.PLACES }
+                    }
+
                     Spacer(Modifier.height(6.dp))
 
                     LazyColumn(
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                         modifier = Modifier.fillMaxSize()
                     ) {
-                        items(terminals, key = { it.id }) { terminal ->
-                            val isSel = terminal.id == selectedTerminal?.id
-                            val distKm = TerminalRoutePathfinder.directDistanceMeters(state.busPos, terminal) / 1000f
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(if (isSel) Color(0xFF1E2D45) else Color(0xFF141E2F))
-                                    .border(
-                                        width = if (isSel) 1.3.dp else 0.8.dp,
-                                        color = if (isSel) HudAmber else Color(0x28FFFFFF),
-                                        shape = RoundedCornerShape(10.dp)
-                                    )
-                                    .clickable {
-                                        selectedId = terminal.id
-                                        mapCenterX = terminal.mapPosition.x
-                                        mapCenterZ = terminal.mapPosition.z
-                                        mapZoom = 0.22f
-                                    }
-                                    .padding(8.dp)
-                                    .testTag("bus_stand_item_${terminal.id}")
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = terminal.englishName,
-                                        color = HudTextPrimary,
-                                        fontFamily = OutfitDisplayFamily,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    Text(
-                                        text = String.format(Locale.US, "%.1f km", distKm),
-                                        color = HudEmerald,
-                                        fontFamily = JetBrainsMonoFamily,
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                                Text(
-                                    text = "${terminal.malayalamName} • ${terminal.bays.size} Bays",
-                                    color = HudAmber,
-                                    fontSize = 10.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                        if (activeCategory == MapPlaceCategory.ALL || activeCategory == MapPlaceCategory.STANDS) {
+                            item(key = "hdr_stands") {
+                                SectionHeaderRow(
+                                    icon = Icons.Filled.DirectionsBus,
+                                    title = "BUS STANDS (${terminals.size})",
+                                    accent = HudAmber
                                 )
-                                Spacer(Modifier.height(5.dp))
-                                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                    MiniActionChip("Navigate", Color(0xFF0E7490), "list_nav_${terminal.id}") {
-                                        onNavigate(terminal.id)
+                            }
+                            items(terminals, key = { "stand_${it.id}" }) { terminal ->
+                                val isSel = terminal.id == selectedTerminalId
+                                val distKm = TerminalRoutePathfinder.directDistanceMeters(state.busPos, terminal) / 1000f
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(if (isSel) Color(0xFF1E2D45) else Color(0xFF141E2F))
+                                        .border(
+                                            width = if (isSel) 1.3.dp else 0.8.dp,
+                                            color = if (isSel) HudAmber else Color(0x28FFFFFF),
+                                            shape = RoundedCornerShape(10.dp)
+                                        )
+                                        .clickable {
+                                            selectedTerminalId = terminal.id
+                                            selectedPlaceId = null
+                                            mapCenterX = terminal.mapPosition.x
+                                            mapCenterZ = terminal.mapPosition.z
+                                            mapZoom = 0.22f
+                                        }
+                                        .padding(8.dp)
+                                        .testTag("bus_stand_item_${terminal.id}")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = terminal.englishName,
+                                            color = HudTextPrimary,
+                                            fontFamily = OutfitDisplayFamily,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Text(
+                                            text = String.format(Locale.US, "%.1f km", distKm),
+                                            color = HudEmerald,
+                                            fontFamily = JetBrainsMonoFamily,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
                                     }
-                                    MiniActionChip("Go here", Color(0xFF15803D), "list_go_${terminal.id}") {
-                                        onGoHere(terminal.id)
-                                    }
-                                    MiniActionChip("Free cam", Color(0xFFB45309), "list_cam_${terminal.id}") {
-                                        onFreeCamera(terminal.id)
+                                    Text(
+                                        text = "${terminal.malayalamName} • ${terminal.bays.size} Bays",
+                                        color = HudAmber,
+                                        fontSize = 10.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Spacer(Modifier.height(5.dp))
+                                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                        MiniActionChip("Navigate", Color(0xFF0E7490), "list_nav_${terminal.id}") {
+                                            onNavigate(terminal.id)
+                                        }
+                                        MiniActionChip("Go here", Color(0xFF15803D), "list_go_${terminal.id}") {
+                                            onGoHere(terminal.id)
+                                        }
+                                        MiniActionChip("Free cam", Color(0xFFB45309), "list_cam_${terminal.id}") {
+                                            onFreeCamera(terminal.id)
+                                        }
                                     }
                                 }
+                            }
+                        }
+
+                        if (activeCategory == MapPlaceCategory.ALL || activeCategory == MapPlaceCategory.TOWNS) {
+                            item(key = "hdr_towns") {
+                                SectionHeaderRow(
+                                    icon = Icons.Filled.LocationCity,
+                                    title = "TOWNS (${townPins.size})",
+                                    accent = HudEmerald
+                                )
+                            }
+                            items(townPins, key = { "town_${it.id}" }) { town ->
+                                PlaceDirectoryCard(
+                                    pin = town,
+                                    isSelected = town.id == selectedPlaceId,
+                                    busX = state.busPos.x,
+                                    busZ = state.busPos.z,
+                                    accent = HudEmerald,
+                                    onFocus = {
+                                        selectedPlaceId = town.id
+                                        selectedTerminalId = null
+                                        mapCenterX = town.wx
+                                        mapCenterZ = town.wz
+                                        mapZoom = 0.16f
+                                    },
+                                    onFastForward = { onSelectLandmark(town.id) }
+                                )
+                            }
+                        }
+
+                        if (activeCategory == MapPlaceCategory.ALL || activeCategory == MapPlaceCategory.PLACES) {
+                            item(key = "hdr_places") {
+                                SectionHeaderRow(
+                                    icon = Icons.Filled.Place,
+                                    title = "BRIDGES, TOLLS & PLACES (${landmarkPins.size})",
+                                    accent = HudCyan
+                                )
+                            }
+                            items(landmarkPins, key = { "place_${it.id}" }) { place ->
+                                PlaceDirectoryCard(
+                                    pin = place,
+                                    isSelected = place.id == selectedPlaceId,
+                                    busX = state.busPos.x,
+                                    busZ = state.busPos.z,
+                                    accent = HudCyan,
+                                    onFocus = {
+                                        selectedPlaceId = place.id
+                                        selectedTerminalId = null
+                                        mapCenterX = place.wx
+                                        mapCenterZ = place.wz
+                                        mapZoom = 0.18f
+                                    },
+                                    onFastForward = { onSelectLandmark(place.id) }
+                                )
                             }
                         }
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun CategoryFilterTab(label: String, selected: Boolean, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(7.dp))
+            .background(if (selected) Color(0xFF1D4ED8) else Color(0xFF141E2F))
+            .border(1.dp, if (selected) Color(0xFF60A5FA) else Color(0x28FFFFFF), RoundedCornerShape(7.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 5.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            color = if (selected) Color.White else HudTextMuted,
+            fontFamily = OutfitDisplayFamily,
+            fontSize = 10.5.sp,
+            fontWeight = FontWeight.Bold
+        )
+    }
+}
+
+@Composable
+private fun SectionHeaderRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    accent: Color
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 4.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Icon(icon, contentDescription = title, tint = accent, modifier = Modifier.size(14.dp))
+        Text(
+            text = title,
+            color = accent,
+            fontFamily = OutfitDisplayFamily,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.ExtraBold,
+            letterSpacing = 0.8.sp
+        )
+    }
+}
+
+@Composable
+private fun PlaceDirectoryCard(
+    pin: MapPlacePin,
+    isSelected: Boolean,
+    busX: Float,
+    busZ: Float,
+    accent: Color,
+    onFocus: () -> Unit,
+    onFastForward: () -> Unit
+) {
+    val distKm = hypot(pin.wx - busX, pin.wz - busZ) / 1000f
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(9.dp))
+            .background(if (isSelected) Color(0xFF1E2D45) else Color(0xFF141E2F))
+            .border(
+                width = if (isSelected) 1.3.dp else 0.8.dp,
+                color = if (isSelected) HudAmber else Color(0x26FFFFFF),
+                shape = RoundedCornerShape(9.dp)
+            )
+            .clickable(onClick = onFocus)
+            .padding(horizontal = 8.dp, vertical = 7.dp)
+            .testTag("map_place_${pin.id}"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = pin.title,
+                color = HudTextPrimary,
+                fontFamily = OutfitDisplayFamily,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = "${pin.subtitle} • ${String.format(Locale.US, "%.1f km", distKm)}",
+                color = accent,
+                fontSize = 9.5.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Spacer(Modifier.width(6.dp))
+        MiniActionChip("Go here", Color(0xFF15803D), "place_go_${pin.id}", onClick = onFastForward)
     }
 }
 
@@ -591,7 +911,6 @@ internal fun TerminalFreeCameraOverlay(
             }
             .testTag("terminal_free_camera_overlay")
     ) {
-        // Top inspection banner
         Row(
             modifier = Modifier
                 .align(Alignment.TopCenter)
@@ -628,7 +947,6 @@ internal fun TerminalFreeCameraOverlay(
             }
         }
 
-        // Bottom-right Zoom +/- controls for single-finger / mouse inspection
         Row(
             modifier = Modifier
                 .align(Alignment.BottomEnd)

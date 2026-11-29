@@ -49,6 +49,7 @@ internal object Zone3Nh544SouthRenderer {
     const val TOLL_PQC_SOUTH_Z = -1834.0f         // Full 80.4m plaza width ends (28m South of booths)
     const val TOLL_FLARE_SOUTH_END_Z = -1926.0f   // 120m South of toll center (smooth 92m Cosine S-curve taper)
     const val TOLL_OUTER_HALF_W = 40.2f
+    const val NH544_SIX_LANE_HALF_W = 13.80f
     const val TOLL_LANE_COUNT = 12
     const val TOLL_LANE_PITCH = 5.40f          // 1.36m island + 4.04m clear unobstructed driving lane
     const val TOLL_ISLAND_HALF_W = 0.68f
@@ -165,19 +166,19 @@ internal object Zone3Nh544SouthRenderer {
      */
     fun paliyekkaraFlareHalfWidthAtZ(z: Float): Float {
         return when {
-            z >= TOLL_FLARE_NORTH_START_Z -> 12.0f
+            z >= TOLL_FLARE_NORTH_START_Z -> NH544_SIX_LANE_HALF_W
             z > TOLL_PQC_NORTH_Z -> {
                 val u = ((TOLL_FLARE_NORTH_START_Z - z) / (TOLL_FLARE_NORTH_START_Z - TOLL_PQC_NORTH_Z)).coerceIn(0f, 1f)
                 val s = 0.5f - 0.5f * cos(u * PI.toFloat())
-                12.0f + (TOLL_OUTER_HALF_W - 12.0f) * s
+                NH544_SIX_LANE_HALF_W + (TOLL_OUTER_HALF_W - NH544_SIX_LANE_HALF_W) * s
             }
             z >= TOLL_PQC_SOUTH_Z -> TOLL_OUTER_HALF_W
             z > TOLL_FLARE_SOUTH_END_Z -> {
                 val u = ((TOLL_PQC_SOUTH_Z - z) / (TOLL_PQC_SOUTH_Z - TOLL_FLARE_SOUTH_END_Z)).coerceIn(0f, 1f)
                 val s = 0.5f - 0.5f * cos(u * PI.toFloat())
-                TOLL_OUTER_HALF_W + (10.0f - TOLL_OUTER_HALF_W) * s
+                TOLL_OUTER_HALF_W + (NH544_SIX_LANE_HALF_W - TOLL_OUTER_HALF_W) * s
             }
-            else -> 10.0f
+            else -> NH544_SIX_LANE_HALF_W
         }
     }
 
@@ -207,7 +208,7 @@ internal object Zone3Nh544SouthRenderer {
         var y = 0.06f
         if (z in OLLUR_ROB_RAMP_SOUTH_Z..OLLUR_ROB_RAMP_NORTH_Z) {
             val robX = ollurRobCenterXAt(z)
-            if (abs(x - robX) <= 15.5f) {
+            if (abs(x - robX) <= 17.5f) {
                 val p = cosineBridgeProfileSouthbound(
                     z, OLLUR_ROB_RAMP_NORTH_Z, OLLUR_ROB_DECK_NORTH_Z,
                     OLLUR_ROB_DECK_SOUTH_Z, OLLUR_ROB_RAMP_SOUTH_Z
@@ -215,14 +216,14 @@ internal object Zone3Nh544SouthRenderer {
                 y = max(y, 0.06f + p * (OLLUR_ROB_DECK_Y - 0.06f))
             }
         }
-        if (z in KURUMALI_RAMP_SOUTH_Z..KURUMALI_RAMP_NORTH_Z && abs(x - KURUMALI_CENTER_X) <= 15.5f) {
+        if (z in KURUMALI_RAMP_SOUTH_Z..KURUMALI_RAMP_NORTH_Z && abs(x - KURUMALI_CENTER_X) <= 17.5f) {
             val p = cosineBridgeProfileSouthbound(
                 z, KURUMALI_RAMP_NORTH_Z, KURUMALI_DECK_NORTH_Z,
                 KURUMALI_DECK_SOUTH_Z, KURUMALI_RAMP_SOUTH_Z
             )
             y = max(y, 0.06f + p * (KURUMALI_DECK_Y - 0.06f))
         }
-        if (z in CHALAKUDY_RAMP_SOUTH_Z..CHALAKUDY_RAMP_NORTH_Z && abs(x - CHALAKUDY_CENTER_X) <= 15.5f) {
+        if (z in CHALAKUDY_RAMP_SOUTH_Z..CHALAKUDY_RAMP_NORTH_Z && abs(x - CHALAKUDY_CENTER_X) <= 17.5f) {
             val p = cosineBridgeProfileSouthbound(
                 z, CHALAKUDY_RAMP_NORTH_Z, CHALAKUDY_DECK_NORTH_Z,
                 CHALAKUDY_DECK_SOUTH_Z, CHALAKUDY_RAMP_SOUTH_Z
@@ -1333,9 +1334,9 @@ internal object Zone3Nh544SouthRenderer {
                         MatConcretePierDark, null, 0f
                     )
                 )
-                // 4 longitudinal underside steel/PSC I-girders cleanly visible from railway track level
+                // 6 longitudinal underside steel/PSC I-girders cleanly visible across widened 6-lane ROB deck
                 val gCol = if (inMainSteelSpan) MatPlateGirderWeb else MatConcretePier
-                for (gOff in floatArrayOf(-7.2f, -2.4f, 2.4f, 7.2f)) {
+                for (gOff in floatArrayOf(-11.4f, -6.8f, -2.3f, 2.3f, 6.8f, 11.4f)) {
                     val g0 = Vec3(f0.pos.x + f0.right.x * gOff, y0, f0.pos.z + f0.right.z * gOff)
                     val g1 = Vec3(f1.pos.x + f1.right.x * gOff, y1, f1.pos.z + f1.right.z * gOff)
                     out.add(QuadFace3D(Vec3(g0.x, y0 - girderDepth, g0.z), Vec3(g1.x, y1 - girderDepth, g1.z), Vec3(g1.x, y1 - 0.35f, g1.z), Vec3(g0.x, y0 - 0.35f, g0.z), gCol, null, 0f))
@@ -1346,12 +1347,12 @@ internal object Zone3Nh544SouthRenderer {
         // Tapered Concrete Hammerhead Piers flanking the twin electrified tracks (Z = -1392, -1412, -1448, -1468)
         for (pz in floatArrayOf(-1392f, -1412f, -1448f, -1468f)) {
             val px = ollurRobCenterXAt(pz)
-            for (lat in floatArrayOf(-7.8f, 0.0f, 7.8f)) {
+            for (lat in floatArrayOf(-10.4f, 0.0f, 10.4f)) {
                 addTaperedOctagonalPillar(out, px + lat, pz, 0.04f, OLLUR_ROB_DECK_Y - 2.15f, 1.05f, 0.88f, MatConcretePier, MatConcretePierDark)
             }
-            addTrapezoidalPierCap(out, px, pz, 11.4f, 12.4f, OLLUR_ROB_DECK_Y - 2.20f, OLLUR_ROB_DECK_Y - 1.48f, 1.35f)
+            addTrapezoidalPierCap(out, px, pz, 14.2f, 15.2f, OLLUR_ROB_DECK_Y - 2.20f, OLLUR_ROB_DECK_Y - 1.48f, 1.35f)
             // Neoprene elastomeric bearing pads under each longitudinal girder
-            for (gOff in floatArrayOf(-7.2f, -2.4f, 2.4f, 7.2f)) {
+            for (gOff in floatArrayOf(-11.4f, -6.8f, -2.3f, 2.3f, 6.8f, 11.4f)) {
                 addAxisBox(out, px + gOff - 0.42f, OLLUR_ROB_DECK_Y - 1.48f, pz - 0.35f, px + gOff + 0.42f, OLLUR_ROB_DECK_Y - 1.32f, pz + 0.35f, MatNeopreneBearing, MatNeopreneBearing, MatNeopreneBearing)
             }
         }
@@ -1406,7 +1407,7 @@ internal object Zone3Nh544SouthRenderer {
             deckSouthZ = KURUMALI_DECK_SOUTH_Z,
             rampSouthZ = KURUMALI_RAMP_SOUTH_Z,
             deckY = KURUMALI_DECK_Y,
-            halfRoadW = 10.0f,
+            halfRoadW = NH544_SIX_LANE_HALF_W,
             pierPairs = 5,
             pierRadiusZ = 1.45f,
             signKey = "ZONE3_KURUMALI_RIVER_PWD_V2",
@@ -1434,7 +1435,7 @@ internal object Zone3Nh544SouthRenderer {
             deckSouthZ = CHALAKUDY_DECK_SOUTH_Z,
             rampSouthZ = CHALAKUDY_RAMP_SOUTH_Z,
             deckY = CHALAKUDY_DECK_Y,
-            halfRoadW = 10.0f,
+            halfRoadW = NH544_SIX_LANE_HALF_W,
             pierPairs = 8, // 8 pairs of hydrodynamic cutwater concrete piers across the 280m river!
             pierRadiusZ = 1.65f,
             signKey = "ZONE3_CHALAKUDY_RIVER_PWD_V2",
@@ -1608,8 +1609,8 @@ internal object Zone3Nh544SouthRenderer {
                         MatConcreteDeckShadow, null, 0f
                     )
                 )
-                // 4 interior visible PSC I-Girder ribs (plus the 2 outer girders = 6 parallel I-girders!)
-                for (gxOff in floatArrayOf(-6.8f, -2.2f, 2.2f, 6.8f)) {
+                // 4 interior visible PSC I-Girder ribs (plus the 2 outer girders = 6 parallel I-girders across 27.6m deck!)
+                for (gxOff in floatArrayOf(-9.2f, -3.1f, 3.1f, 9.2f)) {
                     val gx = centerX + gxOff
                     // Bottom flange bulb & vertical web sides
                     out.add(QuadFace3D(Vec3(gx - 0.24f, y0 - girderDepth, z), Vec3(gx + 0.24f, y0 - girderDepth, z), Vec3(gx + 0.24f, y1 - girderDepth, zNext), Vec3(gx - 0.24f, y1 - girderDepth, zNext), MatConcretePierDark, null, 0f))
@@ -1665,7 +1666,7 @@ internal object Zone3Nh544SouthRenderer {
         val pierSpacing = spanLen / (pierPairs + 1)
         for (p in 1..pierPairs) {
             val pz = deckNorthZ - p * pierSpacing
-            for (pierOffX in floatArrayOf(-5.6f, 5.6f)) {
+            for (pierOffX in floatArrayOf(-7.8f, 7.8f)) {
                 val px = centerX + pierOffX
                 // Wide well-foundation caisson cap emerging from riverbed (Y = 0.0..0.95m)
                 addCutwaterRiverPier(out, px, pz, 0.0f, 0.95f, rx = pierRadiusZ * 1.95f, rz = pierRadiusZ * 1.28f, MatConcreteCaisson, MatConcreteCaisson)
@@ -1686,7 +1687,7 @@ internal object Zone3Nh544SouthRenderer {
                 halfThickZ = pierRadiusZ * 0.85f
             )
             // Neoprene elastomeric bearing pads & transverse concrete cross-diaphragm above pier cap
-            for (gxOff in floatArrayOf(-10.8f, -6.8f, -2.2f, 2.2f, 6.8f, 10.8f)) {
+            for (gxOff in floatArrayOf(-14.6f, -9.2f, -3.1f, 3.1f, 9.2f, 14.6f)) {
                 addAxisBox(out, centerX + gxOff - 0.36f, deckY - 1.80f, pz - 0.32f, centerX + gxOff + 0.36f, deckY - 1.64f, pz + 0.32f, MatNeopreneBearing, MatNeopreneBearing, MatNeopreneBearing)
             }
             addAxisBox(out, centerX - outerEdge + 0.9f, deckY - 1.64f, pz - 0.28f, centerX + outerEdge - 0.9f, deckY - 0.36f, pz + 0.28f, MatConcretePierDark, MatConcretePierDark, MatConcretePierDark)

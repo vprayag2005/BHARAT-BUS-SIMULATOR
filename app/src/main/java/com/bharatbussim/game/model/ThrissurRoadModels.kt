@@ -85,7 +85,8 @@ data class RoadFrame(
     val junctionClearanceM: Float,
     val leftEdgeCovered: Boolean = false,
     val rightEdgeCovered: Boolean = false,
-    val centerCovered: Boolean = false
+    val centerCovered: Boolean = false,
+    val medianHalfWidthM: Float = 0f
 )
 
 @Immutable
@@ -103,7 +104,8 @@ data class ThrissurOsmRoad(
     val points: List<Vec3>,
     val frames: List<RoadFrame>,
     val blenderVertCount: Int,
-    val blenderQuadCount: Int
+    val blenderQuadCount: Int,
+    val roadClass: String = if (divided && lanes >= 6) "A" else if (divided) "B" else if (oneWayClockwise) "D" else "C"
 )
 
 /**
@@ -261,7 +263,93 @@ object ThrissurRoadRepository {
 
     fun getContinuationPairs(): List<Pair<String, String>> = continuationPairs
 
+    data class RoadTypeConfig(
+        val code: String,
+        val lanes: Int,
+        val divided: Boolean,
+        val laneWidthM: Float,
+        val outerShoulderM: Float,
+        val innerShoulderM: Float,
+        val medianMinM: Float,
+        val medianDefaultM: Float,
+        val medianOpenM: Float,
+        val baseWidthM: Float,
+        val bridgeHalfWidthM: Float
+    )
+
+    @Volatile
+    private var cachedRoadTypesJson: String? = null
+
+    private fun readRoadTypesJsonText(context: Context?): String? {
+        cachedRoadTypesJson?.let { return it }
+        val loaded = runCatching {
+            if (context != null) {
+                context.assets.open("road_types.json").bufferedReader().use { it.readText() }
+            } else {
+                listOf(
+                    "app/src/main/assets/road_types.json",
+                    "src/main/assets/road_types.json"
+                ).map { java.io.File(it) }.firstOrNull { it.isFile }?.readText()
+            }
+        }.getOrNull()
+        if (!loaded.isNullOrBlank()) {
+            cachedRoadTypesJson = loaded
+        }
+        return loaded
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun loadRoadTypeSpecMap(context: Context?): Pair<Map<String, RoadTypeConfig>, Map<String, String>> {
+        val defaults = mapOf(
+            "A" to RoadTypeConfig("A", 6, true, 3.55f, 1.65f, 0.65f, 1.56f, 2.30f, 3.40f, 28.20f, 13.80f),
+            "B" to RoadTypeConfig("B", 4, true, 3.50f, 0.90f, 0.35f, 1.40f, 1.50f, 1.80f, 18.00f, 9.00f),
+            "C" to RoadTypeConfig("C", 2, false, 3.75f, 1.50f, 0.0f, 0.0f, 0.0f, 0.0f, 12.00f, 6.00f),
+            "D" to RoadTypeConfig("D", 3, false, 3.40f, 0.90f, 0.0f, 0.0f, 0.0f, 0.0f, 12.00f, 6.00f)
+        )
+        val defaultOverrides = mapOf(
+            "ROAD_NH544_MANNUTHY_TO_KUTHIRAN" to "A",
+            "ROAD_NH544_KUTHIRAN_EAST_PALAKKAD" to "A",
+            "ROAD_NH544_MANNUTHY_TO_PALIYEKKARA" to "A",
+            "ROAD_NH544_PALIYEKKARA_TO_CHALAKUDY" to "A",
+            "ROAD_NH66_CHAVAKKAD_TO_TRIPRAYAR" to "A",
+            "ROAD_NH66_TRIPRAYAR_TO_KOTTAPURAM" to "A",
+            "ROAD_NH544_KUTHIRAN_LEFT_TUBE" to "D",
+            "ROAD_NH544_KUTHIRAN_RIGHT_TUBE" to "D",
+            "ROAD_SWARAJ_TO_MANNUTHY" to "B",
+            "ROAD_SWARAJ_ROUND" to "D"
+        )
+        val json = readRoadTypesJsonText(context) ?: return Pair(defaults, defaultOverrides)
+        return runCatching {
+            val root = PureJsonParser(json).parseValue() as Map<String, Any?>
+            val typesRaw = root["types"] as? Map<String, Any?> ?: emptyMap()
+            val parsedTypes = HashMap<String, RoadTypeConfig>(defaults)
+            for ((code, raw) in typesRaw) {
+                val m = raw as? Map<String, Any?> ?: continue
+                parsedTypes[code] = RoadTypeConfig(
+                    code = code,
+                    lanes = (m["lanes"] as? Number)?.toInt() ?: defaults[code]?.lanes ?: 2,
+                    divided = (m["divided"] as? Boolean) ?: defaults[code]?.divided ?: false,
+                    laneWidthM = ((m["lane_width_m"] as? Number)?.toDouble() ?: 3.55).toFloat(),
+                    outerShoulderM = ((m["outer_shoulder_m"] as? Number)?.toDouble() ?: 1.65).toFloat(),
+                    innerShoulderM = ((m["inner_shoulder_m"] as? Number)?.toDouble() ?: 0.65).toFloat(),
+                    medianMinM = ((m["median_min_m"] as? Number)?.toDouble() ?: 0.0).toFloat(),
+                    medianDefaultM = ((m["median_default_m"] as? Number)?.toDouble() ?: 0.0).toFloat(),
+                    medianOpenM = ((m["median_open_m"] as? Number)?.toDouble() ?: 0.0).toFloat(),
+                    baseWidthM = ((m["base_width_m"] as? Number)?.toDouble() ?: 12.0).toFloat(),
+                    bridgeHalfWidthM = ((m["bridge_half_width_m"] as? Number)?.toDouble() ?: 6.0).toFloat()
+                )
+            }
+            val overridesRaw = root["road_overrides"] as? Map<String, Any?> ?: emptyMap()
+            val parsedOverrides = HashMap<String, String>(defaultOverrides)
+            for ((k, v) in overridesRaw) {
+                if (v is String) parsedOverrides[k] = v
+            }
+            Pair(parsedTypes, parsedOverrides)
+        }.getOrDefault(Pair(defaults, defaultOverrides))
+    }
+
     fun loadFromAssets(context: Context): List<ThrissurOsmRoad> {
+        readRoadTypesJsonText(context)
         val jsonText = context.assets.open("thrissur_osm_roads.json").bufferedReader().use { it.readText() }
         return loadFromJson(jsonText)
     }
@@ -368,6 +456,21 @@ object ThrissurRoadRepository {
         val root = PureJsonParser(jsonText).parseValue() as Map<String, Any?>
         val roadsArray = root["roads"] as List<Map<String, Any?>>
 
+        val (typeSpecs, roadClassOverrides) = loadRoadTypeSpecMap(null)
+        val typeA = typeSpecs["A"]!!
+        val typeB = typeSpecs["B"]!!
+
+        fun resolveRoadClass(id: String, roadType: String, divided: Boolean, lanes: Int): String {
+            roadClassOverrides[id]?.let { return it }
+            return when {
+                roadType == "national_highway" -> "A"
+                divided && lanes >= 6 -> "A"
+                divided -> "B"
+                roadType == "roundabout" -> "D"
+                else -> "C"
+            }
+        }
+
         data class MutableRoadSpec(
             val idx: Int,
             val id: String,
@@ -382,7 +485,8 @@ object ThrissurRoadRepository {
             val steps: List<String>,
             var smoothedPts: MutableList<Vec3>,
             var baseFrames: MutableList<RoadFrame>,
-            val priority: Int
+            val priority: Int,
+            val roadClass: String = resolveRoadClass(id, roadType, divided, lanes)
         )
 
         val specs = ArrayList<MutableRoadSpec>(roadsArray.size)
@@ -398,9 +502,25 @@ object ThrissurRoadRepository {
                 "ROAD_SWARAJ_TO_VADAKKE", "ROAD_SWARAJ_TO_WEST_FORT" -> 11.0
                 else -> 10.0
             }
-            val widthM = if (id == "ROAD_NH66_CHAVAKKAD_TO_TRIPRAYAR") 22.0f else ((obj["width_m"] as? Number)?.toDouble() ?: defaultWidth).toFloat()
-            val lanes = if (id == "ROAD_NH66_CHAVAKKAD_TO_TRIPRAYAR") 6 else ((obj["lanes"] as? Number)?.toInt() ?: 2)
-            val divided = if (id == "ROAD_NH66_CHAVAKKAD_TO_TRIPRAYAR") true else ((obj["divided"] as? Boolean) ?: false)
+            val rawWidthM = ((obj["width_m"] as? Number)?.toDouble() ?: defaultWidth).toFloat()
+            val rawLanes = (obj["lanes"] as? Number)?.toInt() ?: 2
+            val rawDivided = (obj["divided"] as? Boolean) ?: false
+            val roadClass = resolveRoadClass(id, roadType, rawDivided, rawLanes)
+            val widthM = when (roadClass) {
+                "A" -> typeA.baseWidthM
+                "B" -> max(rawWidthM, typeB.baseWidthM)
+                else -> rawWidthM
+            }
+            val lanes = when (roadClass) {
+                "A" -> typeA.lanes
+                "B" -> typeB.lanes
+                else -> rawLanes
+            }
+            val divided = when (roadClass) {
+                "A" -> true
+                "B" -> true
+                else -> false
+            }
             val closedLoop = (obj["closed_loop"] as? Boolean) ?: false
             val oneWayClockwise = (obj["one_way_clockwise"] as? Boolean) ?: (id == "ROAD_SWARAJ_ROUND")
             val realDist = ((obj["real_distance_m"] as? Number)?.toDouble() ?: 1500.0).toFloat()
@@ -602,6 +722,16 @@ object ThrissurRoadRepository {
                         }
                         Vec3(alignedX, ShoranurRailwaySystem.computeRoadSurfaceY(alignedX, z) - 0.01f, z)
                     }
+                } else if (id == "ROAD_SAKTHAN_TO_SWARAJ") {
+                    // Keep ONLY the initial South Exit throat (X = 26.5m) straight until bus clears gate pillars (z < -222.5m)
+                    var inExitThroat = true
+                    pts.map { pt ->
+                        if (inExitThroat) {
+                            if (pt.z >= -222.5f) Vec3(26.5f, pt.y, pt.z) else { inExitThroat = false; pt }
+                        } else {
+                            pt
+                        }
+                    }
                 } else {
                     pts
                 }
@@ -621,7 +751,8 @@ object ThrissurRoadRepository {
                     steps = steps,
                     smoothedPts = engineered,
                     baseFrames = mutableListOf(),
-                    priority = roadPriority(id)
+                    priority = roadPriority(id),
+                    roadClass = roadClass
                 )
             )
         }
@@ -803,9 +934,9 @@ object ThrissurRoadRepository {
                 listOf(
                     Vec3(100.0f, 0.05f, 3044.0f),
                     Vec3(109.0f, 0.05f, 3044.0f),
-                    Vec3(118.0f, 0.05f, 3044.0f),
-                    Vec3(126.0f, 0.05f, 3044.0f),
-                    Vec3(136.0f, 0.05f, 3044.0f)
+                    Vec3(117.0f, 0.05f, 3044.0f),
+                    Vec3(121.0f, 0.05f, 3044.0f),
+                    Vec3(126.0f, 0.05f, 3044.0f)
                 ),
                 closed = false
             ).toMutableList()
@@ -832,9 +963,9 @@ object ThrissurRoadRepository {
         if (specs.none { it.id == "ROAD_SHORANUR_TERMINAL_EXIT" }) {
             val pts = engineerHighwaySpline(
                 listOf(
-                    Vec3(136.0f, 0.05f, 3106.0f),
                     Vec3(126.0f, 0.05f, 3106.0f),
-                    Vec3(118.0f, 0.05f, 3106.0f),
+                    Vec3(121.0f, 0.05f, 3106.0f),
+                    Vec3(117.0f, 0.05f, 3106.0f),
                     Vec3(109.0f, 0.05f, 3106.0f),
                     Vec3(100.0f, 0.05f, 3106.0f)
                 ),
@@ -955,9 +1086,9 @@ object ThrissurRoadRepository {
             rawPts = listOf(
                 Vec3(-2220.0f, 0.05f, -2424.0f),
                 Vec3(-2212.0f, 0.05f, -2424.0f),
-                Vec3(-2204.0f, 0.05f, -2424.0f),
-                Vec3(-2196.0f, 0.05f, -2424.0f),
-                Vec3(-2186.0f, 0.05f, -2424.0f)
+                Vec3(-2202.0f, 0.05f, -2424.0f),
+                Vec3(-2194.0f, 0.05f, -2424.0f),
+                Vec3(-2188.0f, 0.05f, -2424.0f)
             ),
             steps = listOf("NH 66 Triprayar", "Triprayar Bus Stand Entry Gate")
         )
@@ -966,9 +1097,9 @@ object ThrissurRoadRepository {
             name = "Triprayar Bus Stand • South Exit Gate",
             widthM = 9.6f,
             rawPts = listOf(
-                Vec3(-2186.0f, 0.05f, -2498.0f),
-                Vec3(-2196.0f, 0.05f, -2498.0f),
-                Vec3(-2204.0f, 0.05f, -2498.0f),
+                Vec3(-2188.0f, 0.05f, -2498.0f),
+                Vec3(-2194.0f, 0.05f, -2498.0f),
+                Vec3(-2202.0f, 0.05f, -2498.0f),
                 Vec3(-2212.0f, 0.05f, -2498.0f),
                 Vec3(-2220.0f, 0.05f, -2498.0f)
             ),
@@ -982,10 +1113,10 @@ object ThrissurRoadRepository {
             widthM = 9.6f,
             rawPts = listOf(
                 Vec3(-4340.0f, 0.05f, 852.0f),
-                Vec3(-4340.0f, 0.05f, 868.0f),
-                Vec3(-4340.0f, 0.05f, 882.0f),
-                Vec3(-4340.0f, 0.05f, 896.0f),
-                Vec3(-4340.0f, 0.05f, 910.0f)
+                Vec3(-4340.0f, 0.05f, 870.0f),
+                Vec3(-4340.0f, 0.05f, 886.0f),
+                Vec3(-4340.0f, 0.05f, 898.0f),
+                Vec3(-4340.0f, 0.05f, 904.0f)
             ),
             steps = listOf("NH 66 Chavakkad", "Chavakkad Bus Stand Entry Gate")
         )
@@ -994,9 +1125,9 @@ object ThrissurRoadRepository {
             name = "Chavakkad Bus Stand • East Exit Gate",
             widthM = 9.6f,
             rawPts = listOf(
-                Vec3(-4262.9f, 0.05f, 910.0f),
-                Vec3(-4262.9f, 0.05f, 886.0f),
-                Vec3(-4262.9f, 0.05f, 860.0f),
+                Vec3(-4262.9f, 0.05f, 904.0f),
+                Vec3(-4262.9f, 0.05f, 892.0f),
+                Vec3(-4262.9f, 0.05f, 864.0f),
                 Vec3(-4262.9f, 0.05f, 833.0f),
                 Vec3(-4262.9f, 0.05f, 805.0f)
             ),
@@ -1012,8 +1143,8 @@ object ThrissurRoadRepository {
                 Vec3(2596.0f, 0.05f, -5294.0f),
                 Vec3(2605.0f, 0.05f, -5294.0f),
                 Vec3(2614.0f, 0.05f, -5294.0f),
-                Vec3(2622.0f, 0.05f, -5294.0f),
-                Vec3(2632.0f, 0.05f, -5294.0f)
+                Vec3(2620.0f, 0.05f, -5294.0f),
+                Vec3(2626.0f, 0.05f, -5294.0f)
             ),
             steps = listOf("NH 544 Chalakudy South", "Chalakudy Bus Stand Entry Gate")
         )
@@ -1022,8 +1153,8 @@ object ThrissurRoadRepository {
             name = "Chalakudy Bus Stand • South Exit Gate",
             widthM = 10.0f,
             rawPts = listOf(
-                Vec3(2632.0f, 0.05f, -5368.0f),
-                Vec3(2622.0f, 0.05f, -5368.0f),
+                Vec3(2626.0f, 0.05f, -5368.0f),
+                Vec3(2620.0f, 0.05f, -5368.0f),
                 Vec3(2614.0f, 0.05f, -5368.0f),
                 Vec3(2605.0f, 0.05f, -5368.0f),
                 Vec3(2596.0f, 0.05f, -5368.0f)
@@ -1039,9 +1170,9 @@ object ThrissurRoadRepository {
             rawPts = listOf(
                 Vec3(-2688.0f, 0.05f, 1260.0f),
                 Vec3(-2688.0f, 0.05f, 1268.0f),
-                Vec3(-2688.0f, 0.05f, 1276.0f),
-                Vec3(-2688.0f, 0.05f, 1284.0f),
-                Vec3(-2688.0f, 0.05f, 1292.0f)
+                Vec3(-2688.0f, 0.05f, 1275.0f),
+                Vec3(-2688.0f, 0.05f, 1280.0f),
+                Vec3(-2688.0f, 0.05f, 1284.0f)
             ),
             steps = listOf("Guruvayur East Nada Road", "Guruvayur Bus Stand Entry Gate")
         )
@@ -1050,9 +1181,9 @@ object ThrissurRoadRepository {
             name = "Guruvayur Bus Stand • West Pilgrim Exit Gate",
             widthM = 10.0f,
             rawPts = listOf(
-                Vec3(-2776.0f, 0.05f, 1292.0f),
                 Vec3(-2776.0f, 0.05f, 1284.0f),
-                Vec3(-2776.0f, 0.05f, 1276.0f),
+                Vec3(-2776.0f, 0.05f, 1279.0f),
+                Vec3(-2776.0f, 0.05f, 1274.0f),
                 Vec3(-2776.0f, 0.05f, 1268.0f),
                 Vec3(-2776.0f, 0.05f, 1260.0f)
             ),
@@ -1092,7 +1223,7 @@ object ThrissurRoadRepository {
                     id = "ROAD_NH544_MANNUTHY_TO_KUTHIRAN",
                     name = "NH 544 • Mannuthy 4-Way Flyover to Kuthiran Tunnel (6-Lane)",
                     roadType = "national_highway",
-                    widthM = 24.0f,
+                    widthM = typeA.baseWidthM,
                     lanes = 6,
                     divided = true,
                     closedLoop = false,
@@ -1234,7 +1365,7 @@ object ThrissurRoadRepository {
                     id = "ROAD_NH544_KUTHIRAN_EAST_PALAKKAD",
                     name = "NH 544 • Kuthiran East to Palakkad 6-Lane Expressway",
                     roadType = "national_highway",
-                    widthM = 24.0f,
+                    widthM = typeA.baseWidthM,
                     lanes = 6,
                     divided = true,
                     closedLoop = false,
@@ -1446,8 +1577,8 @@ object ThrissurRoadRepository {
                     id = "ROAD_NH544_PALIYEKKARA_TO_CHALAKUDY",
                     name = "NH 544 South • Paliakkara - Kurumali Bridge - Kodakara - Chalakudy Bridge",
                     roadType = "national_highway",
-                    widthM = 20.0f,
-                    lanes = 4,
+                    widthM = typeA.baseWidthM,
+                    lanes = 6,
                     divided = true,
                     closedLoop = false,
                     oneWayClockwise = false,
@@ -1624,7 +1755,7 @@ object ThrissurRoadRepository {
                     id = "ROAD_NH66_TRIPRAYAR_TO_KOTTAPURAM",
                     name = "NH 66 Coastal 6-Lane • Triprayar Canoli Bridge - Kodungallur - Kottapuram NW-3",
                     roadType = "national_highway",
-                    widthM = 22.0f,
+                    widthM = typeA.baseWidthM,
                     lanes = 6,
                     divided = true,
                     closedLoop = false,
@@ -1792,9 +1923,16 @@ object ThrissurRoadRepository {
             }
         }
 
-        // STEP 3: Compute base frames (with curve extra widening & gate/toll exact width fit)
+        // STEP 3: Compute base frames (with curve extra widening, median width profile & gate/toll exact width fit)
         for (spec in specs) {
-            spec.baseFrames = computeBaseFrames(spec.id, spec.smoothedPts, spec.closedLoop, spec.widthM).toMutableList()
+            spec.baseFrames = computeBaseFrames(
+                roadId = spec.id,
+                roadClass = spec.roadClass,
+                pts = spec.smoothedPts,
+                closed = spec.closedLoop,
+                baseWidthM = spec.widthM,
+                typeSpec = typeSpecs[spec.roadClass]
+            ).toMutableList()
             // Guarantee exact closed-loop weld for Swaraj Round (first & last frames share identical pos, tangent, right, halfWidthM)
             if (spec.closedLoop && spec.baseFrames.size >= 4) {
                 val f0 = spec.baseFrames.first()
@@ -1824,7 +1962,24 @@ object ThrissurRoadRepository {
             val sharedPos = Vec3(fA.last().pos.x, sharedY, fA.last().pos.z)
             val sharedTangent = (fA.last().tangent + fB.first().tangent).normalizedXZ()
             val sharedRight = Vec3(sharedTangent.z, 0f, -sharedTangent.x)
-            val sharedHalfW = (fA.last().halfWidthM + fB.first().halfWidthM) * 0.5f
+            val keepBWidthAtJoint = (idA == "ROAD_KANJANI_TO_GURUVAYUR_CHAVAKKAD" && idB == "ROAD_NH66_CHAVAKKAD_TO_TRIPRAYAR")
+            val sharedHalfW = if (keepBWidthAtJoint) {
+                fB.first().halfWidthM
+            } else {
+                (fA.last().halfWidthM + fB.first().halfWidthM) * 0.5f
+            }
+
+            if (keepBWidthAtJoint) {
+                // Flare the final ~75m (up to 15 frames) of Chavakkad town link smoothly up to full 6-lane NH 66 width
+                val flareCount = min(15, fA.size - 1)
+                for (k in 0 until flareCount) {
+                    val idxA = fA.size - 1 - k
+                    val u = (k.toFloat() / flareCount.toFloat()).coerceIn(0f, 1f)
+                    val s = 0.5f - 0.5f * kotlin.math.cos((1f - u) * kotlin.math.PI.toFloat())
+                    val oldA = fA[idxA]
+                    fA[idxA] = oldA.copy(halfWidthM = oldA.halfWidthM * (1f - s) + sharedHalfW * s)
+                }
+            }
 
             val isPaliyekkaraJoint = idA == "ROAD_NH544_MANNUTHY_TO_PALIYEKKARA" &&
                 idB == "ROAD_NH544_PALIYEKKARA_TO_CHALAKUDY"
@@ -1838,14 +1993,17 @@ object ThrissurRoadRepository {
                 val rightA = if (k == 0) sharedRight else Vec3(tangA.z, 0f, -tangA.x)
                 val hwA = when {
                     k == 0 -> sharedHalfW
+                    keepBWidthAtJoint -> oldA.halfWidthM
                     isPaliyekkaraJoint -> oldA.halfWidthM
                     else -> oldA.halfWidthM * (1f - t) + sharedHalfW * t
                 }
+                val medA = if (keepBWidthAtJoint) 0f else if (k == 0) (oldA.medianHalfWidthM + fB.first().medianHalfWidthM) * 0.5f else oldA.medianHalfWidthM
                 fA[idxA] = oldA.copy(
                     pos = if (k == 0) sharedPos else oldA.pos,
                     tangent = tangA,
                     right = rightA,
-                    halfWidthM = hwA
+                    halfWidthM = hwA,
+                    medianHalfWidthM = medA
                 )
 
                 // Blend start of road B
@@ -1855,14 +2013,24 @@ object ThrissurRoadRepository {
                 val rightB = if (k == 0) sharedRight else Vec3(tangB.z, 0f, -tangB.x)
                 val hwB = when {
                     k == 0 -> sharedHalfW
+                    keepBWidthAtJoint -> oldB.halfWidthM
                     isPaliyekkaraJoint -> oldB.halfWidthM
                     else -> oldB.halfWidthM * (1f - t) + sharedHalfW * t
+                }
+                val medB = if (keepBWidthAtJoint) {
+                    // Gently introduce NH 66 central median nose just past the Chavakkad continuation weld
+                    oldB.medianHalfWidthM * (k.toFloat() / blendSteps.toFloat())
+                } else if (k == 0) {
+                    (fA.last().medianHalfWidthM + oldB.medianHalfWidthM) * 0.5f
+                } else {
+                    oldB.medianHalfWidthM
                 }
                 fB[idxB] = oldB.copy(
                     pos = if (k == 0) sharedPos else oldB.pos,
                     tangent = tangB,
                     right = rightB,
-                    halfWidthM = hwB
+                    halfWidthM = hwB,
+                    medianHalfWidthM = medB
                 )
             }
         }
@@ -2343,7 +2511,8 @@ object ThrissurRoadRepository {
                     points = spec.smoothedPts,
                     frames = finalFrames,
                     blenderVertCount = estVerts,
-                    blenderQuadCount = estQuads
+                    blenderQuadCount = estQuads,
+                    roadClass = spec.roadClass
                 )
             )
         }
@@ -2499,11 +2668,39 @@ object ThrissurRoadRepository {
     private fun lerp(a: Vec3, b: Vec3, t: Float): Vec3 =
         Vec3(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t)
 
+    private fun isBuiltUpDividedStretch(roadId: String, px: Float, pz: Float): Boolean {
+        return when (roadId) {
+            "ROAD_NH544_MANNUTHY_TO_KUTHIRAN" -> px < 1040f || px in 1350f..1620f
+            "ROAD_NH544_KUTHIRAN_EAST_PALAKKAD" -> px > 3500f
+            "ROAD_NH544_MANNUTHY_TO_PALIYEKKARA" -> pz > -260f || pz in -1950f..-950f
+            "ROAD_NH544_PALIYEKKARA_TO_CHALAKUDY" -> pz in -2060f..-1860f || pz in -3650f..-3200f || pz <= -4700f
+            "ROAD_NH66_CHAVAKKAD_TO_TRIPRAYAR" -> pz >= -220f || pz in -2470f..-1650f
+            "ROAD_NH66_TRIPRAYAR_TO_KOTTAPURAM" -> pz >= -2600f || pz in -3780f..-3350f || pz <= -4300f
+            "ROAD_SWARAJ_TO_MANNUTHY" -> true
+            else -> false
+        }
+    }
+
+    private fun isCustomBridgeApproachOrDeck(roadId: String, pz: Float): Boolean {
+        return (roadId == "ROAD_NH544_MANNUTHY_TO_PALIYEKKARA" &&
+            pz in Zone3Nh544SouthRenderer.OLLUR_ROB_RAMP_SOUTH_Z..Zone3Nh544SouthRenderer.OLLUR_ROB_RAMP_NORTH_Z) ||
+            (roadId == "ROAD_NH544_PALIYEKKARA_TO_CHALAKUDY" &&
+                (pz in Zone3Nh544SouthRenderer.KURUMALI_RAMP_SOUTH_Z..Zone3Nh544SouthRenderer.KURUMALI_RAMP_NORTH_Z ||
+                    pz in Zone3Nh544SouthRenderer.CHALAKUDY_RAMP_SOUTH_Z..Zone3Nh544SouthRenderer.CHALAKUDY_RAMP_NORTH_Z)) ||
+            (roadId == "ROAD_NH66_CHAVAKKAD_TO_TRIPRAYAR" &&
+                pz in Zone5Nh66CoastalRenderer.CHETTUVA_RAMP_SOUTH_Z..Zone5Nh66CoastalRenderer.CHETTUVA_RAMP_NORTH_Z) ||
+            (roadId == "ROAD_NH66_TRIPRAYAR_TO_KOTTAPURAM" &&
+                (pz in Zone5Nh66CoastalRenderer.CANOLI_RAMP_SOUTH_Z..Zone5Nh66CoastalRenderer.CANOLI_RAMP_NORTH_Z ||
+                    pz in Zone5Nh66CoastalRenderer.KOTTAPURAM_RAMP_SOUTH_Z..Zone5Nh66CoastalRenderer.KOTTAPURAM_RAMP_NORTH_Z))
+    }
+
     private fun computeBaseFrames(
         roadId: String,
+        roadClass: String,
         pts: List<Vec3>,
         closed: Boolean,
-        baseWidthM: Float
+        baseWidthM: Float,
+        typeSpec: RoadTypeConfig?
     ): List<RoadFrame> {
         val n = pts.size
         val baseHalfW = baseWidthM * 0.5f
@@ -2548,6 +2745,8 @@ object ThrissurRoadRepository {
                     roadId == "ROAD_CHALAKUDY_TERMINAL_ENTRY" || roadId == "ROAD_CHALAKUDY_TERMINAL_EXIT" ||
                     roadId == "ROAD_GURUVAYUR_TERMINAL_ENTRY" || roadId == "ROAD_GURUVAYUR_TERMINAL_EXIT" ||
                     roadId == "ROAD_PEECHI_DAM_ENTRY" || roadId == "ROAD_PEECHI_DAM_EXIT" ||
+                    (roadId == "ROAD_NH544_MANNUTHY_TO_KUTHIRAN" && pts[i].x >= 1825f) ||
+                    (roadId == "ROAD_NH544_KUTHIRAN_EAST_PALAKKAD" && pts[i].x <= 3450f) ||
                     (roadId == "ROAD_THRISSUR_TO_SHORANUR" && (pts[i].z in 1500f..1860f || pts[i].z in 2610f..2970f)) ||
                     (roadId == "ROAD_WEST_FORT_TO_KANJANI" && pts[i].x in -1765f..-1525f) ||
                     (roadId == "ROAD_SH69_THRISSUR_MUTHUVARA_GURUVAYUR" && pts[i].z in 520f..700f) ||
@@ -2565,8 +2764,12 @@ object ThrissurRoadRepository {
                 val iFwd = (i + 3).coerceAtMost(n - 1)
                 val dot = smoothTangents[iBack].dotXZ(smoothTangents[iFwd]).coerceIn(-1f, 1f)
                 val turnAngleRad = acos(dot)
-                val maxExtra = if (roadId == "ROAD_SAKTHAN_TO_SWARAJ" && pts[i].z < -118f) 1.6f else 3.4f
-                rawCurveExtra[i] = (turnAngleRad * 6.2f).coerceIn(0f, maxExtra)
+                val maxExtra = when {
+                    roadClass == "A" -> 0.90f
+                    roadId == "ROAD_SAKTHAN_TO_SWARAJ" && pts[i].z < -118f -> 1.6f
+                    else -> 3.4f
+                }
+                rawCurveExtra[i] = (turnAngleRad * (if (roadClass == "A") 3.2f else 6.2f)).coerceIn(0f, maxExtra)
             }
         }
 
@@ -2582,6 +2785,16 @@ object ThrissurRoadRepository {
             smoothCurveExtra[i] = sum / count.coerceAtLeast(1)
         }
 
+        val totalEstLen = run {
+            var s = 0f
+            for (i in 1 until n) s += (pts[i] - pts[i - 1]).lengthXZ()
+            s.coerceAtLeast(1f)
+        }
+        val spec = typeSpec
+        val carriagewayHalfSideA = if (spec != null && roadClass == "A") {
+            spec.lanes / 2 * spec.laneWidthM + spec.outerShoulderM + spec.innerShoulderM
+        } else 12.95f
+
         val out = ArrayList<RoadFrame>(n)
         var dist = 0f
         for (i in 0 until n) {
@@ -2590,29 +2803,88 @@ object ThrissurRoadRepository {
             }
             val t = smoothTangents[i]
             val r = Vec3(t.z, 0f, -t.x)
-            var frameHalfW = baseHalfW + smoothCurveExtra[i]
-
-            // Exact gate-width alignment at Sakthan, Vadakke & Thrissur Railway Station ENTRY / EXIT Portals:
             val px = pts[i].x
             val pz = pts[i].z
-            if (roadId == "ROAD_SAKTHAN_TO_SWARAJ" && px in 18.0f..35.0f && pz < -170.0f) {
-                val wMix = if (pz >= -214.0f) 1f else (1f - ((-214.0f - pz) / 10.0f).coerceIn(0f, 1f))
-                frameHalfW = 5.6f * wMix + frameHalfW * (1f - wMix)
-            } else if (roadId == "ROAD_SAKTHAN_STAND_ENTRY" && pz < -116.0f) {
-                val gateBlend = ((pz - (-128.0f)) / 12.0f).coerceIn(0f, 1f)
-                frameHalfW = 4.6f * (1f - gateBlend) + frameHalfW * gateBlend
-            } else if (roadId == "ROAD_SWARAJ_TO_VADAKKE" && pz > 184.0f) {
-                val gateBlend = ((195.0f - pz) / 11.0f).coerceIn(0f, 1f)
-                frameHalfW = 4.9f * (1f - gateBlend) + frameHalfW * gateBlend
-            } else if (roadId == "ROAD_VADAKKE_STAND_EXIT" && pz > 188.0f) {
-                val gateBlend = ((196.0f - pz) / 8.0f).coerceIn(0f, 1f)
-                frameHalfW = 5.0f * (1f - gateBlend) + frameHalfW * gateBlend
+
+            var frameHalfW = baseHalfW + smoothCurveExtra[i]
+            var medHw = 0f
+
+            if (roadClass == "A") {
+                val onBridge = isCustomBridgeApproachOrDeck(roadId, pz)
+                val inTollFlare = ((roadId == "ROAD_NH544_MANNUTHY_TO_PALIYEKKARA" || roadId == "ROAD_NH544_PALIYEKKARA_TO_CHALAKUDY") &&
+                    pz in Zone3Nh544SouthRenderer.TOLL_FLARE_SOUTH_END_Z..Zone3Nh544SouthRenderer.TOLL_FLARE_NORTH_START_Z) ||
+                    (roadId == "ROAD_NH66_CHAVAKKAD_TO_TRIPRAYAR" &&
+                        pz in Zone5Nh66CoastalRenderer.NATTIKA_FLARE_SOUTH_END_Z..Zone5Nh66CoastalRenderer.NATTIKA_FLARE_NORTH_START_Z)
+                val inBuiltUp = isBuiltUpDividedStretch(roadId, px, pz)
+                val openWave = 0.5f + 0.5f * kotlin.math.cos(dist * 0.009f + (roadId.hashCode() and 15) * 0.3f)
+                val minMedHw = ((spec?.medianMinM ?: 1.56f) * 0.5f).coerceAtLeast(0.78f)
+                val defaultMedHw = ((spec?.medianDefaultM ?: 2.30f) * 0.5f).coerceAtLeast(0.95f)
+                val openMedHw = ((spec?.medianOpenM ?: 3.40f) * 0.5f).coerceAtLeast(1.45f)
+                val targetMedHw = when {
+                    onBridge -> minMedHw
+                    inBuiltUp -> (minMedHw + 0.14f)
+                    else -> defaultMedHw + (openMedHw - defaultMedHw) * openWave
+                }
+                medHw = targetMedHw
+                frameHalfW = if (onBridge) {
+                    spec?.bridgeHalfWidthM ?: 13.80f
+                } else {
+                    carriagewayHalfSideA + medHw + smoothCurveExtra[i]
+                }
+
+                // Smoothly taper NH 544 into & out of Kuthiran twin 12m bores (6m + 6m = 12.0m halfWidth)
+                if (roadId == "ROAD_NH544_MANNUTHY_TO_KUTHIRAN" && px >= 1835.0f) {
+                    val u = ((px - 1835.0f) / 115.0f).coerceIn(0f, 1f)
+                    val s = 0.5f - 0.5f * kotlin.math.cos(u * kotlin.math.PI.toFloat())
+                    frameHalfW = frameHalfW * (1f - s) + 12.0f * s
+                    medHw *= (1f - s)
+                } else if (roadId == "ROAD_NH544_KUTHIRAN_EAST_PALAKKAD" && px <= 3440.0f) {
+                    val u = ((3440.0f - px) / 115.0f).coerceIn(0f, 1f)
+                    val s = 0.5f - 0.5f * kotlin.math.cos(u * kotlin.math.PI.toFloat())
+                    frameHalfW = frameHalfW * (1f - s) + 12.0f * s
+                    medHw *= (1f - s)
+                } else if (roadId == "ROAD_NH544_MANNUTHY_TO_PALIYEKKARA" && pz > -30f) {
+                    val u = ((pz + 30f) / 80f).coerceIn(0f, 1f)
+                    medHw *= (1f - u * 0.7f)
+                } else if (inTollFlare) {
+                    medHw = 0.85f
+                }
+            } else if (roadClass == "B") {
+                val endFade = min(dist / 45.0f, (totalEstLen - dist) / 45.0f).coerceIn(0f, 1f)
+                medHw = ((spec?.medianDefaultM ?: 1.50f) * 0.5f) * endFade
+            }
+
+            // Exact gate-width alignment at Sakthan, Vadakke & Thrissur Railway Station ENTRY / EXIT Portals:
+            if (roadId == "ROAD_SAKTHAN_TO_SWARAJ" && px in 22.0f..34.0f && pz >= -222.0f) {
+                val wMix = if (pz >= -214.5f) 1f else (1f - ((-214.5f - pz) / 7.5f).coerceIn(0f, 1f))
+                frameHalfW = 4.9f * wMix + frameHalfW * (1f - wMix)
+            } else if (roadId == "ROAD_SAKTHAN_STAND_ENTRY" && pz < -126.0f) {
+                val gateBlend = ((pz - (-135.5f)) / 9.5f).coerceIn(0f, 1f)
+                frameHalfW = 4.8f * (1f - gateBlend) + frameHalfW * gateBlend
+            } else if (roadId == "ROAD_SWARAJ_TO_VADAKKE" && pz > 188.0f) {
+                val gateBlend = ((199.0f - pz) / 11.0f).coerceIn(0f, 1f)
+                frameHalfW = 2.15f * (1f - gateBlend) + frameHalfW * gateBlend
+            } else if (roadId == "ROAD_VADAKKE_STAND_EXIT" && pz > 190.0f) {
+                val gateBlend = ((199.0f - pz) / 9.0f).coerceIn(0f, 1f)
+                frameHalfW = 2.15f * (1f - gateBlend) + frameHalfW * gateBlend
             } else if ((roadId == "ROAD_RAILWAY_STATION_ACCESS" || roadId == "ROAD_RAILWAY_STATION_EXIT") && px < -52.0f) {
                 val gateBlend = ((px - (-59.0f)) / 7.0f).coerceIn(0f, 1f)
                 frameHalfW = 4.9f * (1f - gateBlend) + frameHalfW * gateBlend
-            } else if ((roadId == "ROAD_SHORANUR_TERMINAL_ENTRY" || roadId == "ROAD_SHORANUR_TERMINAL_EXIT") && px > 118.0f) {
-                val gateBlend = ((125.0f - px) / 7.0f).coerceIn(0f, 1f)
-                frameHalfW = 4.9f * (1f - gateBlend) + frameHalfW * gateBlend
+            } else if ((roadId == "ROAD_SHORANUR_TERMINAL_ENTRY" || roadId == "ROAD_SHORANUR_TERMINAL_EXIT") && px > 113.0f) {
+                val gateBlend = ((119.5f - px) / 6.5f).coerceIn(0f, 1f)
+                frameHalfW = 2.15f * (1f - gateBlend) + frameHalfW * gateBlend
+            } else if ((roadId == "ROAD_TRIPRAYAR_TERMINAL_ENTRY" || roadId == "ROAD_TRIPRAYAR_TERMINAL_EXIT") && px > -2202.0f) {
+                val gateBlend = ((-2194.5f - px) / 7.5f).coerceIn(0f, 1f)
+                frameHalfW = 2.15f * (1f - gateBlend) + frameHalfW * gateBlend
+            } else if ((roadId == "ROAD_CHAVAKKAD_TERMINAL_ENTRY" || roadId == "ROAD_CHAVAKKAD_TERMINAL_EXIT") && pz > 890.0f) {
+                val gateBlend = ((897.5f - pz) / 7.5f).coerceIn(0f, 1f)
+                frameHalfW = 2.15f * (1f - gateBlend) + frameHalfW * gateBlend
+            } else if ((roadId == "ROAD_CHALAKUDY_TERMINAL_ENTRY" || roadId == "ROAD_CHALAKUDY_TERMINAL_EXIT") && px > 2612.0f) {
+                val gateBlend = ((2619.5f - px) / 7.5f).coerceIn(0f, 1f)
+                frameHalfW = 2.15f * (1f - gateBlend) + frameHalfW * gateBlend
+            } else if ((roadId == "ROAD_GURUVAYUR_TERMINAL_ENTRY" || roadId == "ROAD_GURUVAYUR_TERMINAL_EXIT") && pz > 1270.0f) {
+                val gateBlend = ((1277.5f - pz) / 7.5f).coerceIn(0f, 1f)
+                frameHalfW = 2.15f * (1f - gateBlend) + frameHalfW * gateBlend
             } else if ((roadId == "ROAD_SHORANUR_STATION_ENTRY" || roadId == "ROAD_SHORANUR_STATION_EXIT") && px < 82.0f) {
                 val gateBlend = ((px - 75.0f) / 7.0f).coerceIn(0f, 1f)
                 frameHalfW = 4.9f * (1f - gateBlend) + frameHalfW * gateBlend
@@ -2622,16 +2894,18 @@ object ThrissurRoadRepository {
             } else if ((roadId == "ROAD_NH544_MANNUTHY_TO_PALIYEKKARA" || roadId == "ROAD_NH544_PALIYEKKARA_TO_CHALAKUDY") &&
                 pz in Zone3Nh544SouthRenderer.TOLL_FLARE_SOUTH_END_Z..Zone3Nh544SouthRenderer.TOLL_FLARE_NORTH_START_Z
             ) {
-                // Smooth 92m Cosine S-curve Paliyekkara Toll Plaza bellmouth flare (12m -> 40.2m -> 10m)
+                // Smooth 92m Cosine S-curve Paliyekkara Toll Plaza bellmouth flare (13.8m -> 40.2m -> 13.8m)
                 frameHalfW = Zone3Nh544SouthRenderer.paliyekkaraFlareHalfWidthAtZ(pz)
+                medHw = if (pz in Zone3Nh544SouthRenderer.TOLL_PQC_SOUTH_Z..Zone3Nh544SouthRenderer.TOLL_PQC_NORTH_Z) 0f else medHw
             } else if (roadId == "ROAD_NH66_CHAVAKKAD_TO_TRIPRAYAR" &&
                 pz in Zone5Nh66CoastalRenderer.NATTIKA_FLARE_SOUTH_END_Z..Zone5Nh66CoastalRenderer.NATTIKA_FLARE_NORTH_START_Z
             ) {
-                // Smooth 92m Cosine S-curve Nattika 10-Lane Toll Plaza bellmouth flare (9.0m -> 34.8m -> 9.0m)
+                // Smooth 92m Cosine S-curve Nattika 10-Lane Toll Plaza bellmouth flare (13.8m -> 34.8m -> 13.8m)
                 frameHalfW = Zone5Nh66CoastalRenderer.nattikaFlareHalfWidthAtZ(pz)
+                medHw = if (pz in Zone5Nh66CoastalRenderer.NATTIKA_PQC_SOUTH_Z..Zone5Nh66CoastalRenderer.NATTIKA_PQC_NORTH_Z) 0f else medHw
             }
 
-            out.add(RoadFrame(pts[i], t, r, dist, frameHalfW, Float.MAX_VALUE))
+            out.add(RoadFrame(pts[i], t, r, dist, frameHalfW, Float.MAX_VALUE, medianHalfWidthM = medHw))
         }
         return out
     }

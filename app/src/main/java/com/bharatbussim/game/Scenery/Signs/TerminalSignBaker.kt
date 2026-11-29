@@ -56,8 +56,21 @@ internal object TerminalSignLayers {
     const val TERM_TWO_WHEELER_PARKING = 138
     const val TERM_FOB_RAIL_LINK = 139
 
+    // 10 Bay Pole Sign Plates (140..149: BAY 1 .. BAY 10)
+    const val TERM_BAY_POLE_1 = 140
+    const val TERM_BAY_POLE_10 = 149
+
+    // 7 Realistic Bus Stand Shop Fascia Boards (150..156)
+    const val TERM_SHOP_TEA = 150
+    const val TERM_SHOP_BAKERY = 151
+    const val TERM_SHOP_NEWS = 152
+    const val TERM_SHOP_FRUITS = 153
+    const val TERM_SHOP_TICKET = 154
+    const val TERM_SHOP_COOLBAR = 155
+    const val TERM_SHOP_PARCEL = 156
+
     const val FIRST_LAYER = 110
-    const val TOTAL_LAYERS_WITH_TERMINALS = 140
+    const val TOTAL_LAYERS_WITH_TERMINALS = 157
 }
 
 private data class GatewayBoardSpec(
@@ -104,6 +117,9 @@ internal object TerminalSignBaker {
         Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG or Paint.LINEAR_TEXT_FLAG
 
     fun gatewayBoardModelId(layer: Int): String = "sign_fascia_term_gate_L$layer"
+    fun wallNameBoardModelId(layer: Int): String = "sign_fascia_term_wallname_L$layer"
+    fun bayPolePlateModelId(bayNumber: Int): String = "sign_fascia_term_bay_B$bayNumber"
+    fun shopFasciaBoardModelId(layer: Int): String = "sign_fascia_term_shop_L$layer"
     fun routeBoardModelId(layer: Int): String = "sign_busboard_term_route_L$layer"
     fun ledBoardModelId(layer: Int): String = "sign_fascia_term_led_L$layer"
     fun freestandingFacilityModelId(layer: Int): String = "sign_board_term_fac_L$layer"
@@ -111,65 +127,65 @@ internal object TerminalSignBaker {
     private val GATEWAY_SPECS = listOf(
         GatewayBoardSpec(
             layer = TerminalSignLayers.TERM_GATE_TRIPRAYAR,
-            bgTop = 0xFF7A2612.toInt(), bgBottom = 0xFF471308.toInt(),
-            accentBar = 0xFFF4C542.toInt(), borderCol = 0xFFFFDF7E.toInt(),
+            bgTop = 0xFF5D2A1E.toInt(), bgBottom = 0xFF421C14.toInt(),
+            accentBar = 0xFFD9B664.toInt(), borderCol = 0xFFE6D5B0.toInt(),
             malTitle = "തൃപ്രയാർ ബസ് സ്റ്റാൻഡ്",
             engTitle = "TRIPRAYAR BUS STAND",
-            subLine = "RIVERSIDE TERMINAL • BAYS 1-4 • NH 66 CANOLI CANAL",
+            subLine = "THRISSUR DISTRICT • BAYS 1 - 10",
             motifStyle = 0
         ),
         GatewayBoardSpec(
             layer = TerminalSignLayers.TERM_GATE_CHAVAKKAD,
-            bgTop = 0xFF0B5C8E.toInt(), bgBottom = 0xFF063252.toInt(),
-            accentBar = 0xFF7BE4FF.toInt(), borderCol = 0xFFEAF9FF.toInt(),
+            bgTop = 0xFF234D66.toInt(), bgBottom = 0xFF173547.toInt(),
+            accentBar = 0xFFBACED9.toInt(), borderCol = 0xFFDCE7ED.toInt(),
             malTitle = "ചാവക്കാട് ബസ് സ്റ്റാൻഡ്",
             engTitle = "CHAVAKKAD BUS STAND",
-            subLine = "COASTAL MUNICIPAL TERMINAL • BAYS 1-6 • NH 66",
+            subLine = "THRISSUR DISTRICT • BAYS 1 - 10",
             motifStyle = 1
         ),
         GatewayBoardSpec(
             layer = TerminalSignLayers.TERM_GATE_CHALAKUDY,
-            bgTop = 0xFF125A3C.toInt(), bgBottom = 0xFF0A3322.toInt(),
-            accentBar = 0xFFE8B938.toInt(), borderCol = 0xFFF2E6B8.toInt(),
+            bgTop = 0xFF254D3B.toInt(), bgBottom = 0xFF173327.toInt(),
+            accentBar = 0xFFCDB46C.toInt(), borderCol = 0xFFE4DCC4.toInt(),
             malTitle = "ചാലക്കുടി ബസ് സ്റ്റാൻഡ്",
             engTitle = "CHALAKUDY BUS STAND",
-            subLine = "KSRTC BAYS 1-4 • PRIVATE BAYS 5-8 • ATHIRAPPILLY GATEWAY",
+            subLine = "THRISSUR DISTRICT • BAYS 1 - 10",
             motifStyle = 2
         ),
         GatewayBoardSpec(
             layer = TerminalSignLayers.TERM_GATE_GURUVAYUR,
-            bgTop = 0xFF8C1C14.toInt(), bgBottom = 0xFF4D0D08.toInt(),
-            accentBar = 0xFFFFCF3E.toInt(), borderCol = 0xFFFFE585.toInt(),
+            bgTop = 0xFF6B2820.toInt(), bgBottom = 0xFF4A1B15.toInt(),
+            accentBar = 0xFFDCC074.toInt(), borderCol = 0xFFECE0BE.toInt(),
             malTitle = "ഗുരുവായൂർ ബസ് സ്റ്റാൻഡ്",
             engTitle = "GURUVAYUR BUS STAND",
-            subLine = "PILGRIM CENTRAL TERMINAL • BAYS 1-10 • EAST NADA",
+            subLine = "THRISSUR DISTRICT • BAYS 1 - 10",
             motifStyle = 3
         ),
         GatewayBoardSpec(
             layer = TerminalSignLayers.TERM_GATE_SAKTHAN,
-            bgTop = 0xFF143C7C.toInt(), bgBottom = 0xFF0B224B.toInt(),
-            accentBar = 0xFFF2C230.toInt(), borderCol = 0xFFFFFFFF.toInt(),
+            bgTop = 0xFF263B59.toInt(), bgBottom = 0xFF18283E.toInt(),
+            accentBar = 0xFFD9C17E.toInt(), borderCol = 0xFFE8E4D8.toInt(),
             malTitle = "ശക്തൻ തമ്പുരാൻ ബസ് സ്റ്റാൻഡ്",
             engTitle = "SAKTHAN THAMPURAN BUS STAND",
-            subLine = "THRISSUR MUNICIPAL HUB • BLOCKS A-C • BAYS 1-8",
+            subLine = "THRISSUR CORPORATION • BAYS 1 - 10",
             motifStyle = 4
         ),
         GatewayBoardSpec(
             layer = TerminalSignLayers.TERM_GATE_VADAKKE,
-            bgTop = 0xFF7D2A1C.toInt(), bgBottom = 0xFF4A180F.toInt(),
-            accentBar = 0xFFE5CFA0.toInt(), borderCol = 0xFFF7EAD0.toInt(),
+            bgTop = 0xFF642D22.toInt(), bgBottom = 0xFF451D15.toInt(),
+            accentBar = 0xFFD9C7A3.toInt(), borderCol = 0xFFEBE2CE.toInt(),
             malTitle = "വടക്കേ ബസ് സ്റ്റാൻഡ്",
             engTitle = "VADAKKE BUS STAND",
-            subLine = "THRISSUR NORTH HUB • SWARAJ ROUND • BAYS 1-8",
+            subLine = "THRISSUR CORPORATION • BAYS 1 - 10",
             motifStyle = 5
         ),
         GatewayBoardSpec(
             layer = TerminalSignLayers.TERM_GATE_SHORANUR,
-            bgTop = 0xFF283440.toInt(), bgBottom = 0xFF151C24.toInt(),
-            accentBar = 0xFFF4C424.toInt(), borderCol = 0xFFF4C424.toInt(),
+            bgTop = 0xFF313B44.toInt(), bgBottom = 0xFF1F262C.toInt(),
+            accentBar = 0xFFD6B958.toInt(), borderCol = 0xFFE5DFC8.toInt(),
             malTitle = "ഷൊർണ്ണൂർ ബസ് സ്റ്റാൻഡ്",
             engTitle = "SHORANUR BUS STAND",
-            subLine = "RAILWAY INTERCHANGE TERMINAL • BAYS 1-6 • SRR FOB LINK",
+            subLine = "PALAKKAD - THRISSUR • BAYS 1 - 10",
             motifStyle = 6
         )
     )
@@ -333,6 +349,19 @@ internal object TerminalSignBaker {
         m[TerminalSignLayers.TERM_AUTO_TAXI_STAND] = SignMeta(TerminalSignLayers.TERM_AUTO_TAXI_STAND, "CIVIC", "ALL", "ഓട്ടോ & ടാക്സി സ്റ്റാൻഡ് | AUTO & TAXI STAND", true)
         m[TerminalSignLayers.TERM_TWO_WHEELER_PARKING] = SignMeta(TerminalSignLayers.TERM_TWO_WHEELER_PARKING, "CIVIC", "ALL", "ഇരുചക്ര പാർക്കിംഗ് | TWO-WHEELER PARKING", true)
         m[TerminalSignLayers.TERM_FOB_RAIL_LINK] = SignMeta(TerminalSignLayers.TERM_FOB_RAIL_LINK, "RAIL_BOARD", "SHORANUR", "റെയിൽവേ നടപ്പാലം | FOOT OVERBRIDGE TO SHORANUR JN", true)
+
+        for (bay in 1..10) {
+            val layer = TerminalSignLayers.TERM_BAY_POLE_1 + (bay - 1)
+            m[layer] = SignMeta(layer, "BUS_BOARD", "ALL", "ബേ $bay | BAY $bay", true)
+        }
+
+        m[TerminalSignLayers.TERM_SHOP_TEA] = SignMeta(TerminalSignLayers.TERM_SHOP_TEA, "SHOP", "ALL", "ചായക്കട & പലഹാരം | TEA & SNACKS", true)
+        m[TerminalSignLayers.TERM_SHOP_BAKERY] = SignMeta(TerminalSignLayers.TERM_SHOP_BAKERY, "SHOP", "ALL", "ബേക്കറി & സ്നാക്സ് | SNACKS & BAKERY", true)
+        m[TerminalSignLayers.TERM_SHOP_NEWS] = SignMeta(TerminalSignLayers.TERM_SHOP_NEWS, "SHOP", "ALL", "പത്രം & ബുക്സ് | NEWSPAPER & BOOKS", true)
+        m[TerminalSignLayers.TERM_SHOP_FRUITS] = SignMeta(TerminalSignLayers.TERM_SHOP_FRUITS, "SHOP", "ALL", "ഫ്രഷ് ഫ്രൂട്ട് സ്റ്റാൾ | FRUIT STALL", true)
+        m[TerminalSignLayers.TERM_SHOP_TICKET] = SignMeta(TerminalSignLayers.TERM_SHOP_TICKET, "CIVIC", "ALL", "ടിക്കറ്റ് & അന്വേഷണം | TICKET & ENQUIRY", true)
+        m[TerminalSignLayers.TERM_SHOP_COOLBAR] = SignMeta(TerminalSignLayers.TERM_SHOP_COOLBAR, "SHOP", "ALL", "കൂൾബാർ & ജ്യൂസ് | COOLBAR & JUICE", true)
+        m[TerminalSignLayers.TERM_SHOP_PARCEL] = SignMeta(TerminalSignLayers.TERM_SHOP_PARCEL, "SHOP", "ALL", "പാർസൽ & ലഗേജ് | PARCEL COUNTER", true)
     }
 
     fun uploadAllTerminalLayers(
@@ -465,16 +494,39 @@ internal object TerminalSignBaker {
             )
         }
         uploadLayer(TerminalSignLayers.TERM_FOB_RAIL_LINK)
+
+        // 10 Bay Pole Sign Plates (140..149)
+        for (bay in 1..10) {
+            val layer = TerminalSignLayers.TERM_BAY_POLE_1 + (bay - 1)
+            drawScaled { drawBayPoleSign(canvas, malFont, boldEngFont, bay) }
+            uploadLayer(layer)
+        }
+
+        // 7 Bus Stand Shop Fascia Boards (150..156)
+        data class TermShopSignSpec(val layer: Int, val bgTop: Int, val bgBot: Int, val accent: Int, val mal: String, val eng: String)
+        val shopSpecs = listOf(
+            TermShopSignSpec(TerminalSignLayers.TERM_SHOP_TEA, 0xFF5A3420.toInt(), 0xFF3E2214.toInt(), 0xFFE8C97A.toInt(), "ചായക്കട & പലഹാരം", "TEA & SNACKS"),
+            TermShopSignSpec(TerminalSignLayers.TERM_SHOP_BAKERY, 0xFF2E4E6E.toInt(), 0xFF1D3349.toInt(), 0xFFEBD28E.toInt(), "ബേക്കറി & സ്നാക്സ്", "SNACKS & BAKERY"),
+            TermShopSignSpec(TerminalSignLayers.TERM_SHOP_NEWS, 0xFF285240.toInt(), 0xFF193629.toInt(), 0xFFE8DFC0.toInt(), "പത്രം & ബുക്സ്", "NEWSPAPER & BOOKS"),
+            TermShopSignSpec(TerminalSignLayers.TERM_SHOP_FRUITS, 0xFF3B5A28.toInt(), 0xFF253B19.toInt(), 0xFFE8CA68.toInt(), "ഫ്രഷ് ഫ്രൂട്ട് സ്റ്റാൾ", "FRUIT STALL"),
+            TermShopSignSpec(TerminalSignLayers.TERM_SHOP_TICKET, 0xFF263B59.toInt(), 0xFF18283E.toInt(), 0xFFEAE2C8.toInt(), "ടിക്കറ്റ് & അന്വേഷണം", "TICKET & ENQUIRY"),
+            TermShopSignSpec(TerminalSignLayers.TERM_SHOP_COOLBAR, 0xFF215A64.toInt(), 0xFF143A41.toInt(), 0xFFECE6D0.toInt(), "കൂൾബാർ & ജ്യൂസ്", "COOLBAR & JUICE"),
+            TermShopSignSpec(TerminalSignLayers.TERM_SHOP_PARCEL, 0xFF5B3A29.toInt(), 0xFF3D261A.toInt(), 0xFFE4CFA0.toInt(), "പാർസൽ & ലഗേജ്", "PARCEL COUNTER")
+        )
+        for (sp in shopSpecs) {
+            drawScaled { drawShopFasciaBoard(canvas, malFont, boldEngFont, sp.bgTop, sp.bgBot, sp.accent, sp.mal, sp.eng) }
+            uploadLayer(sp.layer)
+        }
     }
 
     fun buildAllTerminalSignModels(): Map<String, SceneryModelAsset> {
         val out = LinkedHashMap<String, SceneryModelAsset>(64)
 
-        // 1. Large illuminated gateway name boards (8.2m x 1.85m)
+        // 1. Large illuminated gateway name boards (8.2m x 1.85m) + wall/fascia name plaques (7.2m x 1.25m)
         for (layer in TerminalSignLayers.TERM_GATE_TRIPRAYAR..TerminalSignLayers.TERM_GATE_SHORANUR) {
-            val mat = SceneryMatFlags.packMat(layer, SceneryMatFlags.EMISSIVE_SIGN)
+            val mat = SceneryMatFlags.packMat(layer, SceneryMatFlags.OPAQUE_MATTE)
             val mb = SceneryMeshBuilder(48, 36)
-            mb.addTexturedBox(-4.10f, 0f, -0.14f, 4.10f, 1.85f, 0.14f, mat, aoBottom = 1f, aoTop = 1f)
+            mb.addTexturedBox(-4.10f, 0f, -0.14f, 4.10f, 1.85f, 0.14f, mat, aoBottom = 0.88f, aoTop = 1f)
             val lod = mb.build()
             out[gatewayBoardModelId(layer)] = SceneryModelAsset(
                 id = gatewayBoardModelId(layer),
@@ -482,6 +534,17 @@ internal object TerminalSignBaker {
                 halfX = 4.15f, halfZ = 0.20f, heightY = 1.90f,
                 lod0 = lod, lod1 = lod,
                 lod0MaxDist = 180f, lod1MaxDist = 310f, maxDrawDist = 360f
+            )
+
+            val mbWall = SceneryMeshBuilder(32, 24)
+            mbWall.addTexturedBox(-3.60f, 0f, -0.05f, 3.60f, 1.25f, 0.05f, mat, aoBottom = 0.90f, aoTop = 1f)
+            val wallLod = mbWall.build()
+            out[wallNameBoardModelId(layer)] = SceneryModelAsset(
+                id = wallNameBoardModelId(layer),
+                atlasGroup = SceneryAtlasGroup.SIGNS_AND_POSTERS,
+                halfX = 3.65f, halfZ = 0.08f, heightY = 1.30f,
+                lod0 = wallLod, lod1 = wallLod,
+                lod0MaxDist = 170f, lod1MaxDist = 290f, maxDrawDist = 340f
             )
         }
 
@@ -541,6 +604,37 @@ internal object TerminalSignBaker {
                 halfX = 1.60f, halfZ = 0.10f, heightY = 0.82f,
                 lod0 = wallLod, lod1 = wallLod,
                 lod0MaxDist = 135f, lod1MaxDist = 230f, maxDrawDist = 270f
+            )
+        }
+
+        // 5. Bay Pole Sign Plates (BAY 1 .. BAY 10, 0.96m x 0.56m double-sided plate at y=2.55m)
+        for (bay in 1..10) {
+            val layer = TerminalSignLayers.TERM_BAY_POLE_1 + (bay - 1)
+            val mat = SceneryMatFlags.packMat(layer, SceneryMatFlags.OPAQUE_MATTE)
+            val mb = SceneryMeshBuilder(32, 24)
+            mb.addTexturedBox(-0.48f, 0f, -0.04f, 0.48f, 0.56f, 0.04f, mat, aoBottom = 0.90f, aoTop = 1f)
+            val lod = mb.build()
+            out[bayPolePlateModelId(bay)] = SceneryModelAsset(
+                id = bayPolePlateModelId(bay),
+                atlasGroup = SceneryAtlasGroup.SIGNS_AND_POSTERS,
+                halfX = 0.50f, halfZ = 0.06f, heightY = 0.60f,
+                lod0 = lod, lod1 = lod,
+                lod0MaxDist = 120f, lod1MaxDist = 200f, maxDrawDist = 240f
+            )
+        }
+
+        // 6. Terminal Shop Fascia Boards (3.6m x 0.72m)
+        for (layer in TerminalSignLayers.TERM_SHOP_TEA..TerminalSignLayers.TERM_SHOP_PARCEL) {
+            val mat = SceneryMatFlags.packMat(layer, SceneryMatFlags.OPAQUE_MATTE)
+            val mb = SceneryMeshBuilder(32, 24)
+            mb.addTexturedBox(-1.80f, 0f, -0.05f, 1.80f, 0.72f, 0.05f, mat, aoBottom = 0.90f, aoTop = 1f)
+            val lod = mb.build()
+            out[shopFasciaBoardModelId(layer)] = SceneryModelAsset(
+                id = shopFasciaBoardModelId(layer),
+                atlasGroup = SceneryAtlasGroup.SIGNS_AND_POSTERS,
+                halfX = 1.85f, halfZ = 0.08f, heightY = 0.76f,
+                lod0 = lod, lod1 = lod,
+                lod0MaxDist = 130f, lod1MaxDist = 220f, maxDrawDist = 260f
             )
         }
 
@@ -760,6 +854,83 @@ internal object TerminalSignBaker {
         p.color = secondaryText
         p.textSize = 19f
         drawFittedCentered(canvas, subLine, TEX_W * 0.5f, 222f, TEX_W - 44f, p, shadow = !darkText)
+    }
+
+    private fun drawBayPoleSign(
+        canvas: Canvas,
+        malFont: Typeface,
+        boldEngFont: Typeface,
+        bayNumber: Int
+    ) {
+        val p = Paint(PAINT_FLAGS)
+        p.color = 0xFF20364D.toInt()
+        canvas.drawRect(0f, 0f, TEX_W.toFloat(), TEX_H.toFloat(), p)
+
+        // Weathered white border & top header band
+        p.style = Paint.Style.STROKE
+        p.strokeWidth = 8f
+        p.color = 0xFFE6E3D8.toInt()
+        canvas.drawRoundRect(RectF(12f, 12f, TEX_W - 12f, TEX_H - 12f), 10f, 10f, p)
+
+        p.style = Paint.Style.FILL
+        p.color = 0xFFD9C074.toInt()
+        canvas.drawRect(18f, 18f, TEX_W - 18f, 82f, p)
+
+        p.textAlign = Paint.Align.CENTER
+        p.typeface = malFont
+        p.isFakeBoldText = true
+        p.color = 0xFF1A222B.toInt()
+        p.textSize = 38f
+        drawFittedCentered(canvas, "ബേ $bayNumber", TEX_W * 0.5f, 64f, TEX_W - 60f, p, shadow = false)
+        p.isFakeBoldText = false
+
+        p.typeface = boldEngFont
+        p.color = 0xFFF2F0E8.toInt()
+        p.textSize = 96f
+        drawFittedCentered(canvas, "BAY $bayNumber", TEX_W * 0.5f, 198f, TEX_W - 50f, p, shadow = true)
+    }
+
+    private fun drawShopFasciaBoard(
+        canvas: Canvas,
+        malFont: Typeface,
+        boldEngFont: Typeface,
+        bgTop: Int,
+        bgBot: Int,
+        accent: Int,
+        malTitle: String,
+        engTitle: String
+    ) {
+        val p = Paint(PAINT_FLAGS)
+        p.shader = LinearGradient(0f, 0f, 0f, TEX_H.toFloat(), bgTop, bgBot, Shader.TileMode.CLAMP)
+        canvas.drawRect(0f, 0f, TEX_W.toFloat(), TEX_H.toFloat(), p)
+        p.shader = null
+
+        p.style = Paint.Style.STROKE
+        p.strokeWidth = 6f
+        p.color = accent
+        canvas.drawRect(10f, 10f, TEX_W - 10f, TEX_H - 10f, p)
+
+        // Subtle rivet dots at corners
+        p.style = Paint.Style.FILL
+        p.color = 0xFFB0B4B8.toInt()
+        for (rx in floatArrayOf(22f, TEX_W - 22f)) {
+            for (ry in floatArrayOf(22f, TEX_H - 22f)) {
+                canvas.drawCircle(rx, ry, 4f, p)
+            }
+        }
+
+        p.textAlign = Paint.Align.CENTER
+        p.typeface = malFont
+        p.isFakeBoldText = true
+        p.color = accent
+        p.textSize = 48f
+        drawFittedCentered(canvas, malTitle, TEX_W * 0.5f, 104f, TEX_W - 52f, p, shadow = true)
+        p.isFakeBoldText = false
+
+        p.typeface = boldEngFont
+        p.color = 0xFFF2EFE6.toInt()
+        p.textSize = 54f
+        drawFittedCentered(canvas, engTitle, TEX_W * 0.5f, 196f, TEX_W - 52f, p, shadow = true)
     }
 
     private fun fitPaint(text: String, maxW: Float, paint: Paint) {

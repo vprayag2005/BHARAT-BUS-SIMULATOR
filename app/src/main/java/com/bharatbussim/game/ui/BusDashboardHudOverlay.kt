@@ -581,6 +581,10 @@ fun BusDashboardHudOverlay(
                 onGoHere = { viewModel.teleportToTerminalEntry(it) },
                 onFreeCamera = { viewModel.enterTerminalFreeCamera(it) },
                 onClearNavigation = { viewModel.clearTerminalNavigation() },
+                onSelectLandmark = { landmarkId ->
+                    viewModel.setBusStandsModalVisible(false)
+                    viewModel.teleportToLandmark(landmarkId)
+                },
                 onClose = { viewModel.setBusStandsModalVisible(false) }
             )
         }

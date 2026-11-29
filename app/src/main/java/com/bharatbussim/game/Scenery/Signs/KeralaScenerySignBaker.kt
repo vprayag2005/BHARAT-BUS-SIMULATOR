@@ -158,7 +158,12 @@ internal object SignAtlasLayers {
     const val Z5_SIGN_TPR_SRIRAMA_GHAT_FISH = 108
     const val Z5_SIGN_KTP_NW3_MOOTHAKUNNAM = 109
 
-    const val TOTAL_LAYERS = TerminalSignLayers.TOTAL_LAYERS_WITH_TERMINALS
+    const val MEDIAN_SIGN_KEEP_LEFT = TerminalSignLayers.TOTAL_LAYERS_WITH_TERMINALS
+    const val MEDIAN_SIGN_SPEED_80 = TerminalSignLayers.TOTAL_LAYERS_WITH_TERMINALS + 1
+    const val MEDIAN_SIGN_UTURN_AHEAD = TerminalSignLayers.TOTAL_LAYERS_WITH_TERMINALS + 2
+    const val MEDIAN_SIGN_CHEVRON = TerminalSignLayers.TOTAL_LAYERS_WITH_TERMINALS + 3
+
+    const val TOTAL_LAYERS = TerminalSignLayers.TOTAL_LAYERS_WITH_TERMINALS + 4
 }
 
 internal data class SignMeta(
@@ -492,6 +497,10 @@ internal object KeralaScenerySignBaker {
         m[SignAtlasLayers.Z5_SIGN_TPR_SRIRAMA_GHAT_FISH] = SignMeta(SignAtlasLayers.Z5_SIGN_TPR_SRIRAMA_GHAT_FISH, "LANDMARK", "TRIPRAYAR", "തൃപ്രയാർ ശ്രീരാമ ക്ഷേത്രം & കനോലി ജെട്ടി | TRIPRAYAR GHAT", true)
         m[SignAtlasLayers.Z5_SIGN_KTP_NW3_MOOTHAKUNNAM] = SignMeta(SignAtlasLayers.Z5_SIGN_KTP_NW3_MOOTHAKUNNAM, "PWD_DIR", "KOTTAPURAM", "കോട്ടപ്പുറം NW-3 പാലം & മൂത്തകുന്നം | KOTTAPURAM LAGOON NH 66", true)
         TerminalSignBaker.populateCatalog(m)
+        m[SignAtlasLayers.MEDIAN_SIGN_KEEP_LEFT] = SignMeta(SignAtlasLayers.MEDIAN_SIGN_KEEP_LEFT, "PWD_DIR", "HIGHWAY", "ഇടതുവശം ചേർന്ന് പോവുക | KEEP LEFT", false)
+        m[SignAtlasLayers.MEDIAN_SIGN_SPEED_80] = SignMeta(SignAtlasLayers.MEDIAN_SIGN_SPEED_80, "PWD_DIR", "HIGHWAY", "വേഗത പരിധി 80 km/h | SPEED LIMIT 80", false)
+        m[SignAtlasLayers.MEDIAN_SIGN_UTURN_AHEAD] = SignMeta(SignAtlasLayers.MEDIAN_SIGN_UTURN_AHEAD, "PWD_DIR", "HIGHWAY", "യു-ടേൺ മുന്നിൽ | U-TURN AHEAD", true)
+        m[SignAtlasLayers.MEDIAN_SIGN_CHEVRON] = SignMeta(SignAtlasLayers.MEDIAN_SIGN_CHEVRON, "PWD_DIR", "HIGHWAY", "മീഡിയൻ ഹസാർഡ് ഷെവ്റോൺ | MEDIAN HAZARD CHEVRON", false)
         m
     }
 
@@ -1403,6 +1412,60 @@ internal object KeralaScenerySignBaker {
             drawScaled = ::drawScaled,
             uploadLayer = ::uploadLayer
         )
+
+        drawScaled {
+            drawPwdDirectionBoard(
+                canvas, malFont, boldEngFont,
+                bgCol = 0xFF0E4B8A.toInt(),
+                row1Mal = "ഇടതുവശം ചേർന്ന് പോവുക", row1Eng = "↙  KEEP LEFT  •  DIVIDED CARRIAGEWAY",
+                row2Mal = "വലതുവശം കയറരുത്", row2Eng = "NH 544 / NH 66  •  DO NOT CROSS MEDIAN",
+                row3Mal = "KERALA NHAI", row3Eng = "MINISTRY OF ROAD TRANSPORT"
+            )
+        }
+        uploadLayer(SignAtlasLayers.MEDIAN_SIGN_KEEP_LEFT)
+
+        drawScaled {
+            drawPwdDirectionBoard(
+                canvas, malFont, boldEngFont,
+                bgCol = 0xFF145E32.toInt(),
+                row1Mal = "വേഗത പരിധി  •  80 KM/H", row1Eng = "MAXIMUM SPEED LIMIT  80  KM/H",
+                row2Mal = "ബസ് / ഹെവി വാഹനങ്ങൾ  65 KM/H", row2Eng = "BUS / HEAVY VEHICLES  65 KM/H • LANE 1-2",
+                row3Mal = "6-വരി ദേശീയപാത", row3Eng = "6-LANE NATIONAL HIGHWAY"
+            )
+        }
+        uploadLayer(SignAtlasLayers.MEDIAN_SIGN_SPEED_80)
+
+        drawScaled {
+            drawPwdDirectionBoard(
+                canvas, malFont, boldEngFont,
+                bgCol = 0xFF145E32.toInt(),
+                row1Mal = "യു-ടേൺ മുന്നിൽ  100 M", row1Eng = "↶  U-TURN OPENING AHEAD  100 M",
+                row2Mal = "വേഗത കുറച്ച് വലതുവരിയിലേക്ക്", row2Eng = "SLOW DOWN & MERGE RIGHT CAREFULLY",
+                row3Mal = "മീഡിയൻ ഓപ്പണിംഗ്", row3Eng = "MEDIAN OPENING • CHECK ONCOMING TRAFFIC"
+            )
+        }
+        uploadLayer(SignAtlasLayers.MEDIAN_SIGN_UTURN_AHEAD)
+
+        drawScaled {
+            val bg = Paint().apply { color = 0xFFF2C21A.toInt(); style = Paint.Style.FILL }
+            canvas.drawRect(0f, 0f, TEX_W.toFloat(), TEX_H.toFloat(), bg)
+            val dark = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF181A1F.toInt(); style = Paint.Style.FILL }
+            for (k in -1..4) {
+                val x = k * 110f
+                val path = android.graphics.Path().apply {
+                    moveTo(x, 0f)
+                    lineTo(x + 54f, 0f)
+                    lineTo(x + 125f, TEX_H * 0.5f)
+                    lineTo(x + 54f, TEX_H.toFloat())
+                    lineTo(x, TEX_H.toFloat())
+                    lineTo(x + 71f, TEX_H * 0.5f)
+                    close()
+                }
+                canvas.drawPath(path, dark)
+            }
+            addSignWeathering(canvas, 9912L)
+        }
+        uploadLayer(SignAtlasLayers.MEDIAN_SIGN_CHEVRON)
 
         bmp.recycle()
 

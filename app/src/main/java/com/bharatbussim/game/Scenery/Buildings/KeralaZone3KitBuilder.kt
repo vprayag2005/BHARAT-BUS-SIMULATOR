@@ -133,8 +133,9 @@ internal object KeralaZone3KitBuilder {
             val r = road ?: return
             val f = r.frames.minByOrNull { abs(it.pos.z - targetZ) } ?: return
             if (abs(f.pos.z - targetZ) > 35f) return
-            // Step cleanly OUTSIDE the 5.5m service roads where service roads exist!
-            val serviceRoadClear = if (isInNh544ServiceRoadBand(f.pos.z)) 11.2f else 3.8f
+            // Step cleanly OUTSIDE any parallel 5.65m service road + platform!
+            val svcExt = com.bharatbussim.game.ui.KeralaMedianAndServiceBuilder.serviceRoadSideExtentM(r, f, sideSign)
+            val serviceRoadClear = kotlin.math.max(if (isInNh544ServiceRoadBand(f.pos.z)) 11.2f else 3.8f, svcExt + 1.2f)
             val off = f.halfWidthM + serviceRoadClear + extraClearance + halfZ * scale
             val px = f.pos.x + f.right.x * sideSign * off
             val pz = f.pos.z + f.right.z * sideSign * off
@@ -489,21 +490,25 @@ internal object KeralaZone3KitBuilder {
         // Tall NH 544 Highway Flex Hoardings (with real bilingual hoarding panels mounted at Y = 5.45m!)
         val hoardingSites = listOf(
             Triple(nhNorth, -520f, SignAtlasLayers.Z3_HOARDING_NH544_FURNITURE_TILES),
+            Triple(nhNorth, -760f, SignAtlasLayers.Z1_HOARDING_SWARAJ_GOLD),
             Triple(nhNorth, -1040f, SignAtlasLayers.Z1_HOARDING_SWARAJ_SILKS),
             Triple(nhNorth, -1585f, SignAtlasLayers.Z3_SIGN_PALIYEKKARA_HIGHWAY_HOTEL),
             Triple(nhSouth, -1955f, SignAtlasLayers.Z3_HOARDING_NH544_FURNITURE_TILES),
             Triple(nhSouth, -2640f, SignAtlasLayers.Z1_HOARDING_SWARAJ_GOLD),
+            Triple(nhSouth, -2960f, SignAtlasLayers.Z3_HOARDING_NH544_FURNITURE_TILES),
             Triple(nhSouth, -3260f, SignAtlasLayers.Z3_HOARDING_NH544_FURNITURE_TILES),
             Triple(nhSouth, -3740f, SignAtlasLayers.Z3_SIGN_PALIYEKKARA_HIGHWAY_HOTEL),
+            Triple(nhSouth, -4010f, SignAtlasLayers.Z1_HOARDING_SWARAJ_SILKS),
             Triple(nhSouth, -4160f, SignAtlasLayers.Z3_HOARDING_NH544_FURNITURE_TILES),
-            Triple(nhSouth, -4560f, SignAtlasLayers.Z3_SIGN_CHALAKUDY_BUS_BAY)
+            Triple(nhSouth, -4560f, SignAtlasLayers.Z3_SIGN_CHALAKUDY_BUS_BAY),
+            Triple(nhSouth, -5415f, SignAtlasLayers.Z3_HOARDING_NH544_FURNITURE_TILES)
         )
         for ((idx, site) in hoardingSites.withIndex()) {
             val (road, hz, signLayer) = site
             val r = road ?: continue
             val f = r.frames.minByOrNull { abs(it.pos.z - hz) } ?: continue
             val side = if (idx % 2 == 0) 1f else -1f
-            val servicePad = if (isInNh544ServiceRoadBand(f.pos.z)) 12.2f else 5.2f
+            val servicePad = if (isInNh544ServiceRoadBand(f.pos.z)) 13.4f else 5.4f
             val hx = f.pos.x + f.right.x * side * (f.halfWidthM + servicePad)
             val hzPos = f.pos.z + f.right.z * side * (f.halfWidthM + servicePad)
             if (!isRoadClear(hx, hzPos, 4.0f) || !isClearOfFuel(hx, hzPos, 52f)) continue

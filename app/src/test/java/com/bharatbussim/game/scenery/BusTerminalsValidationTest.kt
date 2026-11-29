@@ -238,11 +238,11 @@ class BusTerminalsValidationTest {
             defects.add("Sakthan Bay 1 default spawn hit ${spawnRes.obstacleLabel}")
         }
 
-        // 6. Verify preserved Sakthan Red-Brick Clock Tower (-27.2, -146.5) IS solid & collides when hit!
-        val clockHit = ThrissurCollisionSystem.resolveBusCollision(
-            Vec3(-27.2f, 0.06f, -146.5f), 0f, 0f, 5f
+        // 6. Verify Sakthan compound wall is solid when hit
+        val wallHit = ThrissurCollisionSystem.resolveBusCollision(
+            Vec3(18.0f, 0.06f, -136.0f), 0f, 0f, 5f
         )
-        assertTrue("Preserved Sakthan Clock Tower must remain solid", clockHit.hit)
+        assertTrue("Sakthan compound boundary wall must remain solid", wallHit.hit)
 
         if (defects.isNotEmpty()) {
             fail("Terminal collision defects (${defects.size}):\n" + defects.joinToString("\n"))

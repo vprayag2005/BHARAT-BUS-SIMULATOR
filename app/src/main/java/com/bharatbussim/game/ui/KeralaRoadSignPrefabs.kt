@@ -311,7 +311,9 @@ internal object KeralaRoadSignPrefabs {
                 val f = frames[idx]
                 val (fwd, right) = trafficBasis(f, cfg.travelDir)
                 // Left side of approaching traffic = -right
-                val innerDist = f.halfWidthM + 2.45f + extraShift
+                val leftSideSign = if (cfg.travelDir > 0) -1f else +1f
+                val svcLeft = KeralaMedianAndServiceBuilder.serviceRoadSideExtentM(road, f, leftSideSign)
+                val innerDist = f.halfWidthM + (if (svcLeft > 0.25f) svcLeft + 1.45f else 2.45f) + extraShift
                 val outerDist = innerDist + boardW
                 val lv = Vec3(f.pos.x - right.x * outerDist, f.pos.y, f.pos.z - right.z * outerDist)
                 val rv = Vec3(f.pos.x - right.x * innerDist, f.pos.y, f.pos.z - right.z * innerDist)
@@ -579,7 +581,11 @@ internal object KeralaRoadSignPrefabs {
                 // Never place overhead gantry mid-ramp on an elevated bridge span
                 if (f.pos.y > 0.35f) continue
                 val (fwd, right) = trafficBasis(f, cfg.travelDir)
-                val span = f.halfWidthM + 2.85f + extraSpan
+                val maxSvc = kotlin.math.max(
+                    KeralaMedianAndServiceBuilder.serviceRoadSideExtentM(road, f, -1f),
+                    KeralaMedianAndServiceBuilder.serviceRoadSideExtentM(road, f, +1f)
+                )
+                val span = f.halfWidthM + (if (maxSvc > 0.25f) maxSvc + 1.45f else 2.85f) + extraSpan
                 val lc = Vec3(f.pos.x - right.x * span, f.pos.y, f.pos.z - right.z * span)
                 val rc = Vec3(f.pos.x + right.x * span, f.pos.y, f.pos.z + right.z * span)
 
@@ -852,7 +858,9 @@ internal object KeralaRoadSignPrefabs {
                 val idx = (baseIdx + delta).coerceIn(2, frames.size - 3)
                 val f = frames[idx]
                 val (fwd, right) = trafficBasis(f, cfg.travelDir)
-                val innerDist = f.halfWidthM + 2.15f + extraShift
+                val leftSideSign = if (cfg.travelDir > 0) -1f else +1f
+                val svcLeft = KeralaMedianAndServiceBuilder.serviceRoadSideExtentM(road, f, leftSideSign)
+                val innerDist = f.halfWidthM + (if (svcLeft > 0.25f) svcLeft + 1.45f else 2.15f) + extraShift
                 val outerDist = innerDist + boardW
                 val lv = Vec3(f.pos.x - right.x * outerDist, f.pos.y, f.pos.z - right.z * outerDist)
                 val rv = Vec3(f.pos.x - right.x * innerDist, f.pos.y, f.pos.z - right.z * innerDist)

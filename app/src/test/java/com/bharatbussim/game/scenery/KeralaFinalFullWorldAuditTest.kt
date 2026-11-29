@@ -503,6 +503,10 @@ class KeralaFinalFullWorldAuditTest {
                     id == KeralaZone3KitBuilder.MODEL_RIVER_VALLAM_BOAT -> {
                         inst.baseY in -0.05f..0.15f
                     }
+                    id.startsWith("median_") -> {
+                        val roadY = ShoranurRailwaySystem.computeRoadSurfaceY(inst.cx, inst.cz)
+                        inst.baseY in (roadY - 0.05f)..(roadY + 0.95f)
+                    }
                     else -> abs(inst.baseY - groundY) <= 0.10f
                 }
                 if (inst.baseY.isNaN() || !diffOk) {
@@ -787,7 +791,7 @@ class KeralaFinalFullWorldAuditTest {
         val clearSpots = listOf(
             "Kuthiran Left Tube" to Triple(Vec3(2600f, ShoranurRailwaySystem.computeRoadSurfaceY(2600f, Zone2Nh544KuthiranRenderer.KUTHIRAN_LEFT_CENTER_Z), Zone2Nh544KuthiranRenderer.KUTHIRAN_LEFT_CENTER_Z), (PI * 0.5).toFloat(), 1f),
             "Kuthiran Right Tube" to Triple(Vec3(2600f, ShoranurRailwaySystem.computeRoadSurfaceY(2600f, Zone2Nh544KuthiranRenderer.KUTHIRAN_RIGHT_CENTER_Z), Zone2Nh544KuthiranRenderer.KUTHIRAN_RIGHT_CENTER_Z), (-PI * 0.5).toFloat(), 1f),
-            "Ollur ROB Center" to Triple(Vec3(Zone3Nh544SouthRenderer.ollurRobCenterXAt(-1430f), ShoranurRailwaySystem.computeRoadSurfaceY(Zone3Nh544SouthRenderer.ollurRobCenterXAt(-1430f), -1430f), -1430f), PI.toFloat(), 1f),
+            "Ollur ROB Lane 2" to Triple(Vec3(Zone3Nh544SouthRenderer.ollurRobCenterXAt(-1430f) - 7.0f, ShoranurRailwaySystem.computeRoadSurfaceY(Zone3Nh544SouthRenderer.ollurRobCenterXAt(-1430f) - 7.0f, -1430f), -1430f), PI.toFloat(), 1f),
             "Paliyekkara FASTag Lane 6" to Triple(Vec3(Zone3Nh544SouthRenderer.TOLL_CENTER_X + 2.6f, 0.06f, Zone3Nh544SouthRenderer.TOLL_CENTER_Z), 0f, 1f),
             "Nattika FASTag Lane 5" to Triple(Vec3(Zone5Nh66CoastalRenderer.NATTIKA_CENTER_X + 2.6f, 0.06f, Zone5Nh66CoastalRenderer.NATTIKA_CENTER_Z), 0f, 1f)
         )

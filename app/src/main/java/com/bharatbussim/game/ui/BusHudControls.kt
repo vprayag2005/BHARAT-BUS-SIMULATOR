@@ -1118,6 +1118,7 @@ internal fun KeralaGpsMinimap(
     onTapMap: () -> Unit
 ) {
     val roadPath = remember { Path() }
+    val dividedRoadPath = remember { Path() }
     val activePath = remember { Path() }
     val leftFacet = remember { Path() }
     val rightFacet = remember { Path() }
@@ -1126,6 +1127,8 @@ internal fun KeralaGpsMinimap(
     var roadAabbs: FloatArray = remember { FloatArray(0) }
     var cachedDensityForStroke = remember { -1f }
     var roadStroke = remember { Stroke(width = 8f, cap = StrokeCap.Round, join = StrokeJoin.Round) }
+    var dividedCasingStroke = remember { Stroke(width = 14f, cap = StrokeCap.Round, join = StrokeJoin.Round) }
+    var medianLineStroke = remember { Stroke(width = 2.5f, cap = StrokeCap.Butt, join = StrokeJoin.Round) }
     var activeRoadStroke = remember { Stroke(width = 12f, cap = StrokeCap.Round, join = StrokeJoin.Round) }
     val navPath = remember { Path() }
     val termLabelPaint = remember {
@@ -1248,10 +1251,13 @@ internal fun KeralaGpsMinimap(
                 if (cachedDensityForStroke != density) {
                     cachedDensityForStroke = density
                     roadStroke = Stroke(width = 4.2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                    dividedCasingStroke = Stroke(width = 7.4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                    medianLineStroke = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Butt, join = StrokeJoin.Round)
                     activeRoadStroke = Stroke(width = 6.0.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
                 }
 
                 roadPath.reset()
+                dividedRoadPath.reset()
                 activePath.reset()
 
                 val minXBound = -80f
@@ -1270,7 +1276,11 @@ internal fun KeralaGpsMinimap(
                     val pts = road.points
                     val nPts = pts.size
                     if (nPts < 2) continue
-                    val targetPath = if (rIdx == state.activeRoadIndex) activePath else roadPath
+                    val targetPath = when {
+                        rIdx == state.activeRoadIndex -> activePath
+                        road.divided -> dividedRoadPath
+                        else -> roadPath
+                    }
                     val step = if (nPts > 40) 3 else 1
 
                     val p0 = pts[0]
@@ -1306,7 +1316,12 @@ internal fun KeralaGpsMinimap(
                     }
                 }
 
-                // Glowing blue OSM road strokes matching the reference minimap
+                // Glowing blue OSM road strokes + dual-carriageway central median on divided highways
+                drawPath(
+                    path = dividedRoadPath,
+                    color = Color(0xFF3F84CC),
+                    style = dividedCasingStroke
+                )
                 drawPath(
                     path = roadPath,
                     color = Color(0xFF3B76B8),
@@ -1317,6 +1332,18 @@ internal fun KeralaGpsMinimap(
                     color = Color(0xFF5FA8F5),
                     style = activeRoadStroke
                 )
+                drawPath(
+                    path = dividedRoadPath,
+                    color = Color(0xFF131D2B),
+                    style = medianLineStroke
+                )
+                if (state.activeRoadIndex in state.roads.indices && state.roads[state.activeRoadIndex].divided) {
+                    drawPath(
+                        path = activePath,
+                        color = Color(0xFF131D2B),
+                        style = medianLineStroke
+                    )
+                }
 
                 // Active Bus Terminal Navigation Route Line
                 if (state.activeNavRoutePts.size >= 2) {

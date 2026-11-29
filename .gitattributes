@@ -1,6 +1,9 @@
 # Auto-detect text files and normalize line endings
 * text=auto
 
+# Compiled binary mesh & asset files (never perform text/EOL conversion)
+*.bin binary
+
 # Unity YAML files (Assets, Scenes, Prefabs)
 *.cs diff=csharp text
 *.cginc text

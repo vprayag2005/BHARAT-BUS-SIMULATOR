@@ -208,29 +208,29 @@ object ThrissurCollisionSystem {
         // 2-Storey Paliakkara Toll Admin & Control Building (East of East Bypass Lane)
         addAabb(1047.5f, tollZ - 18.0f, 1061.5f, tollZ + 14.0f, ImpactMaterial.CONCRETE_BUILDING, "Paliakkara Toll Admin Building")
 
-        // Ollur Railway Overbridge (ROB) Side Parapets (strictly outside 20m road deck along ROAD_NH544_MANNUTHY_TO_PALIYEKKARA)
+        // Ollur Railway Overbridge (ROB) Side Parapets & Median (outside 27.6m 6-lane ROB deck)
         val ollurLeftParapet = listOf(
-            Pair(955.65f - 10.45f, -1330.0f),
-            Pair(958.85f - 10.45f, -1430.0f),
-            Pair(962.05f - 10.45f, -1530.0f)
+            Pair(955.65f - 14.20f, -1330.0f),
+            Pair(958.85f - 14.20f, -1430.0f),
+            Pair(962.05f - 14.20f, -1530.0f)
         )
         val ollurRightParapet = listOf(
-            Pair(955.65f + 10.45f, -1330.0f),
-            Pair(958.85f + 10.45f, -1430.0f),
-            Pair(962.05f + 10.45f, -1530.0f)
+            Pair(955.65f + 14.20f, -1330.0f),
+            Pair(958.85f + 14.20f, -1430.0f),
+            Pair(962.05f + 14.20f, -1530.0f)
         )
-        addWallPolyline(ollurLeftParapet, 0.35f, ImpactMaterial.STONE_WALL, "Ollur ROB Parapet")
-        addWallPolyline(ollurRightParapet, 0.35f, ImpactMaterial.STONE_WALL, "Ollur ROB Parapet")
+        addWallPolyline(ollurLeftParapet, 0.38f, ImpactMaterial.STONE_WALL, "Ollur ROB Parapet")
+        addWallPolyline(ollurRightParapet, 0.38f, ImpactMaterial.STONE_WALL, "Ollur ROB Parapet")
 
         // Kurumali River Bridge (Puthukkad, X = 1366.0, Z = -2120..-2380) Side Parapets & Central Median Barrier
-        addWallPolyline(listOf(Pair(1366.0f - 10.40f, -2120.0f), Pair(1366.0f - 10.40f, -2380.0f)), 0.35f, ImpactMaterial.STONE_WALL, "Kurumali Bridge Parapet")
-        addWallPolyline(listOf(Pair(1366.0f + 10.40f, -2120.0f), Pair(1366.0f + 10.40f, -2380.0f)), 0.35f, ImpactMaterial.STONE_WALL, "Kurumali Bridge Parapet")
-        addWallPolyline(listOf(Pair(1366.0f, -2125.0f), Pair(1366.0f, -2375.0f)), 0.34f, ImpactMaterial.STONE_WALL, "Kurumali Bridge Median")
+        addWallPolyline(listOf(Pair(1366.0f - 14.25f, -2120.0f), Pair(1366.0f - 14.25f, -2380.0f)), 0.38f, ImpactMaterial.STONE_WALL, "Kurumali Bridge Parapet")
+        addWallPolyline(listOf(Pair(1366.0f + 14.25f, -2120.0f), Pair(1366.0f + 14.25f, -2380.0f)), 0.38f, ImpactMaterial.STONE_WALL, "Kurumali Bridge Parapet")
+        addWallPolyline(listOf(Pair(1366.0f, -2125.0f), Pair(1366.0f, -2375.0f)), 0.42f, ImpactMaterial.STONE_WALL, "Kurumali Bridge Median")
 
         // 280m Chalakudy River Bridge (X = 2596.0, Z = -4840..-5240) Side Parapets & Central Median Barrier
-        addWallPolyline(listOf(Pair(2596.0f - 10.40f, -4840.0f), Pair(2596.0f - 10.40f, -5240.0f)), 0.35f, ImpactMaterial.STONE_WALL, "Chalakudy Bridge Parapet")
-        addWallPolyline(listOf(Pair(2596.0f + 10.40f, -4840.0f), Pair(2596.0f + 10.40f, -5240.0f)), 0.35f, ImpactMaterial.STONE_WALL, "Chalakudy Bridge Parapet")
-        addWallPolyline(listOf(Pair(2596.0f, -4845.0f), Pair(2596.0f, -5235.0f)), 0.34f, ImpactMaterial.STONE_WALL, "Chalakudy Bridge Median")
+        addWallPolyline(listOf(Pair(2596.0f - 14.25f, -4840.0f), Pair(2596.0f - 14.25f, -5240.0f)), 0.38f, ImpactMaterial.STONE_WALL, "Chalakudy Bridge Parapet")
+        addWallPolyline(listOf(Pair(2596.0f + 14.25f, -4840.0f), Pair(2596.0f + 14.25f, -5240.0f)), 0.38f, ImpactMaterial.STONE_WALL, "Chalakudy Bridge Parapet")
+        addWallPolyline(listOf(Pair(2596.0f, -4845.0f), Pair(2596.0f, -5235.0f)), 0.42f, ImpactMaterial.STONE_WALL, "Chalakudy Bridge Median")
 
         // =====================================================================
         // 5B. ZONE 4: ENAMAVU REGULATOR BRIDGE & BHARATHAPPUZHA BRIDGES (preserved)
@@ -260,19 +260,20 @@ object ThrissurCollisionSystem {
         addCircle(natX - 39.2f, natZ + 15.0f, 0.55f, ImpactMaterial.METAL_SIGN_POLE, "Nattika Toll High-Mast")
         addCircle(natX + 39.2f, natZ + 15.0f, 0.55f, ImpactMaterial.METAL_SIGN_POLE, "Nattika Toll High-Mast")
 
-        // Chettuva Backwaters Bridge Side Parapets & Central Median Divider (X = -3664.0 ± 11.35m, Z = 35..395)
-        addWallPolyline(listOf(Pair(-3664.0f - 11.35f, 35.0f), Pair(-3664.0f - 11.35f, 395.0f)), 0.34f, ImpactMaterial.STONE_WALL, "Chettuva Bridge Parapet")
-        addWallPolyline(listOf(Pair(-3664.0f + 11.35f, 35.0f), Pair(-3664.0f + 11.35f, 395.0f)), 0.34f, ImpactMaterial.STONE_WALL, "Chettuva Bridge Parapet")
-        addWallPolyline(listOf(Pair(-3664.0f, 40.0f), Pair(-3664.0f, 390.0f)), 0.28f, ImpactMaterial.STONE_WALL, "Chettuva Bridge Median")
+        // Chettuva Backwaters Bridge Side Parapets & Central Median Divider (X = -3664.0 ± 14.25m, Z = 35..395)
+        addWallPolyline(listOf(Pair(-3664.0f - 14.25f, 35.0f), Pair(-3664.0f - 14.25f, 395.0f)), 0.38f, ImpactMaterial.STONE_WALL, "Chettuva Bridge Parapet")
+        addWallPolyline(listOf(Pair(-3664.0f + 14.25f, 35.0f), Pair(-3664.0f + 14.25f, 395.0f)), 0.38f, ImpactMaterial.STONE_WALL, "Chettuva Bridge Parapet")
+        addWallPolyline(listOf(Pair(-3664.0f, 40.0f), Pair(-3664.0f, 390.0f)), 0.34f, ImpactMaterial.STONE_WALL, "Chettuva Bridge Median")
 
-        // Triprayar Canoli Canal Bridge Side Parapets (X = -2220.0 ± 11.35m)
-        addWallPolyline(listOf(Pair(-2220.0f - 11.35f, -2555.0f), Pair(-2220.0f - 11.35f, -2765.0f)), 0.34f, ImpactMaterial.STONE_WALL, "Triprayar Canal Bridge Parapet")
-        addWallPolyline(listOf(Pair(-2220.0f + 11.35f, -2555.0f), Pair(-2220.0f + 11.35f, -2765.0f)), 0.34f, ImpactMaterial.STONE_WALL, "Triprayar Canal Bridge Parapet")
+        // Triprayar Canoli Canal Bridge Side Parapets & Central Median (X = -2220.0 ± 14.25m)
+        addWallPolyline(listOf(Pair(-2220.0f - 14.25f, -2555.0f), Pair(-2220.0f - 14.25f, -2765.0f)), 0.38f, ImpactMaterial.STONE_WALL, "Triprayar Canal Bridge Parapet")
+        addWallPolyline(listOf(Pair(-2220.0f + 14.25f, -2555.0f), Pair(-2220.0f + 14.25f, -2765.0f)), 0.38f, ImpactMaterial.STONE_WALL, "Triprayar Canal Bridge Parapet")
+        addWallPolyline(listOf(Pair(-2220.0f, -2560.0f), Pair(-2220.0f, -2760.0f)), 0.34f, ImpactMaterial.STONE_WALL, "Triprayar Canal Bridge Median")
 
-        // Kottapuram / Kodungallur NW-3 Bridge Side Parapets & Central Median (X = -1520.0 ± 11.35m)
-        addWallPolyline(listOf(Pair(-1520.0f - 11.35f, -3780.0f), Pair(-1520.0f - 11.35f, -4320.0f)), 0.34f, ImpactMaterial.STONE_WALL, "Kottapuram Bridge Parapet")
-        addWallPolyline(listOf(Pair(-1520.0f + 11.35f, -3780.0f), Pair(-1520.0f + 11.35f, -4320.0f)), 0.34f, ImpactMaterial.STONE_WALL, "Kottapuram Bridge Parapet")
-        addWallPolyline(listOf(Pair(-1520.0f, -3785.0f), Pair(-1520.0f, -4315.0f)), 0.30f, ImpactMaterial.STONE_WALL, "Kottapuram Bridge Median")
+        // Kottapuram / Kodungallur NW-3 Bridge Side Parapets & Central Median (X = -1520.0 ± 14.25m)
+        addWallPolyline(listOf(Pair(-1520.0f - 14.25f, -3780.0f), Pair(-1520.0f - 14.25f, -4320.0f)), 0.38f, ImpactMaterial.STONE_WALL, "Kottapuram Bridge Parapet")
+        addWallPolyline(listOf(Pair(-1520.0f + 14.25f, -3780.0f), Pair(-1520.0f + 14.25f, -4320.0f)), 0.38f, ImpactMaterial.STONE_WALL, "Kottapuram Bridge Parapet")
+        addWallPolyline(listOf(Pair(-1520.0f, -3785.0f), Pair(-1520.0f, -4315.0f)), 0.36f, ImpactMaterial.STONE_WALL, "Kottapuram Bridge Median")
 
         // =====================================================================
         // 6. WADAKKANCHERY ROB & SHORANUR JUNCTION RAILWAY STATION (preserved)

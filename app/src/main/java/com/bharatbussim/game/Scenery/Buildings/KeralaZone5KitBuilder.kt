@@ -178,7 +178,8 @@ internal object KeralaZone5KitBuilder {
             } ?: return false
             val axisErr = if (isNh66) abs(f.pos.z - targetZ) else abs(f.pos.x - targetX)
             if (axisErr > 40f || f.pos.y > 0.35f) return false
-            val servicePad = if (isNh66 && isNh66ServiceRoadStretch(f.pos.z, f.pos.y)) 9.2f else 0f
+            val svcExt = com.bharatbussim.game.ui.KeralaMedianAndServiceBuilder.serviceRoadSideExtentM(r, f, side)
+            val servicePad = kotlin.math.max(if (isNh66 && isNh66ServiceRoadStretch(f.pos.z, f.pos.y)) 9.6f else 0f, svcExt + 0.6f)
             val off = f.halfWidthM + servicePad + halfZ * scale + extraOffset
             val px = f.pos.x + f.right.x * side * off
             val pz = f.pos.z + f.right.z * side * off

@@ -156,7 +156,8 @@ internal object KeralaZone2KitBuilder {
         ) {
             val r = road ?: return
             val f = r.frames.minByOrNull { abs(it.cumulativeDist - targetDist) } ?: return
-            val off = f.halfWidthM + lateralExtra + halfZ
+            val svcPad = com.bharatbussim.game.ui.KeralaMedianAndServiceBuilder.serviceRoadSideExtentM(r, f, sideSign)
+            val off = f.halfWidthM + svcPad + lateralExtra + halfZ
             val px = f.pos.x + f.right.x * sideSign * off
             val pz = f.pos.z + f.right.z * sideSign * off
             if (!isRoadClear(px, pz, maxOf(halfX, halfZ) * 0.65f + 1.8f)) return

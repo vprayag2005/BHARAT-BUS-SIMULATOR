@@ -115,30 +115,18 @@ class KeralaZone1VerificationTest {
         // 3. Puthanpally Basilica
         assertEquals(1, countModel(KeralaZone1KitBuilder.MODEL_BASILICA_PUTHANPALLY))
 
-        // 4. Sakthan Bus Stand (rebuilt to premium terminal suite while preserving clock tower & Bay 1 spawn)
-        assertEquals(1, countModel("term_sakthan_apron_main"))
-        assertEquals(1, countModel("term_sakthan_apron_south"))
-        assertEquals(1, countModel("term_sakthan_redbrick_clocktower"))
-        assertEquals(1, countModel("term_sakthan_space_truss_gate"))
-        assertEquals(1, countModel("term_sakthan_block_a_spacetruss"))
-        assertEquals(2, countModel("term_sakthan_block_bc_shed"))
-        assertEquals(1, countModel("term_sakthan_municipal_office"))
-        assertEquals(1, countModel("term_sakthan_outer_shops"))
-        assertTrue(
-            "Sakthan Red-Brick Clock Tower must remain at (-27.2, -146.5)",
-            instances.any {
-                it.modelId == "term_sakthan_redbrick_clocktower" &&
-                    hypot(it.cx - (-27.2f), it.cz - (-146.5f)) < 0.25f
-            }
-        )
-        assertTrue("High-mast terminal floodlights >= 10", countModel("term_prop_high_mast") >= 10)
+        // 4. Sakthan Bus Stand (clean rebuilt 10-bay stand preserving location & Bay 1 spawn)
+        assertEquals(1, countModel("term_sakthan_apron_v2"))
+        assertEquals(1, countModel("term_sakthan_platform_v2"))
+        assertEquals(1, countModel("term_sakthan_shops_v2"))
+        assertEquals(1, countModel("term_sakthan_compound_wall_v2"))
+        assertTrue("Clean stand perimeter street lights >= 6", countModel("term_stand_street_light_v2") >= 6)
 
-        // 5. Vadakke Bus Stand (rebuilt to premium terminal suite with angled echelon bays 1..8 preserved)
-        assertEquals(1, countModel("term_vadakke_apron"))
-        assertEquals(1, countModel("term_vadakke_brick_gateway"))
-        assertEquals(1, countModel("term_vadakke_brick_commercial"))
-        assertEquals(1, countModel("term_vadakke_cantilever_canopy"))
-        assertEquals(1, countModel("term_vadakke_parcel_tea_row"))
+        // 5. Vadakke Bus Stand (rebuilt to clean 10-bay echelon stand with compound wall)
+        assertEquals(1, countModel("term_vadakke_apron_v2"))
+        assertEquals(1, countModel("term_vadakke_platform_v2"))
+        assertEquals(1, countModel("term_vadakke_shops_v2"))
+        assertEquals(1, countModel("term_vadakke_compound_wall_v2"))
 
         // 6. Thrissur Central Railway Station
         assertEquals(1, countModel(KeralaZone1KitBuilder.MODEL_RAIL_COLONIAL_STATION))
@@ -160,8 +148,8 @@ class KeralaZone1VerificationTest {
             KeralaZone1KitBuilder.MODEL_PARK_BENCH,
             KeralaZone1KitBuilder.MODEL_TEMPLE_GOPURAM,
             KeralaZone1KitBuilder.MODEL_BASILICA_PUTHANPALLY,
-            "term_sakthan_redbrick_clocktower",
-            "term_sakthan_municipal_office",
+            "term_sakthan_platform_v2",
+            "term_sakthan_shops_v2",
             KeralaZone1KitBuilder.MODEL_MANIKANDANAL_AUTO_STAND
         )
         val badRoadHits = ArrayList<String>()
@@ -180,18 +168,18 @@ class KeralaZone1VerificationTest {
         val propTreeCircles = KeralaWorldSceneryProvider.getPropAndTreeColliders(roads)
         ThrissurCollisionSystem.rebuild(buildingObbs, propTreeCircles, emptyList(), emptyList())
 
-        for (bay in 1..8) {
-            val bayX = -19.75f + (bay - 1) * 5.0f
+        for (bay in 1..10) {
+            val bayX = -19.75f + (bay - 1) * 4.0f
             val res = ThrissurCollisionSystem.resolveBusCollision(Vec3(bayX, 0.06f, -181.5f), 0f, 0f, 0f)
             assertFalse("Sakthan Bay $bay at ($bayX, -181.5) blocked by ${res.obstacleLabel}", res.hit)
         }
-        // Sakthan North Entry portal (7.0, -140.0) & South Exit portal (26.5, -207.5)
-        assertFalse("Sakthan North Entry blocked", ThrissurCollisionSystem.resolveBusCollision(Vec3(7.0f, 0.06f, -140.0f), 0f, 0f, 0f).hit)
-        assertFalse("Sakthan South Exit blocked", ThrissurCollisionSystem.resolveBusCollision(Vec3(26.5f, 0.06f, -207.5f), 0f, 0f, 0f).hit)
+        // Sakthan North Entry portal (7.0, -137.5) & South Exit portal (26.5, -211.5)
+        assertFalse("Sakthan North Entry blocked", ThrissurCollisionSystem.resolveBusCollision(Vec3(7.0f, 0.06f, -137.5f), 0f, 0f, 0f).hit)
+        assertFalse("Sakthan South Exit blocked", ThrissurCollisionSystem.resolveBusCollision(Vec3(26.5f, 0.06f, -211.5f), 0f, 0f, 0f).hit)
 
-        // Vadakke Bays 1..8 + East Entry (-21.5, 200.5) + West Exit (-47.5, 200.5)
-        val vadakkeSpawnYaw = (PI + 0.24).toFloat()
-        for (bay in 0..7) {
+        // Vadakke Bays 1..10 + East Entry (-21.5, 200.5) + West Exit (-47.5, 200.5)
+        val vadakkeSpawnYaw = (PI - 0.24).toFloat()
+        for (bay in 0..9) {
             val bx = VADAKKE_BAY_1_CENTER_X + bay * VADAKKE_BAY_PITCH_X
             val res = ThrissurCollisionSystem.resolveBusCollision(Vec3(bx, 0.06f, VADAKKE_BAY_CENTER_Z), vadakkeSpawnYaw, 0f, 0f)
             assertFalse("Vadakke Bay ${bay + 1} at ($bx, $VADAKKE_BAY_CENTER_Z) blocked by ${res.obstacleLabel}", res.hit)

@@ -2466,9 +2466,10 @@ private fun collectRoadsideSceneryFaces(
 private class RoadFrameSpatialGrid(roads: List<ThrissurOsmRoad>) {
     private val cellSize = 32.0f
     private val invCellSize = 1f / cellSize
-    private val grid = HashMap<Long, ArrayList<RoadFrame>>(4096)
+    private val grid = HashMap<Long, ArrayList<Pair<ThrissurOsmRoad, RoadFrame>>>(4096)
 
     init {
+        KeralaMedianAndServiceBuilder.ensurePlans(roads)
         for (road in roads) {
             val frames = road.frames
             for (i in 0 until frames.size) {
@@ -2476,7 +2477,7 @@ private class RoadFrameSpatialGrid(roads: List<ThrissurOsmRoad>) {
                 val cx = kotlin.math.floor(f.pos.x * invCellSize).toInt()
                 val cz = kotlin.math.floor(f.pos.z * invCellSize).toInt()
                 val key = (cx.toLong() shl 32) or (cz.toLong() and 0xFFFFFFFFL)
-                grid.getOrPut(key) { ArrayList(8) }.add(f)
+                grid.getOrPut(key) { ArrayList(8) }.add(road to f)
             }
         }
     }
@@ -2489,10 +2490,12 @@ private class RoadFrameSpatialGrid(roads: List<ThrissurOsmRoad>) {
                 val key = ((cx0 + dxC).toLong() shl 32) or ((cz0 + dzC).toLong() and 0xFFFFFFFFL)
                 val bucket = grid[key] ?: continue
                 for (i in 0 until bucket.size) {
-                    val f = bucket[i]
-                    val minClear = f.halfWidthM + extraMarginM
+                    val (road, f) = bucket[i]
                     val dx = px - f.pos.x
                     val dz = pz - f.pos.z
+                    val sideSign = if (dx * f.right.x + dz * f.right.z >= 0f) 1f else -1f
+                    val svc = KeralaMedianAndServiceBuilder.serviceRoadSideExtentM(road, f, sideSign)
+                    val minClear = f.halfWidthM + svc + extraMarginM
                     if (dx * dx + dz * dz < minClear * minClear) {
                         return false
                     }

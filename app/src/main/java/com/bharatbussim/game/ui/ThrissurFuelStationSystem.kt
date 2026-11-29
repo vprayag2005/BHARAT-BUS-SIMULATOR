@@ -176,8 +176,8 @@ internal object ThrissurFuelStationSystem {
             roadId = "ROAD_NH66_CHAVAKKAD_TO_TRIPRAYAR",
             targetX = -3225f,
             targetZ = -665f,
-            side = -1f, // East (inland) side, strictly outside NH 66's 5.4m service road (halfW + 7.25m)
-            extraRoadClearanceM = 7.75f
+            side = -1f, // East (inland) side, strictly outside NH 66's 5.65m service road (halfW + 7.50m)
+            extraRoadClearanceM = 7.85f
         ),
         FuelStationSiteSpec(
             id = "FUEL_NH66_MATHILAKAM",
@@ -185,8 +185,8 @@ internal object ThrissurFuelStationSystem {
             roadId = "ROAD_NH66_TRIPRAYAR_TO_KOTTAPURAM",
             targetX = -1815f,
             targetZ = -3335f,
-            side = -1f, // East (inland) side, strictly outside NH 66's 5.4m service road (halfW + 7.25m)
-            extraRoadClearanceM = 7.75f
+            side = -1f, // East (inland) side, strictly outside NH 66's 5.65m service road (halfW + 7.50m)
+            extraRoadClearanceM = 7.85f
         )
     )
 
