@@ -206,7 +206,8 @@ fun BusDashboardHudOverlay(
                     activeTint = ActiveOrangeStart,
                     contentDesc = "Air Horn",
                     testTag = "horn_button",
-                    onClick = { viewModel.triggerAirHorn() }
+                    onClick = { viewModel.triggerAirHorn() },
+                    onPressChanged = viewModel::setAirHornPressed
                 ) { tint -> drawBugleHornIcon(tint) }
 
                 HudGlassSquareButton(
@@ -606,7 +607,7 @@ private fun SteeringWheelHost(
         onSteerGrab = { viewModel.grabSteeringWheel() },
         onSteerDeltaDeg = { viewModel.steerByDeltaDeg(it) },
         onSteerRelease = { viewModel.releaseSteeringWheel() },
-        onHornClick = { viewModel.triggerSteeringHorn() }
+        onHornPressChanged = viewModel::setSteeringHornPressed
     )
 }
 

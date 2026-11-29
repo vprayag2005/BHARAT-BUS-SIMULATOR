@@ -8,6 +8,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -49,7 +50,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -93,6 +97,7 @@ internal fun HudGlassSquareButton(
     contentDesc: String,
     testTag: String,
     onClick: () -> Unit,
+    onPressChanged: ((Boolean) -> Unit)? = null,
     iconDraw: DrawScope.(Color) -> Unit
 ) {
     val bgBrush = remember(active, activeTint) {
@@ -109,6 +114,28 @@ internal fun HudGlassSquareButton(
     }
     val borderColor = if (active) activeTint.copy(alpha = 0.90f) else GlassBorderColor
     val iconColor = if (active) activeTint else Color.White
+    val latestOnPressChanged by rememberUpdatedState(onPressChanged)
+    val interaction = if (onPressChanged == null) {
+        Modifier.clickable(onClick = onClick)
+    } else {
+        Modifier.pointerInput(Unit) {
+            detectTapGestures(onPress = {
+                val pressChanged = latestOnPressChanged
+                pressChanged?.invoke(true)
+                try {
+                    tryAwaitRelease()
+                } finally {
+                    pressChanged?.invoke(false)
+                }
+            })
+        }.semantics {
+            role = Role.Button
+            onClick(action = {
+                onClick()
+                true
+            })
+        }
+    }
 
     Box(
         modifier = Modifier
@@ -117,7 +144,7 @@ internal fun HudGlassSquareButton(
             .clip(RoundedCornerShape(cornerRadius))
             .background(bgBrush)
             .border(1.1.dp, borderColor, RoundedCornerShape(cornerRadius))
-            .clickable(onClick = onClick)
+            .then(interaction)
             .semantics { contentDescription = contentDesc }
             .testTag(testTag),
         contentAlignment = Alignment.Center
@@ -661,12 +688,12 @@ internal fun RealisticSteeringWheel(
     onSteerGrab: () -> Unit,
     onSteerDeltaDeg: (Float) -> Unit,
     onSteerRelease: () -> Unit,
-    onHornClick: () -> Unit
+    onHornPressChanged: (Boolean) -> Unit
 ) {
     val latestOnGrab by rememberUpdatedState(onSteerGrab)
     val latestOnDelta by rememberUpdatedState(onSteerDeltaDeg)
     val latestOnRelease by rememberUpdatedState(onSteerRelease)
-    val latestOnHorn by rememberUpdatedState(onHornClick)
+    val latestOnHorn by rememberUpdatedState(onHornPressChanged)
 
     Box(
         modifier = Modifier
@@ -675,14 +702,14 @@ internal fun RealisticSteeringWheel(
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     down.consume()
-                    latestOnGrab()
                     val w = size.width.toFloat().coerceAtLeast(1f)
                     val cx = w * 0.5f
                     val cy = size.height * 0.5f
                     var prevPos = down.position
-                    var totalTravel = 0f
                     var smoothedStepDeg = 0f
+                    var hornPressed = hypot(down.position.x - cx, down.position.y - cy) < w * 0.24f
 
+                    if (hornPressed) latestOnHorn(true) else latestOnGrab()
                     try {
                         while (true) {
                             val event = awaitPointerEvent()
@@ -697,7 +724,15 @@ internal fun RealisticSteeringWheel(
                             val stepDist = hypot(dx, dy)
                             if (stepDist > 0.20f) {
                                 change.consume()
-                                totalTravel += stepDist
+                                if (hornPressed) {
+                                    if (hypot(currPos.x - cx, currPos.y - cy) < w * 0.24f) {
+                                        prevPos = currPos
+                                        continue
+                                    }
+                                    hornPressed = false
+                                    latestOnHorn(false)
+                                    latestOnGrab()
+                                }
 
                                 val midX = (prevPos.x + currPos.x) * 0.5f - cx
                                 val midY = (prevPos.y + currPos.y) * 0.5f - cy
@@ -721,14 +756,8 @@ internal fun RealisticSteeringWheel(
                                 prevPos = currPos
                             }
                         }
-
-                        // Tap near center hub triggers pneumatic air horn
-                        val tapDistFromHub = hypot(prevPos.x - cx, prevPos.y - cy)
-                        if (totalTravel < 14f && tapDistFromHub < size.width * 0.24f) {
-                            latestOnHorn()
-                        }
                     } finally {
-                        latestOnRelease()
+                        if (hornPressed) latestOnHorn(false) else latestOnRelease()
                     }
                 }
             }
@@ -903,6 +932,7 @@ internal fun RealisticMetalPedal(
     testTag: String,
     onPressChanged: (Boolean) -> Unit
 ) {
+    val latestOnPressChanged by rememberUpdatedState(onPressChanged)
     val pressScale by animateFloatAsState(
         targetValue = if (active) 0.94f else 1.0f,
         animationSpec = spring(stiffness = 700f),
@@ -917,14 +947,17 @@ internal fun RealisticMetalPedal(
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     down.consume()
-                    onPressChanged(true)
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        val anyPressed = event.changes.any { it.pressed }
-                        event.changes.forEach { it.consume() }
-                        if (!anyPressed) break
+                    latestOnPressChanged(true)
+                    try {
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val anyPressed = event.changes.any { it.pressed }
+                            event.changes.forEach { it.consume() }
+                            if (!anyPressed) break
+                        }
+                    } finally {
+                        latestOnPressChanged(false)
                     }
-                    onPressChanged(false)
                 }
             }
             .semantics { contentDescription = if (isGasPedal) "Accelerator Pedal" else "Brake Pedal" }

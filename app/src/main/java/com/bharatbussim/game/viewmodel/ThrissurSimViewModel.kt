@@ -3,10 +3,16 @@ package com.bharatbussim.game.viewmodel
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFormat
+import android.media.AudioManager
 import android.media.AudioTrack
+import android.media.MediaPlayer
+import android.media.SoundPool
+import android.os.Process
+import android.util.Log
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.bharatbussim.game.R
 import com.bharatbussim.game.model.BusTerminalRegistry
 import com.bharatbussim.game.model.BusTerminalSpec
 import com.bharatbussim.game.model.CameraViewMode
@@ -61,18 +67,27 @@ import com.bharatbussim.game.ui.Zone5Nh66CoastalRenderer
 import com.bharatbussim.game.ui.PuthanpallyBasilicaRenderer
 import com.bharatbussim.game.ui.getRoadSignPostColliders
 import com.bharatbussim.game.ui.getRoadsideTreeColliders
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import kotlin.coroutines.resume
 import java.util.Locale
+import java.util.concurrent.Executors
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -233,15 +248,30 @@ class ThrissurSimViewModel : ViewModel() {
     private var nattikaTollPaidInSession = false
     private var muthuvaraLcCycleSec = 0f
     private var simTimeAccumulator = 0f
-    private val activeHornBlasts = java.util.concurrent.atomic.AtomicInteger(0)
+    private var audioContext: Context? = null
+    private var busSoundPool: SoundPool? = null
+    private var airHornSample = 0
+    private var steeringHornSample = 0
+    private var engineStartSample = 0
+    private var engineStartStream = 0
+    private var airHornStream = 0
+    private var steeringHornStream = 0
 
-    // Real-time continuous streaming Hino J08E / Ashok Leyland 6-cylinder heavy bus diesel engine state
-    private var engineAudioJob: Job? = null
+    // Keep blocking PCM writes off the worker pool used by the simulation and renderer.
+    private val engineAudioDispatcher = Executors.newSingleThreadExecutor { worker ->
+        Thread({
+            try {
+                Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO)
+            } catch (_: SecurityException) {
+                // Some devices reserve audio priority for system threads.
+            }
+            worker.run()
+        }, "BusEngineAudio")
+    }.asCoroutineDispatcher()
     private var engineStartJob: Job? = null
     private var wiperAudioJob: Job? = null
     private var relayAudioJob: Job? = null
     private var enginePromptHoldSec = 0f
-    private var idleAudioHoldSec = 0f
     private var lastAudioGearIdx = 0
     private var gearShiftCutSec = 0f
     @Volatile private var synthTargetRpm = 520f
@@ -307,6 +337,20 @@ class ThrissurSimViewModel : ViewModel() {
         if (_uiState.value.roads.isNotEmpty() || isStartupLoading) return
         isStartupLoading = true
         val appContext = context.applicationContext
+        audioContext = appContext
+        if (busSoundPool == null) {
+            val pool = SoundPool.Builder()
+                .setMaxStreams(3)
+                .setAudioAttributes(busAudioAttributes)
+                .build()
+            pool.setOnLoadCompleteListener { _, sampleId, status ->
+                if (status != 0) Log.w("BusAudio", "Could not load bus sound sample $sampleId ($status)")
+            }
+            airHornSample = pool.load(appContext, R.raw.sfx_bus_air_horn, 1)
+            steeringHornSample = pool.load(appContext, R.raw.sfx_bus_steering_horn, 1)
+            engineStartSample = pool.load(appContext, R.raw.sfx_bus_engine_start, 1)
+            busSoundPool = pool
+        }
         viewModelScope.launch(Dispatchers.Default) {
             try {
                 _uiState.update { it.copy(loadingStageLabel = "Loading Thrissur Roads & Coach Mesh...") }
@@ -685,12 +729,7 @@ class ThrissurSimViewModel : ViewModel() {
             (s.gear == TransmissionGear.Drive || s.gear == TransmissionGear.Reverse)
         val activeThrottle = if (isDrivingGear && s.brakeInput < 0.05f) smoothedThrottle else 0f
 
-        if (s.engineRunning) {
-            idleAudioHoldSec = 3.2f
-            ensureEngineAudioStreamStarted()
-        } else {
-            idleAudioHoldSec = 0f
-        }
+        val engineThrottle = if (s.gear == TransmissionGear.Neutral) smoothedThrottle else activeThrottle
 
         var gearIdx = 0
         for (g in 0 until 6) {
@@ -710,7 +749,7 @@ class ThrissurSimViewModel : ViewModel() {
 
         val baseGearRpm = 520f + gearIdx * 78f + speedNorm * 340f
         val inGearClimbRpm = inGearFrac * 360f
-        val throttlePullRpm = if (gearShiftCutSec > 0f) -70f else activeThrottle * (175f + speedNorm * 95f)
+        val throttlePullRpm = if (gearShiftCutSec > 0f) -70f else engineThrottle * (300f + speedNorm * 140f)
 
         synthTargetRpm = (baseGearRpm + inGearClimbRpm + throttlePullRpm).coerceIn(500f, 1580f)
 
@@ -736,16 +775,14 @@ class ThrissurSimViewModel : ViewModel() {
         synthTargetLoad = if (gearShiftCutSec > 0f) {
             0.12f
         } else {
-            (activeThrottle * 0.78f + speedNorm * 0.22f).coerceIn(0f, 1f)
+            (engineThrottle * 0.78f + speedNorm * 0.22f).coerceIn(0f, 1f)
         }
         synthTargetSpeedNorm = speedNorm
         synthTargetTunnelReverb = Zone2Nh544KuthiranRenderer.computeKuthiranTunnelReverbEnvelope(s.busPos.x, s.busPos.z)
-        synthTargetGain = when {
-            !s.engineRunning -> 0f
-            activeThrottle > 0.02f || curSpeedKmh > 0.35f -> {
-                (0.28f + speedNorm * 0.44f + activeThrottle * (0.20f + speedNorm * 0.10f)).coerceIn(0.26f, 0.94f)
-            }
-            else -> 0.12f
+        synthTargetGain = if (s.engineRunning) {
+            (0.25f + speedNorm * 0.38f + engineThrottle * 0.36f).coerceAtMost(0.94f)
+        } else {
+            0f
         }
 
         // 3. Speed-Calibrated Ackermann Kinematics & Chassis Yaw Response
@@ -3206,8 +3243,9 @@ class ThrissurSimViewModel : ViewModel() {
     fun setThrottle(pressed: Boolean) {
         val prev = _uiState.value
         if (pressed) {
-            idleAudioHoldSec = 3.2f
-            ensureEngineAudioStreamStarted()
+            if (!prev.engineRunning && !prev.isEngineCranking) {
+                playEngineStartSound()
+            }
             if (prev.throttleInput <= 0.05f && prev.isParkBrakeActive) {
                 triggerAirBrakeReleaseSound()
             }
@@ -3239,6 +3277,10 @@ class ThrissurSimViewModel : ViewModel() {
 
         if (current.engineRunning) {
             engineStartJob?.cancel()
+            if (engineStartStream != 0) {
+                busSoundPool?.stop(engineStartStream)
+                engineStartStream = 0
+            }
             smoothedThrottle = 0f
             synthTargetGain = 0f
             _uiState.update {
@@ -3266,15 +3308,13 @@ class ThrissurSimViewModel : ViewModel() {
                 statusBanner = "Cranking Hino J08E 6-Cyl Diesel..."
             )
         }
+        playEngineStartSound()
         engineStartJob = viewModelScope.launch {
-            launch(Dispatchers.Default) {
-                playEngineStartSound()
-            }
-            delay(780L)
+            delay(950L)
+            if (!_uiState.value.isEngineCranking) return@launch
             synthTargetRpm = 620f
             synthTargetLoad = 0.14f
-            synthTargetGain = 0.16f
-            ensureEngineAudioStreamStarted()
+            synthTargetGain = 0.25f
             _uiState.update {
                 it.copy(
                     isEngineCranking = false,
@@ -3465,10 +3505,11 @@ class ThrissurSimViewModel : ViewModel() {
     }
 
     fun togglePause() {
-        _uiState.update { it.copy(isPaused = !it.isPaused) }
+        setPaused(!_uiState.value.isPaused)
     }
 
     fun setPaused(paused: Boolean) {
+        if (paused) stopHorns()
         _uiState.update { it.copy(isPaused = paused) }
     }
 
@@ -4476,24 +4517,83 @@ class ThrissurSimViewModel : ViewModel() {
         }
     }
 
-    fun triggerSteeringHorn() {
-        viewModelScope.launch(Dispatchers.Default) {
-            playSteeringHorn()
+    private fun playEngineStartSound() {
+        val pool = busSoundPool ?: return
+        if (engineStartStream != 0) pool.stop(engineStartStream)
+        engineStartStream = pool.play(engineStartSample, 1f, 1f, 1, 0, 1f)
+    }
+
+    fun setSteeringHornPressed(pressed: Boolean) {
+        steeringHornStream = updateHornStream(steeringHornStream, steeringHornSample, pressed)
+    }
+
+    fun setAirHornPressed(pressed: Boolean) {
+        airHornStream = updateHornStream(airHornStream, airHornSample, pressed)
+        _uiState.update { it.copy(hornActive = airHornStream != 0) }
+    }
+
+    private fun updateHornStream(streamId: Int, sampleId: Int, pressed: Boolean): Int {
+        val pool = busSoundPool ?: return 0
+        if (!pressed || _uiState.value.isPaused) {
+            if (streamId != 0) pool.stop(streamId)
+            return 0
         }
+        return if (streamId != 0) streamId else pool.play(sampleId, 1f, 1f, 1, -1, 1f)
     }
 
     fun triggerAirHorn() {
-        activeHornBlasts.incrementAndGet()
-        _uiState.update { it.copy(hornActive = true) }
-        viewModelScope.launch(Dispatchers.Default) {
-            try {
-                playLongBusAirHorn()
-            } finally {
-                if (activeHornBlasts.decrementAndGet() <= 0) {
-                    activeHornBlasts.set(0)
-                    _uiState.update { it.copy(hornActive = false) }
-                }
+        if (!_uiState.value.isPaused && airHornStream == 0) {
+            busSoundPool?.play(airHornSample, 1f, 1f, 0, 0, 1f)
+        }
+    }
+
+    internal fun stopHorns() {
+        setAirHornPressed(false)
+        setSteeringHornPressed(false)
+    }
+
+    internal suspend fun monitorReverseAlarm() {
+        uiState.map { it.gear == TransmissionGear.Reverse && !it.isPaused }
+            .distinctUntilChanged()
+            .collectLatest { reversing ->
+                if (reversing) playReverseAlarm()
             }
+    }
+
+    private val busAudioAttributes = AudioAttributes.Builder()
+        .setUsage(AudioAttributes.USAGE_GAME)
+        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+        .build()
+
+    private suspend fun playReverseAlarm() {
+        val context = audioContext ?: return
+        val soundResId = R.raw.sfx_bus_reverse_alarm
+        var player: MediaPlayer? = null
+        try {
+            val sound = MediaPlayer.create(context, soundResId, busAudioAttributes, AudioManager.AUDIO_SESSION_ID_GENERATE)
+            player = sound
+            if (sound == null) {
+                Log.w("BusAudio", "Could not load bus sound $soundResId")
+                return
+            }
+            suspendCancellableCoroutine<Unit> { playback ->
+                sound.isLooping = true
+                sound.setOnCompletionListener {
+                    if (playback.isActive) playback.resume(Unit)
+                }
+                sound.setOnErrorListener { _, what, extra ->
+                    Log.w("BusAudio", "Bus sound $soundResId failed ($what, $extra)")
+                    if (playback.isActive) playback.resume(Unit)
+                    true
+                }
+                sound.start()
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: RuntimeException) {
+            Log.w("BusAudio", "Could not play bus sound $soundResId", error)
+        } finally {
+            player?.release()
         }
     }
 
@@ -4542,14 +4642,22 @@ class ThrissurSimViewModel : ViewModel() {
         }
     }
 
-    private fun ensureEngineAudioStreamStarted() {
-        if (engineAudioJob?.isActive == true) return
-        engineAudioJob = viewModelScope.launch(Dispatchers.Default) {
-            runContinuousDieselEngineSynthLoop()
-        }
+    internal suspend fun monitorEngineAudio() {
+        uiState.map { it.isWorldReady && !it.isPaused }
+            .distinctUntilChanged()
+            .collectLatest { playing ->
+                if (playing) {
+                    withContext(engineAudioDispatcher) {
+                        while (isActive) {
+                            runContinuousDieselEngineSynthLoop()
+                            delay(250L)
+                        }
+                    }
+                }
+            }
     }
 
-    private suspend fun kotlinx.coroutines.CoroutineScope.runContinuousDieselEngineSynthLoop() {
+    private fun kotlinx.coroutines.CoroutineScope.runContinuousDieselEngineSynthLoop() {
         val sampleRate = 22050
         val chunkSamples = 441
         val pcmChunk = ShortArray(chunkSamples)
@@ -4575,10 +4683,11 @@ class ThrissurSimViewModel : ViewModel() {
                         .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
                         .build()
                 )
-                .setBufferSizeInBytes(max(minBufBytes, chunkSamples * 6))
+                .setBufferSizeInBytes(max(minBufBytes * 2, chunkSamples * Short.SIZE_BYTES * 12))
                 .setTransferMode(AudioTrack.MODE_STREAM)
                 .build()
-        } catch (_: Throwable) {
+        } catch (error: RuntimeException) {
+            Log.w("BusAudio", "Could not open the engine audio stream", error)
             return
         }
 
@@ -4689,8 +4798,8 @@ class ThrissurSimViewModel : ViewModel() {
                     var busEngineMix = (
                         subBassLp * 0.52 +
                         mufflerLowLp2 * 0.68 +
-                        throatGrowl * 0.64 +
-                        dieselClatter * 0.46 +
+                        throatGrowl * 0.88 +
+                        dieselClatter * 0.67 +
                         coolingFanRoar
                     ) * smoothGain
 
@@ -4756,10 +4865,18 @@ class ThrissurSimViewModel : ViewModel() {
                     pcmChunk[i] = (limited.coerceIn(-0.98, 0.98) * Short.MAX_VALUE).toInt().toShort()
                 }
 
-                val written = track.write(pcmChunk, 0, chunkSamples)
-                if (written < 0) break
+                var offset = 0
+                while (offset < chunkSamples && isActive) {
+                    val written = track.write(pcmChunk, offset, chunkSamples - offset, AudioTrack.WRITE_BLOCKING)
+                    if (written <= 0) {
+                        Log.w("BusAudio", "Engine audio stream write failed ($written)")
+                        return
+                    }
+                    offset += written
+                }
             }
-        } catch (_: Throwable) {
+        } catch (error: RuntimeException) {
+            Log.w("BusAudio", "Engine audio stream stopped unexpectedly", error)
         } finally {
             try {
                 track.stop()
@@ -4774,7 +4891,9 @@ class ThrissurSimViewModel : ViewModel() {
 
     override fun onCleared() {
         engineStartJob?.cancel()
-        engineAudioJob?.cancel()
+        engineAudioDispatcher.close()
+        busSoundPool?.release()
+        busSoundPool = null
         wiperAudioJob?.cancel()
         relayAudioJob?.cancel()
         fuelVoiceManager?.release()
@@ -4784,9 +4903,6 @@ class ThrissurSimViewModel : ViewModel() {
 
     private val cachedBrakeApplyPcm: ShortArray by lazy { buildBrakeApplyPcm() }
     private val cachedBrakeReleasePcm: ShortArray by lazy { buildBrakeReleasePcm() }
-    private val cachedHornPcm: ShortArray by lazy { buildHornPcm() }
-    private val cachedLongBusHornPcm: ShortArray by lazy { buildLongBusHornPcm() }
-    private val cachedEngineStartPcm: ShortArray by lazy { buildEngineStartPcm() }
     private val cachedEngineStopPcm: ShortArray by lazy { buildEngineStopPcm() }
     private val cachedIndicatorTickPcm: ShortArray by lazy { buildRelayClickPcm(isHazard = false, isTick = true) }
     private val cachedIndicatorTockPcm: ShortArray by lazy { buildRelayClickPcm(isHazard = false, isTick = false) }
@@ -4841,84 +4957,6 @@ class ThrissurSimViewModel : ViewModel() {
         return pcm
     }
 
-    private fun buildHornPcm(): ShortArray {
-        val sampleRate = 22050
-        val durationSec = 0.44
-        val numSamples = (sampleRate * durationSec).toInt()
-        val pcm = ShortArray(numSamples)
-        val fLow = 349.23
-        val fHigh = 440.0
-        var lpState = 0.0
-
-        for (i in 0 until numSamples) {
-            val t = i.toDouble() / sampleRate
-            val remaining = durationSec - t
-            val attack = (t / 0.014).coerceIn(0.0, 1.0)
-            val release = (remaining / 0.045).coerceIn(0.0, 1.0)
-            val env = attack * release
-            val settle = 1.0 + 0.012 * kotlin.math.exp(-t * 45.0)
-
-            fun hornVoice(freq: Double): Double {
-                val w = 2.0 * PI * freq * settle * t
-                return sin(w) * 0.56 +
-                    sin(2.0 * w) * 0.34 +
-                    sin(3.0 * w) * 0.22 +
-                    sin(4.0 * w) * 0.14 +
-                    sin(5.0 * w) * 0.08 +
-                    sin(6.0 * w) * 0.04
-            }
-
-            val rawDual = hornVoice(fLow) * 0.54 + hornVoice(fHigh) * 0.46
-            val saturated = rawDual / (1.0 + abs(rawDual) * 0.38)
-            lpState += (saturated - lpState) * 0.46
-            pcm[i] = ((lpState * env).coerceIn(-0.98, 0.98) * Short.MAX_VALUE * 0.72).toInt().toShort()
-        }
-        return pcm
-    }
-
-    private fun buildLongBusHornPcm(): ShortArray {
-        val sampleRate = 22050
-        val durationSec = 1.35
-        val numSamples = (sampleRate * durationSec).toInt()
-        val pcm = ShortArray(numSamples)
-        var lpState = 0.0
-        var noiseSeed = 0x3C6EF372u
-
-        for (i in 0 until numSamples) {
-            val t = i.toDouble() / sampleRate
-            val remaining = durationSec - t
-            val attack = (t / 0.032).coerceIn(0.0, 1.0)
-            val release = (remaining / 0.160).coerceIn(0.0, 1.0)
-            val env = attack * release
-            val pitchSweep = 1.0 - 0.035 * kotlin.math.exp(-t * 22.0)
-            val reedFlutter = 1.0 + 0.004 * sin(2.0 * PI * 14.0 * t)
-            val pitchMod = pitchSweep * reedFlutter
-
-            fun airTrumpet(freq: Double): Double {
-                val w = 2.0 * PI * freq * pitchMod * t
-                return sin(w) * 0.52 +
-                    sin(2.0 * w) * 0.38 +
-                    sin(3.0 * w) * 0.26 +
-                    sin(4.0 * w) * 0.17 +
-                    sin(5.0 * w) * 0.10 +
-                    sin(6.0 * w) * 0.06
-            }
-
-            noiseSeed = noiseSeed * 1664525u + 1013904223u
-            val airNoise = (((noiseSeed shr 16).toInt() / 32768.0) - 1.0) * 0.09 * kotlin.math.exp(-t * 8.0)
-
-            val rawTrumpet = airTrumpet(196.0) * 0.50 +
-                airTrumpet(246.94) * 0.36 +
-                airTrumpet(293.66) * 0.14 +
-                airNoise
-
-            val saturated = rawTrumpet / (1.0 + abs(rawTrumpet) * 0.42)
-            lpState += (saturated - lpState) * 0.38
-            pcm[i] = ((lpState * env).coerceIn(-0.98, 0.98) * Short.MAX_VALUE * 0.78).toInt().toShort()
-        }
-        return pcm
-    }
-
     private fun playPneumaticBrakeApply(@Suppress("UNUSED_PARAMETER") speedKmh: Float) {
         try {
             playStaticPcmTrack(cachedBrakeApplyPcm, 22050, 350L)
@@ -4933,111 +4971,11 @@ class ThrissurSimViewModel : ViewModel() {
         }
     }
 
-    private fun playSteeringHorn() {
-        try {
-            playStaticPcmTrack(cachedHornPcm, 22050, 450L)
-        } catch (_: Throwable) {
-        }
-    }
-
-    private fun playLongBusAirHorn() {
-        try {
-            playStaticPcmTrack(cachedLongBusHornPcm, 22050, 1360L)
-        } catch (_: Throwable) {
-        }
-    }
-
-    private fun playEngineStartSound() {
-        try {
-            playStaticPcmTrack(cachedEngineStartPcm, 22050, 1260L)
-        } catch (_: Throwable) {
-        }
-    }
-
     private fun playEngineStopSound() {
         try {
             playStaticPcmTrack(cachedEngineStopPcm, 22050, 520L)
         } catch (_: Throwable) {
         }
-    }
-
-    private fun buildEngineStartPcm(): ShortArray {
-        val sampleRate = 22050
-        val durationSec = 1.25
-        val numSamples = (sampleRate * durationSec).toInt()
-        val pcm = ShortArray(numSamples)
-
-        var seed = 0x517CC1B7u
-        var cylCycle = 0.0
-        var starterPhase = 0.0
-        var lowLp = 0.0
-        var throatLp = 0.0
-        var throatHp = 0.0
-        var gearLp = 0.0
-        var gearHp = 0.0
-
-        for (i in 0 until numSamples) {
-            val t = i.toDouble() / sampleRate
-            seed = seed * 1664525u + 1013904223u
-            val white = ((seed shr 16).toInt() / 32768.0) - 1.0
-
-            var mix = 0.0
-            if (t < 0.085) {
-                val clickDecay = kotlin.math.exp(-t * 95.0)
-                val heavyClack = (sin(2.0 * PI * 285.0 * t) * 0.55 +
-                    sin(2.0 * PI * 890.0 * t) * 0.35 +
-                    white * 0.45) * clickDecay
-                mix += heavyClack * 0.68
-            }
-
-            if (t in 0.04..0.82) {
-                val crankFadeOut = if (t > 0.72) ((0.82 - t) / 0.10).coerceIn(0.0, 1.0) else 1.0
-                val crankFadeIn = ((t - 0.04) / 0.025).coerceIn(0.0, 1.0)
-                val crankEnv = crankFadeIn * crankFadeOut
-
-                val strokePhase = (t - 0.05) * 4.45
-                val frac = strokePhase - kotlin.math.floor(strokePhase)
-                val compressionLoad = kotlin.math.exp(-((frac - 0.35) * (frac - 0.35)) / 0.055)
-
-                val starterHz = 365.0 - compressionLoad * 72.0 + t * 55.0
-                starterPhase += starterHz / sampleRate
-                val gearSaw = 2.0 * (starterPhase - kotlin.math.floor(starterPhase)) - 1.0
-                val starterWhineRaw = gearSaw * 0.65 + sin(2.0 * PI * starterPhase * 2.0) * 0.25
-                gearLp += (starterWhineRaw - gearLp) * 0.22
-                gearHp += (gearLp - gearHp) * 0.09
-                val planetaryGear = (gearLp - gearHp) * (0.28 + 0.18 * (1.0 - compressionLoad))
-
-                val chugPulse = kotlin.math.exp(-frac * 6.5) * 0.90 +
-                    (white * kotlin.math.exp(-frac * 8.0) * 0.42)
-                mix += (planetaryGear + chugPulse * 0.55) * crankEnv * 0.72
-            }
-
-            if (t >= 0.72) {
-                val postIgn = t - 0.72
-                val flareEnv = (postIgn / 0.06).coerceIn(0.0, 1.0)
-                val settleRpm = 620.0 + 430.0 * kotlin.math.exp(-postIgn * 4.2)
-                val fireHz = (settleRpm / 60.0) * 3.0
-                cylCycle += fireHz / sampleRate
-                if (cylCycle >= 6.0) cylCycle -= 6.0
-                val u = cylCycle - cylCycle.toInt().toDouble()
-
-                val blowdown = ((1.0 - 2.0 * u) * 0.8 + (u / 0.09).coerceIn(0.0, 1.0) * kotlin.math.exp(-u * 4.4) * 1.35)
-                val shaped = blowdown * 1.9 / (1.0 + abs(blowdown * 1.9) * 0.65)
-                val ignitionBark = white * kotlin.math.exp(-u * 13.0) * (0.55 + 0.45 * kotlin.math.exp(-postIgn * 5.0))
-
-                lowLp += ((shaped + ignitionBark * 0.35) - lowLp) * 0.095
-                throatLp += ((shaped * 0.75 + ignitionBark) - throatLp) * 0.19
-                throatHp += (throatLp - throatHp) * 0.055
-                val flareMix = (lowLp * 0.78 + (throatLp - throatHp) * 0.72) * flareEnv
-
-                val handoff = if (t > 1.05) ((1.25 - t) / 0.20).coerceIn(0.0, 1.0) else 1.0
-                mix += flareMix * handoff * 0.85
-            }
-
-            val limited = mix / (1.0 + abs(mix) * 0.35)
-            pcm[i] = (limited.coerceIn(-0.98, 0.98) * Short.MAX_VALUE * 0.82).toInt().toShort()
-        }
-        return pcm
     }
 
     private fun buildEngineStopPcm(): ShortArray {

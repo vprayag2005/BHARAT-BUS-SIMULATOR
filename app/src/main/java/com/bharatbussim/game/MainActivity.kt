@@ -37,6 +37,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import com.bharatbussim.game.ui.BusDashboardHudOverlay
 import com.bharatbussim.game.ui.FuelStationRefuelOverlay
 import com.bharatbussim.game.ui.Thrissur3DRoadViewport
@@ -44,6 +47,7 @@ import com.bharatbussim.game.ui.theme.BharatBusSimTheme
 import com.bharatbussim.game.ui.theme.PremiumFonts
 import com.bharatbussim.game.viewmodel.SimUiState
 import com.bharatbussim.game.viewmodel.ThrissurSimViewModel
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
@@ -63,6 +67,16 @@ class MainActivity : ComponentActivity() {
         }
         PremiumFonts.init(applicationContext)
         simViewModel.loadRoadsIfNeeded(applicationContext)
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                launch { simViewModel.monitorEngineAudio() }
+                try {
+                    simViewModel.monitorReverseAlarm()
+                } finally {
+                    simViewModel.stopHorns()
+                }
+            }
+        }
 
         setContent {
             BharatBusSimTheme {
