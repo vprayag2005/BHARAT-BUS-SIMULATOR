@@ -26,21 +26,34 @@ internal object TerminalMeshLoader {
     private const val MAX_INDICES = 500_000
 
     @Volatile
-    private var cachedModels: Map<String, SceneryModelAsset>? = null
+    private var cached: CompiledTerminals? = null
 
-    fun loadAll(context: Context? = null): Map<String, SceneryModelAsset> {
-        cachedModels?.let { return it }
+    private data class CompiledTerminals(
+        val models: Map<String, SceneryModelAsset>,
+        val layouts: Map<String, TerminalMeshLayout>
+    )
+
+    fun loadAll(context: Context? = null): Map<String, SceneryModelAsset> = load(context).models
+
+    fun getLayout(terminalId: String): TerminalMeshLayout? = load(null).layouts[terminalId]
+
+    private fun load(context: Context?): CompiledTerminals {
+        cached?.let { return it }
         synchronized(this) {
-            cachedModels?.let { return it }
+            cached?.let { return it }
             val resolvedCtx = context ?: BusTerminalRegistry.getAppContext()
             val parsed = runCatching {
                 val bb = FastAssetReader.readAssetBuffer(resolvedCtx, ASSET_NAME)
                     ?: error("Could not locate assets/$ASSET_NAME")
-                parseKbs1(bb)
-            }.getOrNull()?.takeIf { isCompleteModelSet(it) }
+                val models = parseKbs1(bb)
+                require(isCompleteModelSet(models))
+                val layouts = parseLayouts(bb)
+                require(layouts.values.all { layout -> layout.modelIds.all(models::containsKey) })
+                CompiledTerminals(models, layouts)
+            }.getOrNull()
 
-            val result = parsed ?: TerminalProceduralFallbackBuilder.buildAllModels()
-            cachedModels = result
+            val result = parsed ?: CompiledTerminals(TerminalProceduralFallbackBuilder.buildAllModels(), emptyMap())
+            cached = result
             return result
         }
     }
@@ -52,7 +65,7 @@ internal object TerminalMeshLoader {
 
     internal fun resetForTests() {
         synchronized(this) {
-            cachedModels = null
+            cached = null
         }
     }
 
@@ -111,6 +124,49 @@ internal object TerminalMeshLoader {
             )
         }
         return out
+    }
+
+    private fun parseLayouts(bb: ByteBuffer): Map<String, TerminalMeshLayout> {
+        if (!bb.hasRemaining()) return emptyMap()
+        val marker = ByteArray(4)
+        bb.get(marker)
+        require(marker.decodeToString() == "BSL1")
+        val count = bb.int
+        require(count == 7)
+        fun readString(): String {
+            val length = bb.short.toInt() and 0xFFFF
+            require(length in 1..256)
+            val bytes = ByteArray(length)
+            bb.get(bytes)
+            return bytes.decodeToString()
+        }
+        fun readPolygons(size: Int) = List(size) {
+            FloatArray(8) { bb.float.also { value -> require(value.isFinite()) } }
+        }
+        val layouts = LinkedHashMap<String, TerminalMeshLayout>(count)
+        repeat(count) {
+            val terminalId = readString()
+            val prefix = readString()
+            val colliderCount = bb.int
+            val ceilingCount = bb.int
+            val platformCount = bb.int
+            require(colliderCount in 1..256 && ceilingCount in 1..32 && platformCount in 1..32)
+            val colliders = List(colliderCount) {
+                val name = readString()
+                val x = bb.float
+                val z = bb.float
+                val hx = bb.float
+                val hz = bb.float
+                val yaw = bb.float
+                val material = bb.get().toInt()
+                require(x.isFinite() && z.isFinite() && yaw.isFinite() && hx > 0f && hz > 0f && material in 0..3)
+                TerminalMeshCollider(name, x, z, hx, hz, yaw, material)
+            }
+            require(layouts.put(terminalId, TerminalMeshLayout(prefix, colliders, readPolygons(ceilingCount),
+                readPolygons(platformCount))) == null)
+        }
+        require(!bb.hasRemaining())
+        return layouts
     }
 
     private fun readOptionalLod(bb: ByteBuffer): SceneryMeshLod? {

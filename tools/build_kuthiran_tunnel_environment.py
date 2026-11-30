@@ -24,7 +24,7 @@ Generates:
        - art_src/environment/kuthiran_twin_tunnel/Placeholder_Bus.fbx
        - art_src/environment/kuthiran_twin_tunnel/Placeholder_Truck.fbx
        - art_src/environment/kuthiran_twin_tunnel/Placeholder_Car.fbx
-  4. High-precision Android OpenGL ES 3.0 binary mesh (KTN2 format):
+  4. Android OpenGL ES 3.0 binary mesh with the joined mountain ridge (KTN2 format):
        - app/src/main/assets/kuthiran_tunnel_entrance_meshes.bin
 """
 
@@ -66,6 +66,17 @@ ROAD_Y = 0.08                 # Road deck elevation
 
 ROAD_Z_STRAIGHT_END = 24.0
 ROAD_Z_MAX = 136.0
+APPROACH_SPLIT_DISTANCE = 210.0
+APPROACH_STEPS = tuple(range(0, 211, 4)) + (210,)
+RIDGE_JOIN = 96
+RIDGE_LENGTH = 955
+RIDGE_END = RIDGE_LENGTH - RIDGE_JOIN
+TERRAIN_SKIRT_Y = -0.35
+RIDGE_COLUMNS = (-148, -126, -105, -85, -68, -55, -44, -36, -31, -29, -25, -21, -17,
+                 -15, -10, -5, 0, 5, 10, 15, 17, 21, 25, 29, 31, 36, 44, 55, 68, 85, 105, 126, 148)
+RIDGE_ROWS = (96, 132, 174, 216, 258, 300, 342, 384, 426, 478, 529, 571, 613, 655, 697, 739, 781, 823, 859)
+KERB_W = 0.24
+KERB_H = 0.13
 
 
 # =============================================================================
@@ -593,7 +604,7 @@ def generate_interior_atlas():
             col = mix_rgb(col, (224, 226, 220), 0.90)
         return col
 
-    # (3,0) Side walkway concrete deck (top half) + yellow-white painted kerb edge (bottom half)
+    # (3,0) Side walkway concrete deck (top half) + white-grey painted kerb edge (bottom half)
     def tile_walkway_and_kerb(tx, ty, u, v):
         n = fbm2(u * 20.0, v * 20.0, 2, 961)
         if v < 0.50:
@@ -602,10 +613,10 @@ def generate_interior_atlas():
                 col = mix_rgb(col, (84, 84, 82), 0.65)
             return col
         else:
-            # Yellow-white painted walkway kerb face
+            # White-grey painted walkway kerb face
             seg = int(u * 6.0)
             if (seg & 1) == 0:
-                col = (224 + (n - 0.5) * 10, 192 + (n - 0.5) * 10, 62 + (n - 0.5) * 10)
+                col = (156 + (n - 0.5) * 10, 158 + (n - 0.5) * 10, 157 + (n - 0.5) * 10)
             else:
                 col = (224 + (n - 0.5) * 10, 224 + (n - 0.5) * 10, 218 + (n - 0.5) * 10)
             if v > 0.88:
@@ -882,23 +893,16 @@ class MeshPart:
 # =============================================================================
 def carriageway_center_x(side, z):
     """side = -1 for Left portal carriageway, +1 for Right portal carriageway."""
-    if z <= ROAD_Z_STRAIGHT_END:
-        return side * PORTAL_HALF_SEP
-    t = clamp((z - ROAD_Z_STRAIGHT_END) / (ROAD_Z_MAX - ROAD_Z_STRAIGHT_END), 0.0, 1.0)
-    s = t * t * (3.0 - 2.0 * t)
-    flare = PORTAL_HALF_SEP + 5.5 * s
-    valley_curve = 3.2 * math.sin(s * math.pi * 0.85) * (0.35 + 0.65 * s)
-    return side * flare + valley_curve
+    t = smoothstep((z - ROAD_Z_STRAIGHT_END) / (APPROACH_SPLIT_DISTANCE - ROAD_Z_STRAIGHT_END))
+    return side * lerp(PORTAL_HALF_SEP, ROAD_HALF_W, t)
 
 
-def carriageway_tangent_2d(side, z):
-    eps = 0.5
-    x0 = carriageway_center_x(side, max(0.0, z - eps))
-    x1 = carriageway_center_x(side, min(ROAD_Z_MAX, z + eps))
-    dz = min(ROAD_Z_MAX, z + eps) - max(0.0, z - eps)
-    dx = x1 - x0
-    l = math.hypot(dx, dz) or 1.0
-    return (dx / l, dz / l)
+def approach_height(z):
+    return ROAD_Y - 0.02 * clamp((z - ROAD_Z_MAX) / (APPROACH_SPLIT_DISTANCE - ROAD_Z_MAX), 0.0, 1.0)
+
+
+def outer_verge_x(side, z):
+    return carriageway_center_x(side, z) + side * (ROAD_HALF_W + KERB_W)
 
 
 def arch_profile_pt(cx, frac, half_w=ARCH_HALF_W, spring_y=ARCH_SPRING_Y, crown_y=ARCH_CROWN_Y):
@@ -1123,7 +1127,7 @@ def build_tunnel_interior_mesh(col_walkways, col_walls, include_fbx_endcap=True)
     """
     Builds both 200m drivable 3-lane tunnel tubes with:
       - Pale grey-white concrete arch vault + lower 2m dark grey tiled dado
-      - Continuous raised 0.8m side walkways with yellow-white painted kerbs
+      - Continuous raised 0.8m side walkways with white-grey painted kerbs
       - 12m wide 3-lane wet-sheen asphalt with dashed/solid lines & cat-eye reflectors
       - Two continuous upper-wall warm-white LED strips + ceiling crown LED strip
       - 5 ceiling-mounted grey cylindrical jet fans per tube
@@ -1185,7 +1189,7 @@ def build_tunnel_interior_mesh(col_walkways, col_walls, include_fbx_endcap=True)
                 normal=(0.0, 1.0, 0.0),
             )
 
-            # B. Continuous Raised 0.8m Side Walkways on BOTH sides + Yellow-White Kerb Face
+            # B. Continuous Raised 0.8m Side Walkways on BOTH sides + White-Grey Kerb Face
             # Left walkway kerb face (facing +X)
             mesh.add_quad(
                 (x_r_l, ROAD_Y, z1), (x_r_l, ROAD_Y, z0),
@@ -1475,26 +1479,27 @@ def build_tunnel_interior_mesh(col_walkways, col_walls, include_fbx_endcap=True)
 # =============================================================================
 def build_road_mesh(col_road):
     mesh = MeshPart("road", atlas_id=0)
-    z_steps = [0.0, 8.0, 16.0, 24.0, 36.0, 48.0, 62.0, 76.0, 92.0, 108.0, 122.0, 136.0]
-    kerb_w = 0.55
-    kerb_h = 0.24
+    z_steps = APPROACH_STEPS
+    kerb_w = KERB_W
+    kerb_h = KERB_H
 
     for side in (-1.0, 1.0):
         for i in range(len(z_steps) - 1):
             z0, z1 = z_steps[i], z_steps[i + 1]
             cx0 = carriageway_center_x(side, z0)
             cx1 = carriageway_center_x(side, z1)
-            seg_len = z1 - z0
-            v_rep = clamp(seg_len / 14.0, 0.35, 1.0)
 
-            # 3-lane weathered dark grey asphalt (full 12m width both at portals and in approach!)
+            y0, y1 = approach_height(z0), approach_height(z1)
             xl0, xr0 = cx0 - ROAD_HALF_W, cx0 + ROAD_HALF_W
             xl1, xr1 = cx1 - ROAD_HALF_W, cx1 + ROAD_HALF_W
+
+            # The standalone FBX includes a marked deck. Android uses the driving road mesh.
+            # 3-lane weathered dark grey asphalt (full 12m width both at portals and in approach!)
             mesh.add_quad(
-                (xl0, ROAD_Y, z0), (xr0, ROAD_Y, z0),
-                (xr1, ROAD_Y, z1), (xl1, ROAD_Y, z1),
+                (xl0, y0, z0), (xr0, y0, z0),
+                (xr1, y1, z1), (xl1, y1, z1),
                 tile_uv(0, 2, 0.0, 0.0), tile_uv(0, 2, 1.0, 0.0),
-                tile_uv(0, 2, 1.0, v_rep), tile_uv(0, 2, 0.0, v_rep),
+                tile_uv(0, 2, 1.0, 0.50), tile_uv(0, 2, 0.0, 0.50),
                 (0.92, 0.92, 0.96, 0.96),
                 normal=(0.0, 1.0, 0.0),
             )
@@ -1508,123 +1513,39 @@ def build_road_mesh(col_road):
                 # Road-facing kerb riser with subtle AO at asphalt junction
                 if edge_sign < 0:
                     mesh.add_quad(
-                        (e0, ROAD_Y, z0), (e1, ROAD_Y, z1),
-                        (e1, ROAD_Y + kerb_h, z1), (e0, ROAD_Y + kerb_h, z0),
-                        tile_uv(2, 2, 0.0, 0.52), tile_uv(2, 2, 1.0, 0.52),
-                        tile_uv(2, 2, 1.0, 0.04), tile_uv(2, 2, 0.0, 0.04),
+                        (e0, y0, z0), (e1, y1, z1),
+                        (e1, y1 + kerb_h, z1), (e0, y0 + kerb_h, z0),
+                        tile_uv(2, 2, 0.0, 0.52), tile_uv(2, 2, 0.34, 0.52),
+                        tile_uv(2, 2, 0.34, 0.04), tile_uv(2, 2, 0.0, 0.04),
                         (0.68, 0.68, 0.94, 0.94),
                     )
                     mesh.add_quad(
-                        (o0, ROAD_Y + kerb_h, z0), (e0, ROAD_Y + kerb_h, z0),
-                        (e1, ROAD_Y + kerb_h, z1), (o1, ROAD_Y + kerb_h, z1),
+                        (o0, y0 + kerb_h, z0), (e0, y0 + kerb_h, z0),
+                        (e1, y1 + kerb_h, z1), (o1, y1 + kerb_h, z1),
                         tile_uv(2, 2, 0.0, 0.04), tile_uv(2, 2, 0.0, 0.46),
-                        tile_uv(2, 2, 1.0, 0.46), tile_uv(2, 2, 1.0, 0.04),
+                        tile_uv(2, 2, 0.34, 0.46), tile_uv(2, 2, 0.34, 0.04),
                         (0.86, 0.94, 0.94, 0.86),
                     )
                 else:
                     mesh.add_quad(
-                        (e1, ROAD_Y, z1), (e0, ROAD_Y, z0),
-                        (e0, ROAD_Y + kerb_h, z0), (e1, ROAD_Y + kerb_h, z1),
-                        tile_uv(2, 2, 0.0, 0.52), tile_uv(2, 2, 1.0, 0.52),
-                        tile_uv(2, 2, 1.0, 0.04), tile_uv(2, 2, 0.0, 0.04),
+                        (e1, y1, z1), (e0, y0, z0),
+                        (e0, y0 + kerb_h, z0), (e1, y1 + kerb_h, z1),
+                        tile_uv(2, 2, 0.0, 0.52), tile_uv(2, 2, 0.34, 0.52),
+                        tile_uv(2, 2, 0.34, 0.04), tile_uv(2, 2, 0.0, 0.04),
                         (0.68, 0.68, 0.94, 0.94),
                     )
                     mesh.add_quad(
-                        (e0, ROAD_Y + kerb_h, z0), (o0, ROAD_Y + kerb_h, z0),
-                        (o1, ROAD_Y + kerb_h, z1), (e1, ROAD_Y + kerb_h, z1),
+                        (e0, y0 + kerb_h, z0), (o0, y0 + kerb_h, z0),
+                        (o1, y1 + kerb_h, z1), (e1, y1 + kerb_h, z1),
                         tile_uv(2, 2, 0.0, 0.04), tile_uv(2, 2, 0.0, 0.46),
-                        tile_uv(2, 2, 1.0, 0.46), tile_uv(2, 2, 1.0, 0.04),
+                        tile_uv(2, 2, 0.34, 0.46), tile_uv(2, 2, 0.34, 0.04),
                         (0.94, 0.86, 0.86, 0.94),
                     )
-
-            # Left Outer Gravel Shoulder Strip (along left edge of Left carriageway)
-            if side < 0:
-                g_in0 = xl0 - kerb_w
-                g_in1 = xl1 - kerb_w
-                g_out0 = g_in0 - 2.8
-                g_out1 = g_in1 - 2.8
-                mesh.add_quad(
-                    (g_out0, 0.04, z0), (g_in0, ROAD_Y + 0.04, z0),
-                    (g_in1, ROAD_Y + 0.04, z1), (g_out1, 0.04, z1),
-                    tile_uv(1, 2, 0.02, 0.0), tile_uv(1, 2, 0.48, 0.0),
-                    tile_uv(1, 2, 0.48, v_rep), tile_uv(1, 2, 0.02, v_rep),
-                    (0.76, 0.84, 0.84, 0.76),
-                )
-                # Damp moss/soil skirt blending gravel into left hill base
-                mesh.add_quad(
-                    (g_out0 - 3.6, 0.55, z0), (g_out0, 0.04, z0),
-                    (g_out1, 0.04, z1), (g_out1 - 3.6, 0.55, z1),
-                    tile_uv(1, 1, 0.05, 0.05), tile_uv(1, 1, 0.95, 0.05),
-                    tile_uv(1, 1, 0.95, 0.95), tile_uv(1, 1, 0.05, 0.95),
-                    (0.74, 0.78, 0.78, 0.74),
-                )
-
-            # Right Outer Rough Reddish-Orange Laterite Cut Bank (sloped, craggy face with color/height variation!)
-            if side > 0 and z0 >= 4.0:
-                b0_x = xr0 + kerb_w
-                b1_x = xr1 + kerb_w
-                # 3-tier irregular rough cut slope (base damp soil -> rough jagged laterite face -> mossy top brow)
-                def laterite_pt(bx, z_val, tier):
-                    h1 = fbm2(z_val * 0.055, tier * 2.1, 3, 711)
-                    h2 = hash2(int(z_val), tier, 719)
-                    if tier == 0:
-                        return (bx, ROAD_Y + 0.10, z_val)
-                    elif tier == 1:
-                        dx = 2.4 + h1 * 1.8
-                        dy = 1.8 + h1 * 2.4 + (h2 - 0.5) * 0.85
-                        return (bx + dx, dy, z_val)
-                    elif tier == 2:
-                        dx = 5.6 + h1 * 3.2
-                        dy = 4.2 + h1 * 3.6 + (h2 - 0.5) * 1.1
-                        return (bx + dx, dy, z_val)
-                    else:
-                        dx = 10.8 + h1 * 4.2
-                        dy = 5.8 + h1 * 3.8 + (h2 - 0.5) * 0.9
-                        return (bx + dx, dy, z_val)
-
-                p00, p10 = laterite_pt(b0_x, z0, 0), laterite_pt(b1_x, z1, 0)
-                p01, p11 = laterite_pt(b0_x, z0, 1), laterite_pt(b1_x, z1, 1)
-                p02, p12 = laterite_pt(b0_x, z0, 2), laterite_pt(b1_x, z1, 2)
-                p03, p13 = laterite_pt(b0_x, z0, 3), laterite_pt(b1_x, z1, 3)
-
-                # Lower damp soil-laterite toe
-                mesh.add_quad(
-                    p00, p01, p11, p10,
-                    tile_uv(3, 1, 0.05, 0.95), tile_uv(3, 1, 0.05, 0.50),
-                    tile_uv(3, 1, 0.95, 0.50), tile_uv(3, 1, 0.95, 0.95),
-                    (0.70, 0.86, 0.86, 0.70),
-                )
-                # Steep rough laterite cut face
-                mesh.add_quad(
-                    p01, p02, p12, p11,
-                    tile_uv(3, 1, 0.08, 0.55), tile_uv(3, 1, 0.08, 0.05),
-                    tile_uv(3, 1, 0.92, 0.05), tile_uv(3, 1, 0.92, 0.55),
-                    (0.84, 0.96, 0.96, 0.84),
-                )
-                # Top mossy/grassy upper rim blending into forested ridge
-                mesh.add_quad(
-                    p02, p03, p13, p12,
-                    tile_uv(2, 1, 0.05, 0.95), tile_uv(2, 1, 0.05, 0.05),
-                    tile_uv(2, 1, 0.95, 0.05), tile_uv(2, 1, 0.95, 0.95),
-                    (0.84, 0.90, 0.90, 0.84),
-                )
-
-            # Short Guardrail along outer curve on Right carriageway (Z = 36..92m)
-            if side > 0 and 36.0 <= z0 < 92.0:
-                rx0 = xr0 + kerb_w + 0.18
-                rx1 = xr1 + kerb_w + 0.18
-                mesh.add_quad(
-                    (rx0, 0.56, z0), (rx1, 0.56, z1),
-                    (rx1, 0.92, z1), (rx0, 0.92, z0),
-                    tile_uv(2, 2, 0.04, 0.96), tile_uv(2, 2, 0.96, 0.96),
-                    tile_uv(2, 2, 0.96, 0.58), tile_uv(2, 2, 0.04, 0.58),
-                    (0.84, 0.84, 0.96, 0.96),
-                )
 
         # Simplified collision box deck along road + tunnel floor
         col_road.add_box(side * PORTAL_HALF_SEP - ROAD_HALF_W, 0.0, -TUBE_LENGTH,
                          side * PORTAL_HALF_SEP + ROAD_HALF_W, ROAD_Y, ROAD_Z_STRAIGHT_END, 0, 0)
-        for i in range(3, len(z_steps) - 1, 2):
+        for i in range(z_steps.index(ROAD_Z_STRAIGHT_END), len(z_steps) - 1, 2):
             za, zb = z_steps[i], z_steps[min(i + 2, len(z_steps) - 1)]
             ca = carriageway_center_x(side, (za + zb) * 0.5)
             col_road.add_box(ca - ROAD_HALF_W - 1.5, 0.0, za, ca + ROAD_HALF_W + 1.5, ROAD_Y, zb, 0, 0)
@@ -1637,58 +1558,39 @@ def build_road_mesh(col_road):
 # =============================================================================
 def build_island_mesh():
     mesh = MeshPart("island", atlas_id=0)
-    z_steps = [2.0, 10.0, 18.0, 26.0, 38.0, 52.0, 68.0, 86.0, 104.0, 120.0, 136.0]
-    kerb_off = ROAD_HALF_W + 0.55
+    z_steps = tuple(range(0, 211, 2))
+    kerb_off = ROAD_HALF_W + KERB_W
 
-    # Tapered deeper monsoon green grass surface (crowned gently, bordered by damp soil/moss at portal end)
-    for i in range(len(z_steps) - 1):
-        z0, z1 = z_steps[i], z_steps[i + 1]
-        lx0 = carriageway_center_x(-1.0, z0) + kerb_off
-        rx0 = carriageway_center_x(+1.0, z0) - kerb_off
-        lx1 = carriageway_center_x(-1.0, z1) + kerb_off
-        rx1 = carriageway_center_x(+1.0, z1) - kerb_off
-        mx0, mx1 = (lx0 + rx0) * 0.5, (lx1 + rx1) * 0.5
+    def island_edge(z):
+        inner = max(0.0, carriageway_center_x(1.0, z) - kerb_off)
+        # The tip tucks beneath the asphalt as the inner edges meet.
+        crown = smoothstep(inner / 1.2)
+        y_edge = approach_height(z) + lerp(-0.035, KERB_H - 0.035, crown)
+        return inner, y_edge, y_edge + min(0.48, inner * 0.12)
 
-        y_edge = ROAD_Y + 0.24
-        y_mid0 = y_edge + 0.42 + 0.22 * smoothstep((z0 - 16.0) / 80.0)
-        y_mid1 = y_edge + 0.42 + 0.22 * smoothstep((z1 - 16.0) / 80.0)
+    for z0, z1 in zip(z_steps, z_steps[1:]):
+        rx0, y_edge0, y_mid0 = island_edge(z0)
+        rx1, y_edge1, y_mid1 = island_edge(z1)
+        if rx0 <= 0:
+            break
+        lx0, lx1, mx0, mx1 = -rx0, -rx1, 0.0, 0.0
 
         # Damp soil/moss transition directly near rock face (Z=2..10m), monsoon grass further down
         tc, tr = (1, 1) if z0 < 10.0 else (2, 1)
         mesh.add_quad(
-            (lx0, y_edge, z0), (mx0, y_mid0, z0),
-            (mx1, y_mid1, z1), (lx1, y_edge, z1),
+            (lx0, y_edge0, z0), (mx0, y_mid0, z0),
+            (mx1, y_mid1, z1), (lx1, y_edge1, z1),
             tile_uv(tc, tr, 0.04, 0.04), tile_uv(tc, tr, 0.52, 0.04),
             tile_uv(tc, tr, 0.52, 0.96), tile_uv(tc, tr, 0.04, 0.96),
             (0.76, 0.96, 0.96, 0.76),
         )
         mesh.add_quad(
-            (mx0, y_mid0, z0), (rx0, y_edge, z0),
-            (rx1, y_edge, z1), (mx1, y_mid1, z1),
+            (mx0, y_mid0, z0), (rx0, y_edge0, z0),
+            (rx1, y_edge1, z1), (mx1, y_mid1, z1),
             tile_uv(tc, tr, 0.48, 0.04), tile_uv(tc, tr, 0.96, 0.04),
             tile_uv(tc, tr, 0.96, 0.96), tile_uv(tc, tr, 0.48, 0.96),
             (0.96, 0.76, 0.76, 0.96),
         )
-
-    # Short Guardrail / Parapet segment along the curved island edges (Z = 24..72m)
-    for gz0, gz1 in ((24.0, 38.0), (38.0, 52.0), (52.0, 68.0)):
-        for s_edge in (-1.0, 1.0):
-            if s_edge < 0:
-                x0 = carriageway_center_x(-1.0, gz0) + kerb_off + 0.35
-                x1 = carriageway_center_x(-1.0, gz1) + kerb_off + 0.35
-            else:
-                x0 = carriageway_center_x(+1.0, gz0) - kerb_off - 0.35
-                x1 = carriageway_center_x(+1.0, gz1) - kerb_off - 0.35
-            mesh.add_quad(
-                (x0, 0.58, gz0), (x1, 0.58, gz1),
-                (x1, 0.96, gz1), (x0, 0.96, gz0),
-                tile_uv(2, 2, 0.04, 0.96), tile_uv(2, 2, 0.96, 0.96),
-                tile_uv(2, 2, 0.96, 0.58), tile_uv(2, 2, 0.04, 0.58),
-                (0.84, 0.84, 0.96, 0.96),
-            )
-            # Support posts
-            mesh.add_box(x0 - 0.07, 0.25, gz0 - 0.07, x0 + 0.07, 0.96, gz0 + 0.07, 2, 2,
-                         u0=0.1, v0=0.6, u1=0.3, v1=0.9, skip_bottom=True)
 
     # Low Monsoon Shrubs & Tall Grass Clumps scattered naturally on the island (clear of control building!)
     def add_shrub_clump(sx, sy, sz, rad, h, col_idx, seed):
@@ -1721,7 +1623,10 @@ def build_island_mesh():
         (6.4, 110.0, 1.80, 1.45, 1), (-3.2, 118.0, 1.60, 1.30, 0),
     ]
     for idx, (sx, sz, rad, h, ci) in enumerate(shrub_coords):
-        add_shrub_clump(sx, 0.55, sz, rad, h, ci, 300 + idx)
+        half_width, edge_y, center_y = island_edge(sz)
+        if abs(sx) + rad < half_width:
+            y = lerp(center_y, edge_y, abs(sx) / half_width)
+            add_shrub_clump(sx, y - 0.05, sz, rad, h, ci, 300 + idx)
 
     # Tall grass tufts (crossed low-poly blades, opaque)
     for idx in range(18):
@@ -1732,15 +1637,17 @@ def build_island_mesh():
         # Avoid control building pad (Z = 6..19, X = -5.5..+7.5)
         if gz < 20.0 and -6.0 < gx < 8.0:
             continue
+        half_width, edge_y, center_y = island_edge(gz)
+        y = lerp(center_y, edge_y, abs(gx) / half_width) - 0.05
         th = 0.65 + 0.45 * hash2(idx, 9, 404)
         tw = 0.42
         mesh.add_tri(
-            (gx - tw, 0.55, gz), (gx + tw, 0.55, gz), (gx, 0.55 + th, gz + 0.12),
+            (gx - tw, y, gz), (gx + tw, y, gz), (gx, y + th, gz + 0.12),
             tile_uv(3, 3, 0.54, 0.94), tile_uv(3, 3, 0.96, 0.94), tile_uv(3, 3, 0.75, 0.08),
             (0.72, 0.72, 0.96),
         )
         mesh.add_tri(
-            (gx, 0.55, gz - tw), (gx, 0.55, gz + tw), (gx + 0.10, 0.55 + th, gz),
+            (gx, y, gz - tw), (gx, y, gz + tw), (gx + 0.10, y + th, gz),
             tile_uv(2, 3, 0.06, 0.94), tile_uv(2, 3, 0.94, 0.94), tile_uv(2, 3, 0.50, 0.08),
             (0.72, 0.72, 0.96),
         )
@@ -1864,332 +1771,155 @@ def build_building_mesh():
 # =============================================================================
 # 6. STEEP JAGGED ROCK CLIFF & RAGGED FORESTED RIDGE (`rock_and_hill` mesh)
 # =============================================================================
-def hill_surface_height(x, z):
-    """
-    Analytical ragged Western Ghats cliff & hill surface (returns height Y >= 0).
-    - Steep near-vertical cliff rises 25-35m above the 13m portals (Y = 38..48m) right behind Z=0.
-    - Ragged asymmetric craggy ridge line above the cliff (NO smooth rounded domes, NO terraced stripes!).
-    - Flanking steep rocky valley walls stay strictly outside both curved 3-lane roads.
-    """
-    # Ragged multi-frequency ridge line crest height across X
-    ridge_jag = (
-        6.8 * math.sin(x * 0.075 + 0.6)
-        + 4.5 * math.cos(x * 0.165 - 1.1)
-        + 3.2 * math.sin(x * 0.31 + 2.3)
-        + (fbm2(x * 0.055, z * 0.045, 3, 211) - 0.5) * 14.0
-    )
+def add_terrain_patch(mesh, p00, p10, p11, p01, tile, seed, ground_fade=None):
+    u = 0.04 + 0.24 * hash2(seed, 0, 31)
+    v = 0.04 + 0.24 * hash2(seed, 1, 31)
+    uv = (tile_uv(*tile, u, v + 0.65), tile_uv(*tile, u + 0.65, v + 0.65),
+          tile_uv(*tile, u + 0.65, v), tile_uv(*tile, u, v))
+    ao = 0.87 + 0.09 * hash2(seed, 2, 31)
+    corners = (p00, p10, p11, p01)
+    for ids in ((0, 1, 2), (0, 2, 3)):
+        points = [corners[i] for i in ids]
+        normal = mesh._norm(*points)
+        base = len(mesh.verts)
+        for i, point in zip(ids, points):
+            fade = ground_fade(point) if ground_fade is not None else 0.0
+            mesh.verts.append((*point, *normal, *uv[i], ao, -1.0 - fade))
+        mesh.tris.append((base, base + 1, base + 2))
 
-    if z <= 0.0:
-        # Behind portal line: steep cliff rises sharply from ~38m at cliff brow to ragged 52-62m ridge!
-        back = -z
-        # Main hill height over tunnels
-        base_crest = 43.0 + clamp(back / 28.0, 0.0, 1.0) * 14.0 + ridge_jag
-        # Taper gently only far outside ±58m
-        side_fall = clamp(1.0 - max(0.0, abs(x) - 56.0) / 38.0, 0.25, 1.0)
-        return max(18.0, base_crest * side_fall)
-    else:
-        # Valley side slopes flanking the approach roads (strictly outside driving lanes!)
-        # Distance outside outer carriageway edges
-        lx_road_outer = carriageway_center_x(-1.0, z) - ROAD_HALF_W - 4.2
-        rx_road_outer = carriageway_center_x(+1.0, z) + ROAD_HALF_W + 9.5
-        if x < lx_road_outer:
-            d = lx_road_outer - x
-            # Steep forested rock valley wall on left
-            steep = (d ** 0.88) * 1.15
-            fade_z = clamp(1.0 - z / 155.0, 0.22, 1.0)
-            crag = (fbm2(x * 0.08, z * 0.07, 3, 223) - 0.45) * 6.5
-            return max(0.3, (steep * fade_z + crag) * clamp(d / 4.5, 0.0, 1.0))
-        elif x > rx_road_outer:
-            d = x - rx_road_outer
-            # Steep forested slope rising above the rough laterite cut bank on right
-            steep = 5.2 + (d ** 0.86) * 1.08
-            fade_z = clamp(1.0 - z / 160.0, 0.26, 1.0)
-            crag = (fbm2(x * 0.08, z * 0.07, 3, 229) - 0.45) * 6.2
-            return max(0.5, steep * fade_z + crag)
-        return 0.0
+
+def terrain_fade(point):
+    x, _, z = point
+    edge = smoothstep((abs(x) - 108.0) / 31.0)
+    toe = smoothstep((z - 153.0) / 54.0)
+    return max(edge, toe)
+
+
+def ridge_height(x, depth):
+    shoulder = 1.0 - smoothstep(abs(x) / 141.0)
+    t = clamp((depth - RIDGE_JOIN) / (RIDGE_END - RIDGE_JOIN), 0.0, 1.0)
+    hilltop = 52.0 + math.sin(math.pi * t) * (6.0 + 2.5 * math.sin(4.0 * math.pi * t))
+    ripple = math.sin(math.pi * t) * math.sin(x * 0.072 + t * 12.0) * 2.4
+    return TERRAIN_SKIRT_Y + (hilltop + ripple) * shoulder
+
+
+def build_mountain_ridge():
+    mesh = MeshPart("mountain_ridge", atlas_id=0)
+    for row, (z0, z1) in enumerate(zip(RIDGE_ROWS, RIDGE_ROWS[1:])):
+        for col, (x0, x1) in enumerate(zip(RIDGE_COLUMNS, RIDGE_COLUMNS[1:])):
+            a = (x0, ridge_height(x0, z0), -z0)
+            b = (x1, ridge_height(x1, z0), -z0)
+            c = (x1, ridge_height(x1, z1), -z1)
+            d = (x0, ridge_height(x0, z1), -z1)
+            seed = 2500 + row * len(RIDGE_COLUMNS) + col
+            add_terrain_patch(mesh, a, b, c, d, (2, 1), seed, terrain_fade)
+    return mesh
 
 
 def build_rock_and_hill_mesh():
     mesh = MeshPart("rock_and_hill", atlas_id=0)
-    tree_anchors = []  # (x, y, z, shade_bias, scale_mult)
+    tree_anchors = []
+    xs = RIDGE_COLUMNS
 
-    def add_jagged_cliff_grid(x_vals, y_vals, z_base_fn, tile_picker_fn, ao_fn, seed_base):
-        """Builds a fractured angular rock cliff face with overhangs, cracks, and ledges."""
-        nx = len(x_vals)
-        ny = len(y_vals)
-        pts = [[None] * nx for _ in range(ny)]
-        for iy in range(ny):
-            for ix in range(nx):
-                xv = x_vals[ix]
-                yv = y_vals[iy] if callable(y_vals[iy]) else y_vals[iy]
-                if callable(yv):
-                    yv = yv(xv)
-                zv = z_base_fn(xv, yv, ix, iy)
-                # Sharp fractured angular rock displacement (NO smooth curves)
-                if 0 < ix < nx - 1 and 0 < iy < ny - 1:
-                    jx = (hash2(ix, iy, seed_base) - 0.5) * 1.35
-                    jy = (hash2(ix, iy, seed_base + 7) - 0.5) * 1.15
-                    jz = (hash2(ix, iy, seed_base + 19) - 0.5) * 2.65
-                    # Occasional protruding ledge / overhang
-                    if hash2(ix, iy, seed_base + 31) > 0.74:
-                        jz += 1.65
-                    xv += jx
-                    yv = max(0.0, yv + jy)
-                    zv += jz
-                pts[iy][ix] = (xv, yv, zv)
+    def plant(p00, p10, p11, p01, seed, scale):
+        u = 0.20 + 0.60 * hash2(seed, 0, 57)
+        v = 0.16 + 0.68 * hash2(seed, 1, 57)
+        if u >= v:
+            points, weights = (p00, p10, p11), (1-u, u-v, v)
+        else:
+            points, weights = (p00, p11, p01), (1-v, u, v-u)
+        x, y, z = (sum(p[k] * w for p, w in zip(points, weights)) for k in range(3))
+        # Compare the full crown footprint with the open road, including curvature ahead and behind.
+        radius = 7.8 * scale
+        if z + radius > 0.0:
+            side = math.copysign(1.0, x)
+            road_edge = max(abs(outer_verge_x(side, max(0.0, z + dz))) for dz in (-radius, 0.0, radius))
+            if abs(x) - radius < road_edge + 2.5:
+                return
+        tree_anchors.append((x, y, z, seed % 3, scale))
 
-        for iy in range(ny - 1):
-            for ix in range(nx - 1):
-                p00 = pts[iy][ix]
-                p10 = pts[iy][ix + 1]
-                p11 = pts[iy + 1][ix + 1]
-                p01 = pts[iy + 1][ix]
-                tc, tr = tile_picker_fn(ix, iy, p00, p11)
-                # Irregular varied UV cropping per facet so rock NEVER tiles like cobblestone!
-                h_u = hash2(ix, iy, seed_base + 51) * 0.35
-                h_v = hash2(ix, iy, seed_base + 61) * 0.35
-                rot = (ix + iy) & 1
-                if rot == 0:
-                    uv00 = tile_uv(tc, tr, h_u, 0.96 - h_v)
-                    uv10 = tile_uv(tc, tr, h_u + 0.60, 0.96 - h_v)
-                    uv11 = tile_uv(tc, tr, h_u + 0.60, 0.36 - h_v)
-                    uv01 = tile_uv(tc, tr, h_u, 0.36 - h_v)
+    def toe_height(x, z):
+        side = math.copysign(1.0, x)
+        clearance = abs(x) - abs(outer_verge_x(side, z))
+        foot = smoothstep((clearance - 0.7) / 27.0)
+        shoulder = 1.0 - smoothstep((abs(x) - 72.0) / 76.0)
+        taper = 1.0 - smoothstep((z - 12.0) / 188.0)
+        relief = 1.5 * math.sin(abs(x) * 0.145 + z * 0.068) + 0.8 * math.sin(z * 0.10 - x * 0.08)
+        bottom = lerp(-0.07, TERRAIN_SKIRT_Y, max(terrain_fade((x, 0, z)), smoothstep(clearance / 105)))
+        bank = 0.0
+        if x > 0:
+            length_mask = smoothstep((z - 12.0) / 18.0) * (1.0 - smoothstep((z - 82.0) / 28.0))
+            cross_mask = smoothstep((clearance - 1.4) / 10.0) * (1.0 - smoothstep((clearance - 12.0) / 12.0))
+            bank = 2.6 * length_mask * cross_mask
+        return bottom + foot * shoulder * taper * (11.0 + relief) + bank
+
+    # Rows share vertices from the ground-facing toe all the way to the rear ridge join.
+    face = []
+    for row, fraction in enumerate((0.0, 0.16, 0.23, 0.36, 0.49, 0.55, 0.71, 0.86, 1.0)):
+        band = []
+        for col, x in enumerate(xs):
+            flank = smoothstep((abs(x) - 32.0) / 61.0)
+            foot_z = lerp(-1.2, 24.0, flank)
+            base = 0.0 if abs(x) <= 31 else toe_height(x, foot_z)
+            shoulder = 1.0 - smoothstep((abs(x) - 57.0) / 90.0)
+            brow = lerp(42 + 2.5 * math.sin(x * 0.105) + 1.6 * math.cos(x * 0.19),
+                        base + 11.0 * shoulder, flank)
+            y = lerp(base, brow, fraction)
+            if row == 2 and 15 <= abs(x) <= 29:
+                y = max(y, 9.35)
+            ledge = (0.0, -0.20, -0.25, 0.45, -0.40, 0.68, -0.42, 0.42, 0.0)[row]
+            z = foot_z - fraction * lerp(9.0, 36.0, flank) + ledge * (1.0 - flank)
+            if 2 < row < 8:
+                z += (fbm2(col * 0.33, row * 0.54, 3, 62) - 0.5) * 2.2 * (1.0 - flank)
+            band.append((x, y, z))
+        face.append(band)
+
+    foot_rows = []
+    for blend in (1.0, 0.88, 0.76, 0.65, 0.55, 0.46, 0.38, 0.31, 0.24, 0.18, 0.13, 0.08, 0.04):
+        foot_rows.append([(x, toe_height(x, lerp(z, APPROACH_SPLIT_DISTANCE, blend)),
+                           lerp(z, APPROACH_SPLIT_DISTANCE, blend)) for x, _, z in face[0]])
+    foot_rows.append(face[0])
+
+    slope = [face[-1]]
+    for fraction, lift in ((0.10, 0.20), (0.22, 0.44), (0.37, 0.70), (0.52, 0.88), (0.68, 0.98),
+                           (0.83, 1.0), (1.0, 1.0)):
+        band = []
+        for x, y, z in face[-1]:
+            new_z = lerp(z, -RIDGE_JOIN, fraction)
+            relief = math.sin(x * 0.098 + fraction * 4.5) * math.sin(math.pi * fraction) * 2.2
+            relief *= 1.0 - smoothstep(abs(x) / 138.0)
+            band.append((x, lerp(y, ridge_height(x, RIDGE_JOIN), lift) + relief, new_z))
+        slope.append(band)
+
+    for section, rows in enumerate((foot_rows, face, slope)):
+        for row, (near, far) in enumerate(zip(rows, rows[1:])):
+            for col, (x0, x1) in enumerate(zip(xs, xs[1:])):
+                p00, p10, p11, p01 = near[col], near[col+1], far[col+1], far[col]
+                x = (x0 + x1) * 0.5
+                z = (p00[2] + p11[2]) * 0.5
+                seed = section * 800 + row * len(xs) + col
+                is_cliff = section == 1 and abs(x) < 36.0 + 8.0 * hash2(col, row, 567)
+                if section == 1 and row < 2 and abs(abs(x) - PORTAL_HALF_SEP) < ARCH_HALF_W:
+                    continue
+                if is_cliff:
+                    tile = (3, 0) if hash2(col, row, 89) < (0.46 if row >= 6 else 0.25) else (2, 0)
+                elif section == 0 and x > 0 and 19.0 < z < 105.0 and 1.6 < x - outer_verge_x(1.0, z) < 8.0:
+                    tile = (3, 1)
+                elif section == 1 and abs(x) < 51.0 and row < 2:
+                    tile = (1, 1)
                 else:
-                    uv00 = tile_uv(tc, tr, h_u + 0.58, 0.94 - h_v)
-                    uv10 = tile_uv(tc, tr, h_u + 0.04, 0.88 - h_v)
-                    uv11 = tile_uv(tc, tr, h_u + 0.08, 0.32 - h_v)
-                    uv01 = tile_uv(tc, tr, h_u + 0.62, 0.38 - h_v)
+                    tile = (2, 1)
+                add_terrain_patch(mesh, p00, p10, p11, p01, tile, seed, terrain_fade)
 
-                a00 = ao_fn(p00, ix, iy)
-                a10 = ao_fn(p10, ix + 1, iy)
-                a11 = ao_fn(p11, ix + 1, iy + 1)
-                a01 = ao_fn(p01, ix, iy + 1)
-                # Split diagonally alternating to enhance jagged angular rock facets
-                if ((ix + iy) & 1) == 0:
-                    mesh.add_tri(p00, p10, p11, uv00, uv10, uv11, (a00, a10, a11))
-                    mesh.add_tri(p00, p11, p01, uv00, uv11, uv01, (a00, a11, a01))
-                else:
-                    mesh.add_tri(p00, p10, p01, uv00, uv10, uv01, (a00, a10, a01))
-                    mesh.add_tri(p10, p11, p01, uv10, uv11, uv01, (a10, a11, a01))
-
-    # A. Central Darker Shaded Jagged Rock Cliff Connecting the Two Portals (X = -13.0 .. +13.0, Y = 0 .. 38m)
-    #    Directly connects the portals with shaded overhangs, moss streaks & crevices!
-    cx_vals = [-13.0, -9.8, -6.5, -3.2, 0.0, 3.2, 6.5, 9.8, 13.0]
-    cy_vals = [0.0, 2.2, 5.5, 9.5, 13.5, 18.5, 24.5, 31.0, 38.5]
-
-    def central_z(x, y, ix, iy):
-        # Slightly proud central rock spur jutting forward between portals (+2.2m at base, near-vertical cliff!)
-        spur = 2.6 * math.cos((x / 13.0) * math.pi * 0.5)
-        slope_back = -0.14 * y
-        return spur + slope_back
-
-    def central_tile(ix, iy, p00, p11):
-        if iy == 0:
-            return (1, 1)  # Damp soil/moss cliff base
-        if iy >= 6 and hash2(ix, iy, 1201) > 0.35:
-            return (3, 0)  # Mossy cliff top ledges
-        if hash2(ix, iy, 1207) > 0.55:
-            return (3, 0)  # Green moss streaks on shaded rock
-        return (0, 1)      # Darker shaded basalt rock between portals!
-
-    def central_ao(p, ix, iy):
-        # Strong baked AO near ground base & portal edges (crevices)
-        edge_d = min(abs(p[0] + 13.0), abs(p[0] - 13.0))
-        edge_ao = lerp(0.56, 0.86, clamp(edge_d / 3.5, 0.0, 1.0))
-        base_ao = lerp(0.54, 0.88, clamp(p[1] / 6.0, 0.0, 1.0))
-        crev = 0.84 + 0.16 * hash2(ix, iy, 1213)
-        return clamp(min(edge_ao, base_ao) * crev, 0.44, 0.92)
-
-    add_jagged_cliff_grid(cx_vals, cy_vals, central_z, central_tile, central_ao, 1200)
-
-    # B. Steep Near-Vertical Upper Cliff Directly Above Both Portals (X = -74 .. +74, Y = 12.6 .. 43m+)
-    #    Rises 25-35m ABOVE the 13m portals!
-    ux_vals = [-74.0, -64.0, -54.0, -44.0, -34.0, -28.0, -22.0, -16.0, -12.5,
-               -6.0, 0.0, 6.0, 12.5, 16.0, 22.0, 28.0, 34.0, 44.0, 54.0, 64.0, 74.0]
-    u_fracs = [0.0, 0.18, 0.36, 0.56, 0.78, 1.0]
-    # Build upper cliff above portal brow (from Y=12.2m to cliff brow Y=38..48m)
-    nx = len(ux_vals)
-    ny = len(u_fracs)
-    upts = [[None] * nx for _ in range(ny)]
-    for iy, f in enumerate(u_fracs):
-        for ix, xv in enumerate(ux_vals):
-            # Bottom starts cleanly behind portal roof caps (12.2m above portals, tapering down outside portals)
-            if abs(xv) <= 32.0:
-                y_bot = 12.0
-            else:
-                y_bot = lerp(12.0, 0.0, clamp((abs(xv) - 32.0) / 14.0, 0.0, 1.0))
-            # Top of steep near-vertical cliff (25-35m above the 13m portals -> Y=38..48m!)
-            brow_jag = 4.2 * math.sin(xv * 0.11) + 3.0 * math.cos(xv * 0.23 + 0.7) + (hash2(ix, 9, 1301) - 0.5) * 4.5
-            side_tap = clamp(1.0 - max(0.0, abs(xv) - 48.0) / 42.0, 0.42, 1.0)
-            y_top = max(18.0, (42.0 + brow_jag) * side_tap)
-            yv = lerp(y_bot, y_top, f)
-            # Near-vertical cliff angling gently back into mountain (-0.22 * height) + jagged overhangs
-            zv = -0.8 - (yv - y_bot) * 0.24
-            if abs(xv) > 32.0:
-                # Wrap slightly forward around the portal flanks to hug the valley entrance
-                zv += clamp((abs(xv) - 32.0) / 22.0, 0.0, 1.0) * 8.5 * (1.0 - f * 0.55)
-            if 0 < ix < nx - 1 and 0 < iy < ny - 1:
-                zv += (hash2(ix, iy, 1317) - 0.5) * 3.4
-                yv += (hash2(ix, iy, 1321) - 0.5) * 1.4
-                if hash2(ix, iy, 1327) > 0.72:
-                    zv += 2.1  # Sharp protruding rock ledge/overhang
-            upts[iy][ix] = (xv, yv, zv)
-
-    for iy in range(ny - 1):
-        for ix in range(nx - 1):
-            p00, p10 = upts[iy][ix], upts[iy][ix + 1]
-            p11, p01 = upts[iy + 1][ix + 1], upts[iy + 1][ix]
-            # Pick varied irregular rock & mossy rock tiles (never flat single-color!)
-            h = hash2(ix, iy, 1333)
-            if iy == ny - 2 and h > 0.25:
-                tc, tr = (3, 0)  # Heavy moss/vegetation clinging near cliff top
-            elif h > 0.52:
-                tc, tr = (3, 0)  # Moss streaks on rock face
-            elif abs(p00[0]) < 14.0 and iy < 3:
-                tc, tr = (0, 1)  # Shaded rock between portals
-            else:
-                tc, tr = (2, 0)  # Fractured jagged granite rock
-
-            hu = hash2(ix, iy, 1341) * 0.35
-            hv = hash2(ix, iy, 1347) * 0.35
-            uv00 = tile_uv(tc, tr, hu, 0.95 - hv)
-            uv10 = tile_uv(tc, tr, hu + 0.60, 0.95 - hv)
-            uv11 = tile_uv(tc, tr, hu + 0.60, 0.35 - hv)
-            uv01 = tile_uv(tc, tr, hu, 0.35 - hv)
-
-            a0 = 0.66 if iy == 0 else (0.78 + 0.16 * hash2(ix, iy, 1351))
-            a1 = 0.78 + 0.18 * hash2(ix, iy + 1, 1351)
-            mesh.add_tri(p00, p10, p11, uv00, uv10, uv11, (a0, a0, a1))
-            mesh.add_tri(p00, p11, p01, uv00, uv11, uv01, (a0, a1, a1))
-
-            # Record rock-ledge shrub/tree anchor points on upper ledges
-            if iy >= ny - 2 and hash2(ix, iy, 1361) > 0.25:
-                mx = (p01[0] + p11[0]) * 0.5
-                my = (p01[1] + p11[1]) * 0.5 - 0.6
-                mz = (p01[2] + p11[2]) * 0.5
-                tree_anchors.append((mx, my, mz, 0, 1.0))
-
-    # C. Outer Lower Rock Flanks Right Next to Left & Right Portals (X = -74..-31m and +31..+74m, Y = 0..13m)
-    for side in (-1.0, 1.0):
-        fx = [side * d for d in (31.0, 35.5, 41.5, 48.5, 57.0, 66.0, 74.0)]
-        if side < 0:
-            fx = list(reversed(fx))
-        fy = [0.0, 3.5, 7.5, 12.2]
-        def flank_z(x, y, ix, iy):
-            out_d = max(0.0, abs(x) - 31.0)
-            return -0.5 + clamp(out_d / 22.0, 0.0, 1.0) * 8.5 - y * 0.14
-        def flank_tile(ix, iy, p00, p11):
-            if iy == 0:
-                return (1, 1)  # Damp soil/moss cliff base
-            return (3, 0) if hash2(ix, iy, 1411) > 0.45 else (2, 0)
-        def flank_ao(p, ix, iy):
-            return clamp(lerp(0.58, 0.90, clamp(p[1] / 5.0, 0.0, 1.0)), 0.52, 0.92)
-        add_jagged_cliff_grid(fx, fy, flank_z, flank_tile, flank_ao, 1400 if side < 0 else 1450)
-
-    # D. Steep Forested Upper Slope & Ragged Uneven Ridge Line behind the Cliff (Z = brow .. -52m)
-    rz_fracs = [0.0, 0.30, 0.62, 1.0]
-    rpts = [[None] * nx for _ in range(len(rz_fracs))]
-    for iz, rf in enumerate(rz_fracs):
-        for ix, xv in enumerate(ux_vals):
-            bx, by, bz = upts[ny - 1][ix]
-            if iz == 0:
-                rpts[iz][ix] = (bx, by, bz)
-            else:
-                zv = bz - rf * 44.0
-                # Ragged uneven crest rising steeply to asymmetric Western Ghats peaks (NO rounded dome!)
-                peak_jag = (
-                    8.5 * math.sin(xv * 0.068 + 0.5)
-                    + 5.4 * math.cos(xv * 0.145 - 0.8)
-                    + 3.6 * math.sin(xv * 0.29 + 1.7)
-                    + (hash2(ix, iz, 1501) - 0.5) * 6.0
-                )
-                side_tap = clamp(1.0 - max(0.0, abs(xv) - 46.0) / 44.0, 0.38, 1.0)
-                if iz == 1:
-                    yv = by + (8.5 + peak_jag * 0.45) * side_tap
-                elif iz == 2:
-                    yv = by + (15.5 + peak_jag * 0.85) * side_tap
-                else:
-                    # Drop behind ragged skyline ridge so silhouette stays crisp & jagged
-                    yv = max(16.0, by + (6.0 + peak_jag * 0.45) * side_tap)
-                rpts[iz][ix] = (xv, yv, zv)
-
-    for iz in range(len(rz_fracs) - 1):
-        for ix in range(nx - 1):
-            p00, p10 = rpts[iz][ix], rpts[iz][ix + 1]
-            p11, p01 = rpts[iz + 1][ix + 1], rpts[iz + 1][ix]
-            tc, tr = (2, 1) if hash2(ix, iz, 1521) > 0.25 else (3, 0)
-            mesh.add_quad(
-                p00, p10, p11, p01,
-                tile_uv(tc, tr, 0.05, 0.95), tile_uv(tc, tr, 0.95, 0.95),
-                tile_uv(tc, tr, 0.95, 0.05), tile_uv(tc, tr, 0.05, 0.05),
-                (0.84, 0.84, 0.94, 0.94),
-            )
-            # Dense forest canopy anchors all across the steep upper slope & ragged ridge
-            if iz < 2:
-                for sub in range(2):
-                    tx = lerp(p00[0], p11[0], 0.25 + 0.5 * hash2(ix * 3 + sub, iz, 1531))
-                    tz = lerp(p00[2], p11[2], 0.25 + 0.5 * hash2(ix * 3 + sub, iz, 1537))
-                    ty = lerp(p00[1], p11[1], 0.5) - 0.5
-                    # Higher emergent scale near ridge crest!
-                    em_mult = 1.45 if (iz == 1 and hash2(ix, sub, 1543) > 0.58) else 1.05
-                    tree_anchors.append((tx, ty, tz, 2 if iz == 1 else 1, em_mult))
-
-    # E. Steep Flanking Forested Valley Slopes (Left & Right of the approach roads, Z = 4 .. 122m)
-    #    Strictly clear of all 3-lane driving lanes, gravel shoulder & laterite cut bank!
-    vz_vals = [4.0, 18.0, 34.0, 52.0, 72.0, 94.0, 118.0]
-    for side in (-1.0, 1.0):
-        tiers = [0.0, 8.0, 20.0, 36.0]
-        vpts = [[None] * len(tiers) for _ in range(len(vz_vals))]
-        for iz, zv in enumerate(vz_vals):
-            edge_x = carriageway_center_x(side, zv) + side * (ROAD_HALF_W + (6.2 if side < 0 else 10.5))
-            for it, td in enumerate(tiers):
-                xv = edge_x + side * td
-                if it == 0:
-                    yv = 0.55 if side < 0 else (5.6 + 1.5 * hash2(iz, it, 1601))
-                else:
-                    fade = clamp(1.0 - zv / 145.0, 0.28, 1.0)
-                    jag = (fbm2(xv * 0.07, zv * 0.06, 3, 1611) - 0.42) * 7.5
-                    yv = max(1.0, (4.0 if side > 0 else 0.5) + td * 0.72 * fade + jag)
-                vpts[iz][it] = (xv, yv, zv)
-
-        for iz in range(len(vz_vals) - 1):
-            for it in range(len(tiers) - 1):
-                p00, p01 = vpts[iz][it], vpts[iz][it + 1]
-                p11, p10 = vpts[iz + 1][it + 1], vpts[iz + 1][it]
-                # Rock outcrops near portals, deeper monsoon grass/moss along valley slope
-                if iz <= 1 and it == 0 and side < 0:
-                    tc, tr = (3, 0)
-                elif it == 0 and side < 0:
-                    tc, tr = (1, 1)
-                else:
-                    tc, tr = (2, 1)
-                if side < 0:
-                    mesh.add_quad(
-                        p01, p00, p10, p11,
-                        tile_uv(tc, tr, 0.05, 0.05), tile_uv(tc, tr, 0.95, 0.05),
-                        tile_uv(tc, tr, 0.95, 0.95), tile_uv(tc, tr, 0.05, 0.95),
-                        (0.88, 0.74, 0.74, 0.88),
-                    )
-                else:
-                    mesh.add_quad(
-                        p00, p01, p11, p10,
-                        tile_uv(tc, tr, 0.05, 0.05), tile_uv(tc, tr, 0.95, 0.05),
-                        tile_uv(tc, tr, 0.95, 0.95), tile_uv(tc, tr, 0.05, 0.95),
-                        (0.76, 0.88, 0.88, 0.76),
-                    )
-                # Populate dense forested valley slopes with trees (strictly outside roads!)
-                if it >= 1 or (side > 0 and it == 0 and iz >= 1):
-                    tx = (p00[0] + p11[0]) * 0.5
-                    ty = (p00[1] + p11[1]) * 0.5 - 0.5
-                    tz = (p00[2] + p11[2]) * 0.5
-                    tree_anchors.append((tx, ty, tz, 1 if it == 1 else 2, 1.15 if it == 2 else 0.95))
+                patch = fbm2(x * 0.043, z * 0.041, 3, 97)
+                upper_grove = section == 2 and row < 6 and abs(x) < 100.0 and patch > 0.32
+                foot_grove = section == 0 and 26 < z < 132 and abs(x) in (61.5, 76.5, 95.0) and patch > 0.48
+                if (upper_grove or foot_grove) and hash2(col, row, 101) > (0.20 if abs(x) < 50 else 0.39):
+                    plant(p00, p10, p11, p01, seed, 0.62 + 0.33 * hash2(col, row, 109))
 
     return mesh, tree_anchors
 
 
-# =============================================================================
-# 7. DENSE OVERLAPPING MULTI-CLUMP MONSOON FOREST (`trees` mesh — ZERO COLLISION!)
-# =============================================================================
 def build_trees_mesh(tree_anchors):
     """
     Dense Western Ghats forest built from many overlapping irregular low-poly foliage clumps:
@@ -2214,50 +1944,41 @@ def build_trees_mesh(tree_anchors):
             return (3, 3, 0.53, 0.97)
 
     def add_faceted_canopy_lobe(cx, cy, cz, rx, ry, rz, shade_idx, seed, ao_base=0.62):
-        """Irregular jagged 5-sided low-poly foliage crown (10 tris per lobe, organic silhouette)."""
         tc, tr, u0, u1 = pick_shade_uv(shade_idx)
-        segs = 5
-        top_pt = (
-            cx + (hash2(seed, 1, 91) - 0.5) * rx * 0.45,
-            cy + ry,
-            cz + (hash2(seed, 2, 91) - 0.5) * rz * 0.45,
-        )
-        bot_pt = (cx, cy - ry * 0.25, cz)
-        ring = []
-        for k in range(segs):
-            ang = 2.0 * math.pi * k / segs + hash2(seed, k, 97) * 0.48
-            ir = 0.72 + 0.52 * hash2(seed, k, 103)
-            iy = (hash2(seed, k, 109) - 0.5) * ry * 0.35
-            ring.append((cx + math.cos(ang) * rx * ir, cy + ry * 0.28 + iy, cz + math.sin(ang) * rz * ir))
+        top = (cx + rx * 0.12, cy + ry, cz - rz * 0.13)
+        bottom = (cx, cy - ry * 0.06, cz)
+        lower, upper = [], []
+        for k in range(5):
+            angle = math.tau * k / 5 + hash2(seed, k, 97) * 0.26
+            radius = 0.83 + 0.29 * hash2(seed, k, 103)
+            dx, dz = math.cos(angle) * rx * radius, math.sin(angle) * rz * radius
+            lower.append((cx + dx, cy + ry * 0.28, cz + dz))
+            upper.append((cx + dx * 0.68 + rx * 0.08, cy + ry * (0.72 + 0.12 * hash2(seed, k, 109)),
+                          cz + dz * 0.68 - rz * 0.10))
 
-        for k in range(segs):
-            p0 = ring[k]
-            p1 = ring[(k + 1) % segs]
-            # Upper sunlit crown facet
-            mesh.add_tri(
-                p0, p1, top_pt,
-                tile_uv(tc, tr, u0, 0.94),
-                tile_uv(tc, tr, u1, 0.94),
-                tile_uv(tc, tr, (u0 + u1) * 0.5, 0.06),
-                (ao_base + 0.14, ao_base + 0.14, 1.0),
-            )
-            # Lower shadowed underside facet (gives deep canopy volume, hides any gaps)
-            mesh.add_tri(
-                p1, p0, bot_pt,
-                tile_uv(tc, tr, u1, 0.94),
-                tile_uv(tc, tr, u0, 0.94),
-                tile_uv(tc, tr, (u0 + u1) * 0.5, 0.55),
-                (ao_base + 0.08, ao_base + 0.08, ao_base * 0.78),
-            )
+        uv_left = tile_uv(tc, tr, u0, 0.85)
+        uv_right = tile_uv(tc, tr, u1, 0.85)
+        uv_upper_left = tile_uv(tc, tr, u0, 0.24)
+        uv_upper_right = tile_uv(tc, tr, u1, 0.24)
+        uv_top = tile_uv(tc, tr, (u0 + u1) * 0.5, 0.06)
+        uv_bottom = tile_uv(tc, tr, (u0 + u1) * 0.5, 0.96)
+        for k in range(5):
+            j = (k + 1) % 5
+            mesh.add_quad(lower[k], upper[k], upper[j], lower[j],
+                          uv_left, uv_upper_left, uv_upper_right, uv_right,
+                          (ao_base, 0.90, 0.90, ao_base))
+            mesh.add_tri(upper[j], upper[k], top, uv_upper_right, uv_upper_left, uv_top,
+                         (0.90, 0.90, 0.98))
+            mesh.add_tri(lower[k], lower[j], bottom, uv_left, uv_right, uv_bottom,
+                         (ao_base, ao_base, ao_base * 0.82))
 
-    # Sort & cap/enrich anchors for ~4,000 tris of dense multi-clump canopy
     for idx, (ax, ay, az, shade_bias, scale_mult) in enumerate(tree_anchors):
         seed = 2000 + idx * 17
         h_size = hash2(idx, 3, 2101)
         is_emergent = (scale_mult > 1.25) or (h_size > 0.76 and ay > 26.0)
 
         base_r = (3.4 + h_size * 2.4) * scale_mult
-        base_h = (4.8 + hash2(idx, 7, 2101) * 3.8) * scale_mult
+        base_h = (4.4 + hash2(idx, 7, 2101) * 3.0) * scale_mult
 
         # Darker shadow greens near cliff base & lower crevices; brighter olive/yellow-green on upper crowns
         if ay < 14.0 or shade_bias == 0:
@@ -2270,8 +1991,19 @@ def build_trees_mesh(tree_anchors):
             s_main = 1 if hash2(idx, 11, 2101) < 0.55 else 2
             s_top = 2 if hash2(idx, 13, 2101) < 0.5 else 3
 
-        # 1. Primary lower-mid irregular overlapping clump (no bare trunk!)
-        add_faceted_canopy_lobe(ax, ay, az, base_r, base_h, base_r * 0.92, s_main, seed, ao_base=0.58)
+        trunk_radius = 0.20 * scale_mult
+        for k in range(3):
+            a, b = math.tau * k / 3, math.tau * (k + 1) / 3
+            dx0, dz0 = math.cos(a) * trunk_radius, math.sin(a) * trunk_radius
+            dx1, dz1 = math.cos(b) * trunk_radius, math.sin(b) * trunk_radius
+            mesh.add_quad(
+                (ax + dx0, ay - 0.23, az + dz0), (ax + dx0, ay + base_h * 0.78, az + dz0),
+                (ax + dx1, ay + base_h * 0.78, az + dz1), (ax + dx1, ay - 0.23, az + dz1),
+                tile_uv(1, 1, 0.03, 0.9), tile_uv(1, 1, 0.03, 0.2),
+                tile_uv(1, 1, 0.30, 0.2), tile_uv(1, 1, 0.30, 0.9),
+            )
+        add_faceted_canopy_lobe(ax, ay + base_h * 0.44, az, base_r, base_h, base_r * 0.92,
+                              s_main, seed, ao_base=0.58)
 
         # 2. Secondary offset shoulder clump (breaks any spherical symmetry!)
         ang2 = hash2(idx, 19, 2101) * math.pi * 2.0
@@ -2301,17 +2033,6 @@ def build_trees_mesh(tree_anchors):
                 seed + 11,
                 ao_base=0.76,
             )
-
-    # Extra dark shadow-green cliff-base & portal-crevice clinging foliage clumps
-    clinging_pts = [
-        (-11.5, 13.5, 0.2, 2.4, 2.2), (11.5, 13.5, 0.2, 2.4, 2.2),
-        (0.0, 16.0, 1.2, 3.2, 2.8), (-6.0, 21.5, -0.5, 2.8, 2.6), (6.0, 22.0, -0.5, 2.8, 2.6),
-        (-33.5, 12.0, 1.5, 3.4, 3.2), (33.5, 12.0, 1.5, 3.4, 3.2),
-        (-42.0, 16.5, 4.0, 3.8, 3.8), (42.0, 16.5, 4.0, 3.8, 3.8),
-        (-22.0, 13.4, -1.2, 3.0, 2.6), (22.0, 13.4, -1.2, 3.0, 2.6),
-    ]
-    for idx, (cx, cy, cz, rr, hh) in enumerate(clinging_pts):
-        add_faceted_canopy_lobe(cx, cy, cz, rr, hh, rr * 0.85, 0 if (idx & 1) == 0 else 1, 5000 + idx * 7, ao_base=0.52)
 
     return mesh
 
@@ -2514,7 +2235,7 @@ def export_fbx(path, meshes, mat_specs):
     w("}")
 
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "w", encoding="utf-8") as f:
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
         f.write("\n".join(lines) + "\n")
 
 
@@ -2588,7 +2309,10 @@ def main():
 
     ext_meshes = [m_portals, m_rock_hill, m_road, m_island, m_building, m_trees]
     fbx_render = ext_meshes + [m_interior_fbx]
-    android_render = ext_meshes + [m_interior_android]
+    android_render = [
+        m_portals, m_rock_hill, m_island, m_building, m_trees,
+        build_mountain_ridge(), m_interior_android,
+    ]
     colliders = [col_road, col_walkways, col_walls, col_portals]
 
     ext_tris = sum(len(m.tris) for m in ext_meshes)

@@ -39,6 +39,11 @@ internal object BusTerminalsWorldProvider {
             val ctx = TerminalBuildContext(models, instances, buildingObbs, circleObstacles, signatures)
 
             for (spec in BusTerminalRegistry.allTerminals()) {
+                val layout = TerminalMeshLoader.getLayout(spec.id)
+                if (layout != null) {
+                    layout.place(spec, ctx)
+                    continue
+                }
                 when (spec.id) {
                     BusTerminalRegistry.ID_TRIPRAYAR -> TerminalBuildersWestCoast.buildTriprayar(spec, ctx)
                     BusTerminalRegistry.ID_CHAVAKKAD -> TerminalBuildersWestCoast.buildChavakkad(spec, ctx)

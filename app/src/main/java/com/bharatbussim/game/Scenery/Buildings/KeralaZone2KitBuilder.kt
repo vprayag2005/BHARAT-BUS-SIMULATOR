@@ -15,6 +15,7 @@ import com.bharatbussim.game.scenery.signs.KeralaScenerySignBaker
 import com.bharatbussim.game.scenery.signs.SignAtlasLayers
 import com.bharatbussim.game.scenery.trees.KeralaTreeMeshGenerator
 import com.bharatbussim.game.scenery.trees.KeralaTreeSpeciesCatalog
+import com.bharatbussim.game.ui.KuthiranTunnelEnvironmentSystem
 import com.bharatbussim.game.ui.Zone2Nh544KuthiranRenderer
 import kotlin.math.PI
 import kotlin.math.abs
@@ -45,7 +46,6 @@ internal object KeralaZone2KitBuilder {
     const val MODEL_MANNUTHY_TYRE_BAY = "z2_mannuthy_tyre_bay"
     const val MODEL_KUTHIRAN_ROCK_CUT = "z2_kuthiran_rock_cutting"
     const val MODEL_KUTHIRAN_LATERITE_SLOPE = "z2_kuthiran_laterite_slope"
-    const val MODEL_KUTHIRAN_RETAINING_WALL = "z2_kuthiran_retaining_wall"
     const val MODEL_KUTHIRAN_TEA_STALL = "z2_kuthiran_forest_tea_stall"
     const val MODEL_KUTHIRAN_STREAM_CULVERT = "z2_kuthiran_stream_culvert"
     const val MODEL_KUTHIRAN_BOULDER = "z2_kuthiran_granite_boulder"
@@ -64,7 +64,6 @@ internal object KeralaZone2KitBuilder {
         out[MODEL_MANNUTHY_TYRE_BAY] = buildMannuthyTyreBay()
         out[MODEL_KUTHIRAN_ROCK_CUT] = buildKuthiranRockCutting()
         out[MODEL_KUTHIRAN_LATERITE_SLOPE] = buildKuthiranLateriteSlope()
-        out[MODEL_KUTHIRAN_RETAINING_WALL] = buildKuthiranRetainingWall()
         out[MODEL_KUTHIRAN_TEA_STALL] = buildKuthiranTeaStall()
         out[MODEL_KUTHIRAN_STREAM_CULVERT] = buildKuthiranStreamCulvert()
         out[MODEL_KUTHIRAN_BOULDER] = buildKuthiranGraniteBoulder()
@@ -261,6 +260,7 @@ internal object KeralaZone2KitBuilder {
                     val latDist = f.halfWidthM + (if (useGranite) 11.2f else 10.6f) + rng.range(0f, 3.2f)
                     val cx = f.pos.x + f.right.x * side * latDist
                     val cz = f.pos.z + f.right.z * side * latDist
+                    if (KuthiranTunnelEnvironmentSystem.ownsApproachLandscape(cx, cz)) continue
                     if (!isRoadClear(cx, cz, 7.2f)) continue
                     if (!isClearOfFuel(cx, cz, 52f)) continue
 
@@ -361,6 +361,7 @@ internal object KeralaZone2KitBuilder {
                     val model = if (idx % 2 == 0) MODEL_KUTHIRAN_ROCK_CUT else MODEL_KUTHIRAN_LATERITE_SLOPE
                     val cx = f.pos.x + f.right.x * side * (f.halfWidthM + 11.4f)
                     val cz = f.pos.z + f.right.z * side * (f.halfWidthM + 11.4f)
+                    if (KuthiranTunnelEnvironmentSystem.ownsApproachLandscape(cx, cz)) continue
                     if (!isRoadClear(cx, cz, 7.2f)) continue
                     val yaw = atan2(-f.right.x * side, -f.right.z * side)
                     outInstances.add(SceneryInstance(model, cx, KeralaGroundHeightSampler.sampleGroundY(cx, cz), cz, yaw, 1.12f))
@@ -383,72 +384,33 @@ internal object KeralaZone2KitBuilder {
         }
 
         // =====================================================================
-        // 3. KUTHIRAN TWIN TUNNEL PORTAL BLENDING:
-        //    GRANITE RETAINING WALLS + ROCK CUTTINGS + DENSE MOUNTAIN SLOPE FOREST!
-        //    (Strictly clear of Left Tube Z=1162±7 & Right Tube Z=1118±7!)
+        // 3. Forest the main ridge. The portal mesh supplies the cliff, flanks and local trees.
         // =====================================================================
-        // Dressed granite retaining wing-walls flanking BOTH West (X~2132..2158) and East (X~3116..3144) portals
-        val portalWingWalls = listOf(
-            // West Portal North wing, Center divider abutment (Z=1140, safely 15m clear of both tubes), South wing
-            Triple(2136.0f, 1180.5f, 0.20f),
-            Triple(2148.0f, 1179.0f, 0.08f),
-            Triple(2140.0f, 1140.0f, 0.0f),
-            Triple(2136.0f, 1099.5f, -0.20f),
-            Triple(2148.0f, 1101.0f, -0.08f),
-            // East Portal North wing, Center divider abutment, South wing
-            Triple(3138.0f, 1180.5f, -0.20f + PI.toFloat()),
-            Triple(3126.0f, 1179.0f, -0.08f + PI.toFloat()),
-            Triple(3134.0f, 1140.0f, PI.toFloat()),
-            Triple(3138.0f, 1099.5f, 0.20f + PI.toFloat()),
-            Triple(3126.0f, 1101.0f, 0.08f + PI.toFloat())
-        )
-        for ((wx, wz, wyaw) in portalWingWalls) {
-            if (isRoadClear(wx, wz, 4.2f)) {
-                outInstances.add(SceneryInstance(MODEL_KUTHIRAN_RETAINING_WALL, wx, KeralaGroundHeightSampler.sampleGroundY(wx, wz), wz, wyaw, 1.12f))
-                addSolidObb(wx, wz, 7.5f, 1.8f, wyaw, "Kuthiran Portal Retaining Wall")
-            }
-        }
-
-        // Stepped Granite Rock Cuttings hugging West (X=2018..2135) & East (X=3140..3265) tunnel approaches
-        for (ax in floatArrayOf(2025f, 2055f, 2085f, 2115f, 3155f, 3185f, 3215f, 3245f)) {
-            for (side in floatArrayOf(-1f, 1f)) {
-                val az = Zone2Nh544KuthiranRenderer.KUTHIRAN_CORRIDOR_CENTER_Z + side * 44.5f
-                if (isRoadClear(ax, az, 7.0f)) {
-                    val yaw = if (side > 0f) PI.toFloat() else 0f
-                    outInstances.add(SceneryInstance(MODEL_KUTHIRAN_ROCK_CUT, ax, KeralaGroundHeightSampler.sampleGroundY(ax, az), az, yaw, 1.35f))
-                }
-            }
-        }
-
-        // Dense Western Ghats Rainforest Canopy Blanketing Kuthiran Mala Slopes & Approach Ridges!
-        // Uses exact kuthiranMountainSurfaceY(wx, wz) so trees root naturally into the 24m..66m mountain!
-        var mtnX = 2015f
+        var mtnX = Zone2Nh544KuthiranRenderer.KUTHIRAN_WEST_PORTAL_X + 104f
         var mtnStepIdx = 0
-        while (mtnX <= 3260f) {
-            val inPortalFace = (mtnX in 2145f..2168f) || (mtnX in 3106f..3130f)
+        while (mtnX <= Zone2Nh544KuthiranRenderer.KUTHIRAN_EAST_PORTAL_X - 104f) {
             var mtnZ = 1034f
             while (mtnZ <= 1246f) {
                 mtnStepIdx++
                 val jx = mtnX + rng.range(-7.5f, 7.5f)
                 val jz = mtnZ + rng.range(-7.5f, 7.5f)
-                val surfY = Zone2Nh544KuthiranRenderer.kuthiranMountainSurfaceY(jx, jz)
+                val surfY = KuthiranTunnelEnvironmentSystem.ridgeSurfaceY(jx, jz)
                 val nearTubeZ = abs(jz - Zone2Nh544KuthiranRenderer.KUTHIRAN_LEFT_CENTER_Z) < 13.5f ||
                     abs(jz - Zone2Nh544KuthiranRenderer.KUTHIRAN_RIGHT_CENTER_Z) < 13.5f
 
-                // On top of mountain roof (surfY >= 14m) or cleanly on approach flanks (surfY >= 2.2m & clear of roads)
-                val safeAboveTunnel = surfY >= 14.5f && !inPortalFace
-                val safeFlank = surfY >= 2.2f && !nearTubeZ && isRoadClear(jx, jz, 5.5f)
-                if (safeAboveTunnel || safeFlank) {
+                val grove = sin(jx * 0.082f + jz * 0.047f) + cos(jx * 0.030f - jz * 0.086f)
+                val safeAboveTunnel = surfY >= 17f
+                val safeFlank = surfY >= 5f && !nearTubeZ && isRoadClear(jx, jz, 10f)
+                if (grove > -0.62f && (safeAboveTunnel || safeFlank)) {
                     val sp = ghatSpecies[(mtnStepIdx + rng.nextInt(3)) % ghatSpecies.size]
                     val sectorHash = kotlin.math.floor(jx / 500f).toInt() * 73856093 xor kotlin.math.floor(jz / 500f).toInt() * 19349663
                     val variant = (sectorHash and 1)
                     val sc = rng.range(1.02f, 1.48f)
-                    val minGroundY = KeralaGroundHeightSampler.sampleTreeBaseY(jx, jz)
                     outInstances.add(
                         SceneryInstance(
                             modelId = KeralaTreeSpeciesCatalog.modelId(sp, variant),
                             cx = jx,
-                            baseY = (surfY - 0.65f).coerceAtLeast(minGroundY),
+                            baseY = surfY - 0.12f,
                             cz = jz,
                             yawRad = rng.range(0f, 6.283f),
                             scale = sc,
@@ -462,13 +424,13 @@ internal object KeralaZone2KitBuilder {
                     if (mtnStepIdx % 3 == 0 && safeFlank) {
                         val fx = jx + rng.range(-3f, 3f)
                         val fz = jz + rng.range(-3f, 3f)
-                        val fernSurfY = Zone2Nh544KuthiranRenderer.kuthiranMountainSurfaceY(fx, fz)
+                        val fernSurfY = KuthiranTunnelEnvironmentSystem.ridgeSurfaceY(fx, fz)
                         if (fernSurfY >= 1.5f && isRoadClear(fx, fz, 4.5f)) {
                             outInstances.add(
                                 SceneryInstance(
                                     KeralaTreeMeshGenerator.MODEL_FERN_CLUSTER,
                                     fx,
-                                    (fernSurfY - 0.35f).coerceAtLeast(KeralaGroundHeightSampler.samplePropBaseY(fx, fz)),
+                                    fernSurfY - 0.08f,
                                     fz,
                                     rng.range(0f, 6.283f),
                                     rng.range(1.2f, 1.8f)
@@ -653,23 +615,6 @@ internal object KeralaZone2KitBuilder {
         addSlopedBankBlock(mb, -4.6f, -0.50f, 2.2f, 2.8f, 1.8f, 0.7f, 2.7f, rockMat, uTile = 1.2f, vTile = 1f)
         val lod0 = mb.build()
         return SceneryModelAsset(MODEL_KUTHIRAN_LATERITE_SLOPE, SceneryAtlasGroup.BUILDINGS_AND_PROPS, 10.5f, 6.8f, 7.6f, lod0, lod0, lod0, lod0MaxDist = 160f, lod1MaxDist = 360f, maxDrawDist = 640f)
-    }
-
-    private fun buildKuthiranRetainingWall(): SceneryModelAsset {
-        val mb = SceneryMeshBuilder(150, 120)
-        val wallMat = SceneryMatFlags.packMat(BuildingAtlasLayers.KUTHIRAN_STONE_RETAINING_WALL, SceneryMatFlags.ROUGH_RELIEF)
-        val copeMat = SceneryMatFlags.packMat(BuildingAtlasLayers.RAILWAY_PLATFORM_GRANITE_TACTILE, SceneryMatFlags.ROUGH_RELIEF)
-        val latMat = SceneryMatFlags.packMat(BuildingAtlasLayers.KUTHIRAN_LATERITE_SLOPE, SceneryMatFlags.ROUGH_RELIEF)
-        // Tapered batter coursed granite masonry retaining wall with weep-holes, buttress piers & top stone coping
-        addSlopedBankBlock(mb, 0f, -0.50f, 0f, 7.8f, 1.65f, 0.95f, 6.7f, wallMat, uTile = 4.5f, vTile = 2.4f)
-        mb.addTexturedBox(-8.0f, 6.10f, -1.25f, 8.0f, 6.55f, 1.15f, copeMat, uScaleFront = 6f)
-        for (bx in floatArrayOf(-5.6f, 0f, 5.6f)) {
-            addSlopedBankBlock(mb, bx, -0.50f, 1.15f, 0.65f, 0.85f, 0.35f, 6.6f, wallMat, uTile = 0.6f, vTile = 2.2f)
-        }
-        // Earth berm seamlessly backing the retaining wall into the hillside
-        addSlopedBankBlock(mb, 0f, 4.2f, -3.2f, 7.6f, 2.6f, 1.0f, 4.2f, latMat, uTile = 3.5f, vTile = 1.4f)
-        val lod0 = mb.build()
-        return SceneryModelAsset(MODEL_KUTHIRAN_RETAINING_WALL, SceneryAtlasGroup.BUILDINGS_AND_PROPS, 8.2f, 5.8f, 8.6f, lod0, lod0, lod0, lod0MaxDist = 160f, lod1MaxDist = 360f, maxDrawDist = 640f)
     }
 
     private fun buildKuthiranTeaStall(): SceneryModelAsset {

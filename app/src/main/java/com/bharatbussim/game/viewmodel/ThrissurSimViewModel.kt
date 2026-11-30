@@ -52,9 +52,7 @@ import com.bharatbussim.game.ui.RefuelOrderMode
 import com.bharatbussim.game.ui.RefuelPhase
 import com.bharatbussim.game.ui.SHORANUR_STATION_BAY_CENTERS_Z
 import com.bharatbussim.game.ui.SHORANUR_STATION_BAY_X
-import com.bharatbussim.game.ui.SHORANUR_TERM_BAY_1_CENTER_Z
-import com.bharatbussim.game.ui.SHORANUR_TERM_BAY_CENTER_X
-import com.bharatbussim.game.ui.SHORANUR_TERM_BAY_PITCH_Z
+import com.bharatbussim.game.scenery.terminals.TerminalMeshLayout
 import com.bharatbussim.game.ui.KuthiranTunnelEnvironmentSystem
 import com.bharatbussim.game.ui.ShoranurRailwaySystem
 import com.bharatbussim.game.ui.ThrissurFuelStationSystem
@@ -313,17 +311,16 @@ class ThrissurSimViewModel : ViewModel() {
     private var fuelDoorOpenFrac = 0f
     private var lastCutsceneCam: RefuelCutsceneCam = RefuelCutsceneCam.NONE
 
-    private fun createSakthanBaySpawn(bayNumber: Int = kotlin.random.Random.nextInt(1, 11)): Triple<Vec3, Float, Int> {
-        val clampedBay = bayNumber.coerceIn(1, 10)
-        val bayCenterX = -19.75f + (clampedBay - 1) * 4.0f
-        return Triple(Vec3(bayCenterX, 0.06f, -181.5f), 0f, clampedBay)
-    }
+    private fun createSakthanBaySpawn(bayNumber: Int = kotlin.random.Random.nextInt(1, 11)) =
+        createTerminalBaySpawn(BusTerminalRegistry.ID_SAKTHAN, bayNumber)
 
-    private fun createVadakkeBaySpawn(bayNumber: Int = kotlin.random.Random.nextInt(1, 11)): Triple<Vec3, Float, Int> {
-        val clampedBay = bayNumber.coerceIn(1, 10)
-        val bayCenterX = -20.0f + (clampedBay - 1) * -4.0f
-        val bayHeading = (PI - 0.24).toFloat() // Facing South-South-East out of sawtooth bay toward West EXIT
-        return Triple(Vec3(bayCenterX, 0.06f, 233.5f), bayHeading, clampedBay)
+    private fun createVadakkeBaySpawn(bayNumber: Int = kotlin.random.Random.nextInt(1, 11)) =
+        createTerminalBaySpawn(BusTerminalRegistry.ID_VADAKKE, bayNumber)
+
+    private fun createTerminalBaySpawn(terminalId: String, bayNumber: Int): Triple<Vec3, Float, Int> {
+        val terminal = checkNotNull(BusTerminalRegistry.findById(terminalId))
+        val bay = terminal.bays[bayNumber.coerceIn(1, terminal.bays.size) - 1]
+        return Triple(Vec3(bay.cx, terminal.entryPoint.y, bay.cz), bay.headingRad, bay.bayNumber)
     }
 
     private fun createStationBaySpawn(bayNumber: Int = kotlin.random.Random.nextInt(1, 5)): Triple<Vec3, Float, Int> {
@@ -1367,32 +1364,19 @@ class ThrissurSimViewModel : ViewModel() {
             val fracRemaining = (1f - (curSplineDist / totalSplineLen)).coerceIn(0f, 1f)
             remKm = (curRoad.realDistanceM / 1000f) * fracRemaining
 
-            val insideSakthanTerminal = newPos.x in -31f..41f && newPos.z in -208f..-139.5f
-            val insideVadakkeTerminal = newPos.x in -64.5f..-6.5f && newPos.z in 200.5f..251.0f
+            val terminal = BusTerminalRegistry.findTerminalContainingPlot(newPos.x, newPos.z, marginM = 0.5f)
             val insideStationTerminal = newPos.x in -83.0f..-64.0f && newPos.z in -204.0f..-62.0f
             val nearTcrStation = newPos.x in -126f..-42f && newPos.z in -224f..-55f
             streetName = when {
-                insideSakthanTerminal -> {
-                    when {
-                        newPos.z < -194f -> "Sakthan Bus Terminal • Back Exit Gate"
-                        newPos.z > -152f -> "Sakthan Bus Terminal • Front Entry Gate"
-                        newPos.x in -22.25f..17.75f && newPos.z in -191f..-170f -> {
-                            val bayIdx = (((newPos.x - (-22.25f)) / 5.0f).toInt() + 1).coerceIn(1, 8)
-                            "Sakthan Bus Terminal • Bay $bayIdx"
-                        }
-                        else -> "Sakthan Bus Terminal • Boarding Bays 1–8"
+                terminal != null -> {
+                    val bay = terminal.bays.firstOrNull { it.contains(newPos.x, newPos.z) }
+                    val location = when {
+                        (newPos - terminal.entryPoint).lengthXZ() < 7f -> " • Entry Gate"
+                        (newPos - terminal.exitPoint).lengthXZ() < 7f -> " • Exit Gate"
+                        bay != null -> " • Bay ${bay.bayNumber}"
+                        else -> ""
                     }
-                }
-                insideVadakkeTerminal -> {
-                    when {
-                        newPos.z < 210f && newPos.x < -36f -> "Vadakke Bus Stand • West Exit Gate"
-                        newPos.z < 210f && newPos.x >= -36f -> "Vadakke Bus Stand • East Entry Gate"
-                        newPos.x in -56.5f..-14.5f && newPos.z in 220f..238f -> {
-                            val bayIdx = (((newPos.x - (-55.475f)) / 4.95f).toInt() + 1).coerceIn(1, 8)
-                            "Vadakke Bus Stand • Bay $bayIdx"
-                        }
-                        else -> "Vadakke Bus Stand • Boarding Bays 1–8"
-                    }
+                    terminal.englishName + location
                 }
                 insideStationTerminal -> {
                     when {
@@ -1421,17 +1405,10 @@ class ThrissurSimViewModel : ViewModel() {
                     newPos.x in 65f..150f ->
                     "Bharathappuzha (Nila River) Dual Bridges • SH 22 & 1902 Cochin Bridge"
                 hypot(newPos.x - (-2625f), newPos.z - 1260f) < 68f -> "Guruvayur Sree Krishna Temple • East Nada Square"
-                newPos.x in -2790f..-2682f && newPos.z in 1252f..1365f -> "Guruvayur Bus Stand • 10 Bays"
                 hypot(newPos.x - (-4500f), newPos.z - 1080f) < 85f -> "Chavakkad Beach & Azhi Estuary"
                 hypot(newPos.x - (-2220f), newPos.z - (-2410f)) < 85f -> "Triprayar - Nattika Beach Terminus"
                 newPos.x in 84f..100f && newPos.z in 1515f..1845f -> "Wadakkanchery Railway Overbridge (ROB) • SH 22"
                 newPos.x in 76f..128f && newPos.z in 1845f..2030f -> "Wadakkanchery Town • SH 22"
-                newPos.x in 120f..226f && newPos.z in 3018f..3132f -> {
-                    if (newPos.x in 160f..178f && newPos.z in 3054f..3096f) {
-                        val bayIdx = (((newPos.z - 3055.0f) / SHORANUR_TERM_BAY_PITCH_Z).toInt() + 1).coerceIn(1, 10)
-                        "Shoranur Bus Stand • Bay $bayIdx"
-                    } else "Shoranur Bus Stand"
-                }
                 newPos.x in 16f..74f && newPos.z in 3165f..3310f -> {
                     if (newPos.x in 50f..63f && newPos.z in 3200f..3264f) {
                         val bayIdx = (((newPos.z - 3200.0f) / 16.0f).toInt() + 1).coerceIn(1, 4)
@@ -4086,14 +4063,13 @@ class ThrissurSimViewModel : ViewModel() {
                 banner = "Wadakkanchery ROB • Crossing Over 2-Track Southern Railway Corridor (WAG-9 7-Coach Trains)"
             )
             "SHORANUR_TERMINAL" -> {
-                val bayNum = 3
-                val bayZ = SHORANUR_TERM_BAY_1_CENTER_Z + (bayNum - 1) * SHORANUR_TERM_BAY_PITCH_Z
+                val (pos, heading, bayNum) = createTerminalBaySpawn(BusTerminalRegistry.ID_SHORANUR, 3)
                 LandmarkSpawn(
                     roadId = "ROAD_SHORANUR_TERMINAL_EXIT",
-                    pos = Vec3(SHORANUR_TERM_BAY_CENTER_X, 0.06f, bayZ),
-                    headingRad = (-PI * 0.5).toFloat(),
+                    pos = pos,
+                    headingRad = heading,
                     streetLabel = "Shoranur Bus Terminal • Bay $bayNum",
-                    banner = "Shoranur Bus Terminal • Sawtooth Pavilion & Arched Wave Canopy • West Exit Gate"
+                    banner = "Shoranur Bus Terminal • Parked at Bay $bayNum"
                 )
             }
             "SHORANUR_STATION" -> {
@@ -4368,33 +4344,15 @@ class ThrissurSimViewModel : ViewModel() {
 
     companion object {
         fun computeRoadSurfaceFloorHeight(x: Float, z: Float): Float {
+            TerminalMeshLayout.surfaceHeight(x, z)?.let { return it + 0.02f }
             var surfaceY = 0.08f
-            // Sakthan Bus Terminal raised concourses (Boarding Wing & Commercial Wing) and bay dividers
-            if ((x in -25.2f..19.8f && z in -208f..-194.8f) || (x in 32.0f..41f && z in -208f..-143.5f)) {
-                surfaceY = max(surfaceY, 0.32f)
-            } else if (x in -23f..18.5f && z in -191f..-170f) {
-                surfaceY = max(surfaceY, 0.22f)
-            }
             // Thrissur Railway Station concourse & West railway platforms (real-world SW location)
             if (x in -124.5f..-81.6f && z in -222f..-86f) {
                 surfaceY = max(surfaceY, 0.34f)
             }
-            // Vadakke Stand U-shaped concourse platforms & angled bay dividers
-            if ((x in -64.8f..-58.8f && z in 200.8f..250.8f) ||
-                (x in -11.8f..-6.2f && z in 200.8f..250.8f) ||
-                (x in -64.8f..-6.2f && z in 240.3f..250.8f)
-            ) {
-                surfaceY = max(surfaceY, 0.32f)
-            } else if (x in -58f..-13f && z in 220f..238f) {
-                surfaceY = max(surfaceY, 0.21f)
-            }
             // Swaraj Round Maidan & Vadakkumnathan raised stone terrace (strictly inside R=57.5m, clear of R=58.5..73.5m carriageway)
             if (hypot(x - 3.1f, z - 18.0f) < 57.5f) {
                 surfaceY = max(surfaceY, 0.46f)
-            }
-            // Guruvayur Temple Nada & Municipal Bus Stand platforms
-            if (x in -2765f..-2610f && z in 1225f..1310f) {
-                surfaceY = max(surfaceY, 0.34f)
             }
             // Paliyekkara Toll Plaza concrete toll islands
             if (x in 970f..1025f && z in -1845f..-1765f) {
@@ -4406,19 +4364,7 @@ class ThrissurSimViewModel : ViewModel() {
         }
 
         private fun computeCanopyCeilingHeight(x: Float, z: Float): Float {
-            // Sakthan Bus Terminal L-shaped wing roofs, Bay 1..8 shelter canopy & Front ENTRY / Back EXIT lintels
-            if ((x in -25.5f..20.0f && z in -208f..-194.5f) ||
-                (x in -23.5f..19.0f && z in -195.5f..-170.0f) ||
-                (x in 32.0f..41f && z in -208f..-143.5f) ||
-                (x in -0.5f..15f && z in -141.5f..-138.5f) ||
-                (x in 19f..34f && z in -209f..-206f)
-            ) {
-                return 5.30f
-            }
-            // Vadakke Stand U-wing roofs, Butterfly Canopy & South ENTRY/EXIT gate lintels
-            if (x in -65.5f..-6.0f && z in 199.5f..251.5f) {
-                return 4.30f
-            }
+            TerminalMeshLayout.ceilingHeight(x, z)?.let { return it }
             // Thrissur Railway Station vaulted concourse, bus portico canopy & East gate portals (SW location)
             if (x in -89.5f..-74.8f && z in -196f..-86f) {
                 return 4.85f
@@ -4431,34 +4377,11 @@ class ThrissurSimViewModel : ViewModel() {
             if (viaductClearY < 100f) {
                 return viaductClearY
             }
-            // Shoranur Bus Terminal Arched Wave Canopy & West gate portals
-            if (x in 155.5f..180.0f && z in 3047f..3099f) {
-                return 5.35f
-            }
-            if (x in 124.5f..127.5f && (z in 3036.5f..3051.5f || z in 3098.5f..3113.5f)) {
-                return 5.25f
-            }
             // Shoranur Junction Station Portico Canopy & East gate portals
             if (x in 44.5f..56.5f && z in 3198f..3278f) {
                 return 5.15f
             }
             if (x in 72.5f..75.5f && (z in 3190.5f..3205.5f || z in 3264.5f..3279.5f)) {
-                return 5.35f
-            }
-            // Guruvayur Stand shelter & gopuram gantry
-            if (x in -2805f..-2660f && z in 1280f..1370f) {
-                return 5.15f
-            }
-            // Triprayar Stand shelter & Rama-temple gateway
-            if (x in -2192f..-2090f && z in -2508f..-2416f) {
-                return 5.05f
-            }
-            // Chavakkad Coastal Stand arched steel truss canopy & gateway
-            if (x in -4364f..-4240f && z in 868f..950f) {
-                return 5.20f
-            }
-            // Chalakudy River-Town Stand portal-frame skylight shed & gateway
-            if (x in 2624f..2736f && z in -5400f..-5274f) {
                 return 5.35f
             }
             // Zone 2: Kuthiran Twin-Tube Tunnel Vault, Mannuthy Elevated Flyover Soffit & Peechi Check-Post Arch

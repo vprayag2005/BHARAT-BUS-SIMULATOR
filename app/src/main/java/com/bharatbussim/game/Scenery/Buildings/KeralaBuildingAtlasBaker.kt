@@ -140,7 +140,9 @@ internal object BuildingAtlasLayers {
     const val TERM_ROAD_PAINT_1K = 91
     const val TERM_BAY_NUMBERS_1K = 92
 
-    const val TOTAL_LAYERS = 93
+    const val TERM_ARCHITECTURE_ATLAS = 93
+    const val TERM_GROUND_ATLAS = 94
+    const val TOTAL_LAYERS = 95
 }
 
 /**
@@ -166,7 +168,9 @@ internal object KeralaBuildingAtlasBaker {
         BuildingAtlasLayers.TERM_SHOP_CLOSED_1K to "terminal_pbr/term_shop_shutter_closed_1k.png",
         BuildingAtlasLayers.TERM_DRAIN_SLAB_1K to "terminal_pbr/term_drain_slab_1k.png",
         BuildingAtlasLayers.TERM_ROAD_PAINT_1K to "terminal_pbr/term_road_paint_1k.png",
-        BuildingAtlasLayers.TERM_BAY_NUMBERS_1K to "terminal_pbr/term_bay_ground_numbers_1k.png"
+        BuildingAtlasLayers.TERM_BAY_NUMBERS_1K to "terminal_pbr/term_bay_ground_numbers_1k.png",
+        BuildingAtlasLayers.TERM_ARCHITECTURE_ATLAS to "terminal_pbr/term_architecture_atlas.png",
+        BuildingAtlasLayers.TERM_GROUND_ATLAS to "terminal_pbr/term_ground_atlas.png"
     )
 
     fun isPaletteTintableWallLayer(layer: Int): Boolean =
@@ -194,7 +198,32 @@ internal object KeralaBuildingAtlasBaker {
                 } else {
                     Bitmap.createScaledBitmap(decoded, OUTPUT_TEX_SIZE, OUTPUT_TEX_SIZE, true)
                 }
-                sized.getPixels(outArgb, 0, OUTPUT_TEX_SIZE, 0, 0, OUTPUT_TEX_SIZE, OUTPUT_TEX_SIZE)
+                val atlas = if (layer == BuildingAtlasLayers.TERM_ARCHITECTURE_ATLAS) {
+                    sized.copy(Bitmap.Config.ARGB_8888, true).also { titled ->
+                        val canvas = Canvas(titled)
+                        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
+                            typeface = context.resources.getFont(com.bharatbussim.game.R.font.noto_sans_malayalam)
+                            textAlign = Paint.Align.CENTER
+                        }
+                        com.bharatbussim.game.model.BusTerminalRegistry.ensureLoaded(context).forEachIndexed { index, stand ->
+                            val top = index * 58
+                            val background = titled.getPixel(4, top + 36)
+                            paint.color = if (stand.id == com.bharatbussim.game.model.BusTerminalRegistry.ID_GURUVAYUR) {
+                                0xFF60492B.toInt()
+                            } else if (Color.red(background) + Color.green(background) + Color.blue(background) > 360) {
+                                0xFF23313D.toInt()
+                            } else {
+                                0xFFFFF0D8.toInt()
+                            }
+                            paint.textSize = 19f
+                            val width = paint.measureText(stand.malayalamName)
+                            if (width > 414f) paint.textSize *= 414f / width
+                            canvas.drawText(stand.malayalamName, 224f, top + 47f, paint)
+                        }
+                    }
+                } else sized
+                atlas.getPixels(outArgb, 0, OUTPUT_TEX_SIZE, 0, 0, OUTPUT_TEX_SIZE, OUTPUT_TEX_SIZE)
+                if (atlas !== sized) atlas.recycle()
                 if (sized !== decoded) sized.recycle()
                 decoded.recycle()
                 true
@@ -209,7 +238,7 @@ internal object KeralaBuildingAtlasBaker {
     fun buildingsAtlasInputHash(context: Context?): ByteArray =
         FastAssetReader.computeAssetInputsHash(
             context = context,
-            assetPaths = TERMINAL_PNG_ASSETS.values.sorted(),
+            assetPaths = TERMINAL_PNG_ASSETS.values.sorted() + "terminals.json",
             extraSalts = listOf("BBS_BLDG_1024_L${BuildingAtlasLayers.TOTAL_LAYERS}_V2")
         )
 

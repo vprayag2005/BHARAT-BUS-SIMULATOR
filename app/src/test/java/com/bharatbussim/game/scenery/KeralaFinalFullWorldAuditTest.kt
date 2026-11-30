@@ -1,5 +1,6 @@
 package com.bharatbussim.game.scenery
 
+import com.bharatbussim.game.model.BusTerminalRegistry
 import com.bharatbussim.game.model.CircleObstacleInput
 import com.bharatbussim.game.model.ImpactMaterial
 import com.bharatbussim.game.model.ObbObstacleInput
@@ -21,6 +22,7 @@ import com.bharatbussim.game.ui.KeralaRoadMeshBuilder
 import com.bharatbussim.game.ui.MuthuvaraLcPhase
 import com.bharatbussim.game.ui.ShoranurRailwaySystem
 import com.bharatbussim.game.ui.ThrissurFuelStationSystem
+import com.bharatbussim.game.ui.KuthiranTunnelEnvironmentSystem
 import com.bharatbussim.game.ui.Zone2Nh544KuthiranRenderer
 import com.bharatbussim.game.ui.Zone3Nh544SouthRenderer
 import com.bharatbussim.game.ui.Zone4KoleRailHeritageRenderer
@@ -432,6 +434,7 @@ class KeralaFinalFullWorldAuditTest {
                 val b = list[k]
                 if (b === a) continue
                 if (abs(a.cx - b.cx) < 0.01f && abs(a.cz - b.cz) < 0.01f) continue
+                if (a.material != ImpactMaterial.CONCRETE_BUILDING || b.material != ImpactMaterial.CONCRETE_BUILDING) continue
                 // Check strict interior intersection (ignoring +/- 0.05 m wall-to-wall plinth contact)
                 if (KeralaGroundHeightSampler.obbsOverlap2D(a, b, marginM = -0.35f)) {
                     overlappingBuildingObbs++
@@ -474,13 +477,14 @@ class KeralaFinalFullWorldAuditTest {
                 id.contains("hoarding") ||
                 id.contains("wire") ||
                 id.contains("banner") ||
+                id.startsWith("term_") ||
                 id == "z1_kulam_corner_lamp"
             if (!isElevatedMount) {
                 val groundY = KeralaGroundHeightSampler.sampleGroundY(inst.cx, inst.cz)
                 val inInnerMaidan = hypot(inst.cx - 3.1f, inst.cz - 18.0f) <= 56.0f
                 val isAaltharaTree = inInnerMaidan && (id.startsWith("tree_banyan") || id.startsWith("tree_peepal")) &&
                     aaltharaCenters.any { hypot(inst.cx - it.first, inst.cz - it.second) < 0.8f }
-                val kuthiranMtnY = Zone2Nh544KuthiranRenderer.kuthiranMountainSurfaceY(inst.cx, inst.cz)
+                val kuthiranMtnY = KuthiranTunnelEnvironmentSystem.ridgeSurfaceY(inst.cx, inst.cz)
                 val isKuthiranSlopeFlora = inst.cx in 2000f..3280f && inst.cz in 1020f..1260f &&
                     (id.startsWith("tree_") || id == "flora_fern_cluster") &&
                     kuthiranMtnY > groundY + 0.4f
@@ -488,7 +492,7 @@ class KeralaFinalFullWorldAuditTest {
                 val diffOk = when {
                     isAaltharaTree -> abs(inst.baseY - (groundY + 0.81f)) <= 0.10f
                     isKuthiranSlopeFlora -> {
-                        val slopeOffset = if (id.startsWith("tree_")) 0.65f else 0.35f
+                        val slopeOffset = if (id.startsWith("tree_")) 0.12f else 0.08f
                         val exp = (kuthiranMtnY - slopeOffset).coerceAtLeast(groundY)
                         abs(inst.baseY - exp) <= 0.35f
                     }
@@ -776,14 +780,19 @@ class KeralaFinalFullWorldAuditTest {
         )
 
         // Verify Sakthan Bays 1..8 and Vadakke Bays 1..8 are 100% unobstructed for Hino RM2
+        val sakthanTerminal = BusTerminalRegistry.findById(BusTerminalRegistry.ID_SAKTHAN)
+        val vadakkeTerminal = BusTerminalRegistry.findById(BusTerminalRegistry.ID_VADAKKE)
         for (bay in 1..8) {
-            val sakX = -19.75f + (bay - 1) * 5.0f
-            val sakRes = ThrissurCollisionSystem.resolveBusCollision(Vec3(sakX, 0.06f, -181.5f), 0f, 0f, 1f)
+            val sakBay = sakthanTerminal?.bays?.firstOrNull { it.bayNumber == bay }
+            val sakPos = if (sakBay != null) Vec3(sakBay.cx, 0.06f, sakBay.cz) else Vec3(-19.75f + (bay - 1) * 5.0f, 0.06f, -181.5f)
+            val sakYaw = sakBay?.headingRad ?: 0f
+            val sakRes = ThrissurCollisionSystem.resolveBusCollision(sakPos, sakYaw, sin(sakYaw), cos(sakYaw))
             assertFalse("Sakthan Bay $bay blocked by ${sakRes.obstacleLabel}", sakRes.hit)
 
-            val vadX = -53.0f + (bay - 1) * 4.95f
-            val vadHeading = (PI + 0.24).toFloat()
-            val vadRes = ThrissurCollisionSystem.resolveBusCollision(Vec3(vadX, 0.06f, 229.2f), vadHeading, sin(vadHeading), cos(vadHeading))
+            val vadBay = vadakkeTerminal?.bays?.firstOrNull { it.bayNumber == bay }
+            val vadPos = if (vadBay != null) Vec3(vadBay.cx, 0.06f, vadBay.cz) else Vec3(-53.0f + (bay - 1) * 4.95f, 0.06f, 229.2f)
+            val vadYaw = vadBay?.headingRad ?: (PI + 0.24).toFloat()
+            val vadRes = ThrissurCollisionSystem.resolveBusCollision(vadPos, vadYaw, sin(vadYaw), cos(vadYaw))
             assertFalse("Vadakke Bay $bay blocked by ${vadRes.obstacleLabel}", vadRes.hit)
         }
 

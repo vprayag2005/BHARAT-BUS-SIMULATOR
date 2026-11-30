@@ -259,6 +259,19 @@ class RoadNetworkValidationTest {
             }
         }
 
+        for (road in roads.filter { it.id.startsWith("ROAD_NH544_KUTHIRAN") && it.id.endsWith("_TUBE") }) {
+            assertEquals(road.id, 3, road.lanes)
+            assertTrue("${road.id} must stay 12 m wide", road.frames.all { abs(it.halfWidthM - 6f) < 0.001f })
+            val west = road.frames.filter { it.pos.x <= 2160f }
+            val east = road.frames.filter { it.pos.x >= 3115f }.asReversed()
+            for (approach in listOf(west, east)) {
+                assertTrue("${road.id} approach should curve gradually away from the center", approach.zipWithNext().all { (a, b) ->
+                    val spread = abs(b.pos.z - 1140f) - abs(a.pos.z - 1140f)
+                    spread in -0.001f..(abs(b.pos.x - a.pos.x) * 0.14f)
+                })
+            }
+        }
+
         if (defects.isNotEmpty()) {
             fail("Kuthiran Y-merge defects:\n" + defects.joinToString("\n"))
         }

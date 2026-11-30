@@ -14,6 +14,7 @@ import com.bharatbussim.game.scenery.signs.KeralaScenerySignBaker
 import com.bharatbussim.game.scenery.signs.SignAtlasLayers
 import com.bharatbussim.game.scenery.terminals.BusTerminalsWorldProvider
 import com.bharatbussim.game.ui.KeralaRoadMeshBuilder
+import com.bharatbussim.game.ui.KeralaRoadSignPrefabs
 import com.bharatbussim.game.ui.ThrissurFuelStationSystem
 import com.bharatbussim.game.ui.getRoadSignPostColliders
 import org.junit.Assert.assertEquals
@@ -126,7 +127,10 @@ class BusTerminalsValidationTest {
             assertTrue("${t.id}: English name missing", t.englishName.isNotBlank())
             assertTrue("${t.id}: Malayalam script missing (${t.malayalamName})", t.malayalamName.any { it.code in 0x0D00..0x0D7F })
             assertTrue("${t.id}: Plot polygon must have >= 4 vertices", t.plotPolygon.size >= 4)
-            assertTrue("${t.id}: Must have >= 3 bays (got ${t.bays.size})", t.bays.size >= 3)
+            assertEquals("${t.id}: Exactly ten numbered bays", (1..10).toList(), t.bays.map { it.bayNumber })
+            assertTrue("${t.id}: Each bay center belongs to exactly one bay", t.bays.all { bay ->
+                t.bays.count { it.contains(bay.cx, bay.cz) } == 1
+            })
             assertTrue("${t.id}: Center must be inside plot polygon", t.containsPlotPoint(t.center.x, t.center.z))
             assertTrue("${t.id}: Entry point must be inside or adjacent to plot", t.containsPlotPoint(t.entryPoint.x, t.entryPoint.z, marginM = 8f))
             assertTrue("${t.id}: Exit point must be inside or adjacent to plot", t.containsPlotPoint(t.exitPoint.x, t.exitPoint.z, marginM = 8f))
@@ -284,6 +288,25 @@ class BusTerminalsValidationTest {
             val endPt = route.points.last()
             val endErr = hypot(endPt.x - t.entryPoint.x, endPt.z - t.entryPoint.z)
             assertTrue("${t.id}: Route must terminate at entry gate (err=${endErr}m)", endErr <= 5.0f)
+        }
+    }
+
+    @Test
+    fun validate_gateRoadsJoinTheNetworkAndOverlapTheApron() {
+        val junctions = ThrissurRoadRepository.getJunctionBellmouths()
+        val signs = KeralaRoadSignPrefabs.getOrBuildAllSigns(roads).map { it.id }.toSet()
+        for (terminal in terminals) {
+            for ((roadId, isEntry) in listOf(terminal.entryRoadId to true, terminal.exitRoadId to false)) {
+                val road = roadById.getValue(roadId)
+                val gate = if (isEntry) terminal.entryPoint else terminal.exitPoint
+                val end = if (isEntry) road.frames.last().pos else road.frames.first().pos
+                assertTrue("$roadId must overlap its apron", terminal.containsApronPoint(end.x, end.z))
+                assertTrue("$roadId must meet its gate at grade", abs(end.y - gate.y) < 0.001f)
+                assertTrue("$roadId must have a public junction", junctions.any {
+                    it.branchRoadId == roadId && it.isBranchStart == isEntry
+                })
+            }
+            assertTrue("${terminal.id} needs an approach sign", "terminal_entry_${terminal.id}" in signs)
         }
     }
 

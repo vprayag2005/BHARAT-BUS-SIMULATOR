@@ -1003,61 +1003,6 @@ internal object Zone1GDriveEnvironmentRenderer {
             }
         }
 
-        // 4B. Kuthiran Mala Western Ghats Mountain Massif & Approach Rock-Cutting Terraces!
-        //     Dense tropical rainforest canopy perched flush on the 3D mountain surface (Y = 12..66m)!
-        //     (1) Portal Crown Groves directly above West (X=2168..2240) & East (X=3035..3108) Tunnel Portals
-        for (portalSide in intArrayOf(0, 1)) {
-            val baseX = if (portalSide == 0) 2168f else 3038f
-            for (row in 0 until 4) {
-                val txBase = baseX + row * 19f
-                for (col in 0 until 9) {
-                    val tz = 1068f + col * 18f + (nextRand01() - 0.5f) * 7f
-                    val tx = txBase + (nextRand01() - 0.5f) * 7f
-                    val surfY = Zone2Nh544KuthiranRenderer.kuthiranMountainSurfaceY(tx, tz)
-                    if (surfY >= 14.0f) {
-                        val tModel = treeModels[canopyTreeIndices[(row + col) % canopyTreeIndices.size]]
-                        tryPlaceZone2(
-                            tModel, tx, (surfY - 0.55f).coerceAtLeast(18.8f), tz,
-                            nextRand01() * 6.28f, 1.35f + nextRand01() * 0.65f,
-                            minSeparation = 1.6f, allowAboveTunnel = true
-                        )
-                    }
-                }
-            }
-        }
-        //     (2) Full 955m Kuthiran Mala Mountain Ridge & Granite Flanks (X = 2230 .. 3045)
-        for (k in 0 until 210) {
-            val tx = 2225f + nextRand01() * 825f
-            val tz = 1032f + nextRand01() * 216f
-            val surfY = Zone2Nh544KuthiranRenderer.kuthiranMountainSurfaceY(tx, tz)
-            val overTubes = abs(tz - Zone2Nh544KuthiranRenderer.KUTHIRAN_CORRIDOR_CENTER_Z) < 34f
-            if (surfY >= 6.0f && (!overTubes || surfY >= 20.5f)) {
-                val tModel = if (k % 7 == 0) treeModels[palmIdx] else treeModels[canopyTreeIndices[k % canopyTreeIndices.size]]
-                tryPlaceZone2(
-                    tModel, tx, (surfY - 0.65f).coerceAtLeast(if (overTubes) 19.5f else 0.5f), tz,
-                    nextRand01() * 6.28f, 1.45f + nextRand01() * 0.75f,
-                    minSeparation = 2.2f, allowAboveTunnel = overTubes
-                )
-            }
-        }
-        //     (3) West (X=2010..2156) & East (X=3119..3270) Approach Rock-Cutting Terraces & Forested Crests
-        for (approach in intArrayOf(0, 1)) {
-            val x0 = if (approach == 0) 2010f else 3119f
-            for (k in 0 until 64) {
-                val tx = x0 + nextRand01() * 146f
-                val side = if (k % 2 == 0) -1f else 1f
-                val latDist = 29.5f + nextRand01() * 44.0f
-                val tz = Zone2Nh544KuthiranRenderer.KUTHIRAN_CORRIDOR_CENTER_Z + side * latDist
-                val surfY = Zone2Nh544KuthiranRenderer.kuthiranMountainSurfaceY(tx, tz)
-                if (surfY >= 2.2f) {
-                    val tModel = if (k % 6 == 0) treeModels[palmIdx] else treeModels[canopyTreeIndices[k % canopyTreeIndices.size]]
-                    if (tryPlaceZone2(tModel, tx, (surfY - 0.55f).coerceAtLeast(0.2f), tz, nextRand01() * 6.28f, 1.25f + nextRand01() * 0.60f, minSeparation = 1.8f)) {
-                        tryPlaceZone2(pickGrassModel(), tx + (nextRand01() - 0.5f) * 3f, (surfY - 0.35f).coerceAtLeast(0.1f), tz + (nextRand01() - 0.5f) * 3f, nextRand01() * 6.28f, 1.25f + nextRand01() * 0.5f, minSeparation = 0.3f)
-                    }
-                }
-            }
-        }
-
         // 4C. NH 544 Express Highway Forest Verges (Mannuthy -> Kuthiran & Kuthiran East -> Palakkad)
         for (road in roads) {
             if (road.id != "ROAD_NH544_MANNUTHY_TO_KUTHIRAN" && road.id != "ROAD_NH544_KUTHIRAN_EAST_PALAKKAD") continue

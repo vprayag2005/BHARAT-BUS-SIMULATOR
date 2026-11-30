@@ -57,6 +57,13 @@ internal object KeralaMedianAndServiceBuilder {
         val includePlatform: Boolean
     )
 
+    private fun isKuthiranTrunk(roadId: String): Boolean =
+        roadId == "ROAD_NH544_MANNUTHY_TO_KUTHIRAN" || roadId == "ROAD_NH544_KUTHIRAN_EAST_PALAKKAD"
+
+    private fun isKuthiranMedianTaper(roadId: String, x: Float): Boolean =
+        (roadId == "ROAD_NH544_MANNUTHY_TO_KUTHIRAN" && x >= 1835f) ||
+            (roadId == "ROAD_NH544_KUTHIRAN_EAST_PALAKKAD" && x <= 3440f)
+
     data class DividedMedianPlan(
         val roadId: String,
         val openings: List<MedianOpeningSpan>,
@@ -72,7 +79,9 @@ internal object KeralaMedianAndServiceBuilder {
         }
 
         fun styleAt(road: ThrissurOsmRoad, frame: RoadFrame, turnDot: Float, inToll: Boolean): MedianStyle {
-            if (!road.divided || frame.centerCovered || frame.medianHalfWidthM < 0.38f || inToll) {
+            val kuthiranTaper = isKuthiranMedianTaper(road.id, frame.pos.x)
+            val minHalfWidth = if (kuthiranTaper) 0.012f else 0.38f
+            if (!road.divided || frame.centerCovered || frame.medianHalfWidthM < minHalfWidth || inToll) {
                 return MedianStyle.NONE
             }
             val op = findOpeningAt(frame.cumulativeDist)
@@ -93,12 +102,7 @@ internal object KeralaMedianAndServiceBuilder {
             ) {
                 return MedianStyle.BRIDGE_OLLUR_NJ
             }
-            if ((road.id == "ROAD_NH544_KUTHIRAN_LEFT_TUBE" || road.id == "ROAD_NH544_KUTHIRAN_RIGHT_TUBE") ||
-                (road.id == "ROAD_NH544_MANNUTHY_TO_KUTHIRAN" && px >= 1915f) ||
-                (road.id == "ROAD_NH544_KUTHIRAN_EAST_PALAKKAD" && px <= 3360f)
-            ) {
-                return MedianStyle.NEW_JERSEY
-            }
+            if (kuthiranTaper) return MedianStyle.PLANTED_RAISED
             // Bridge approach transitions (~95m before/after major bridges) use W-beam barrier
             val nearBridgeApproach =
                 (road.id == "ROAD_NH544_MANNUTHY_TO_PALIYEKKARA" &&
@@ -536,8 +540,10 @@ internal object KeralaMedianAndServiceBuilder {
                 val midFrame = lerpFrame(fa, fb, midDist)
                 val style = plan.styleAt(road, midFrame, turnDot, inToll)
 
-                val hwM0 = f0.medianHalfWidthM.coerceAtLeast(0.50f)
-                val hwM1 = f1.medianHalfWidthM.coerceAtLeast(0.50f)
+                val kuthiranTaper = isKuthiranMedianTaper(road.id, midFrame.pos.x)
+                val minHw = if (kuthiranTaper) 0f else 0.50f
+                val hwM0 = f0.medianHalfWidthM.coerceAtLeast(minHw)
+                val hwM1 = f1.medianHalfWidthM.coerceAtLeast(minHw)
 
                 // Close off previous physical median with a rounded painted bullnose when entering an opening/cut-through
                 val wasPhysical = prevStyle == MedianStyle.PLANTED_RAISED ||
@@ -562,7 +568,7 @@ internal object KeralaMedianAndServiceBuilder {
 
                 // Emit reflective cat's-eye road studs along inner median lines every ~18m
                 val studIdx = floor(f0.cumulativeDist / 18f).toInt()
-                if (floor(f1.cumulativeDist / 18f).toInt() != studIdx && !f0.centerCovered) {
+                if (!kuthiranTaper && floor(f1.cumulativeDist / 18f).toInt() != studIdx && !f0.centerCovered) {
                     emitMedianStud(emitQuad, f0, y0, -(hwM0 + 0.50f), 1.0f, 0.72f, 0.12f, paintMat)
                     emitMedianStud(emitQuad, f0, y0, (hwM0 + 0.50f), 1.0f, 0.72f, 0.12f, paintMat)
                 }
@@ -574,14 +580,16 @@ internal object KeralaMedianAndServiceBuilder {
                             plan.findOpeningAt(f0.cumulativeDist + 24f) != null
                         emitPlantedMedianSegment(
                             emitQuad, f0, f1, y0, y1, hwM0, hwM1,
-                            paintKerbsBlackYellow = nearOpeningOrCurve,
+                            paintKerbsBlackYellow = nearOpeningOrCurve && !isKuthiranTrunk(road.id),
+                            whiteGrey = isKuthiranTrunk(road.id),
+                            taperToRoad = kuthiranTaper,
                             kerbMat = kerbMat, medianMat = medianMat, drainMat = drainMat
                         )
                         barriers.add(
                             RoadsideBarrierInput(
                                 x0 = f0.pos.x, z0 = f0.pos.z,
                                 x1 = f1.pos.x, z1 = f1.pos.z,
-                                halfThick = max(0.70f, hwM0 - 0.10f),
+                                halfThick = if (kuthiranTaper) max(0.10f, min(hwM0, hwM1) - 0.10f) else max(0.70f, hwM0 - 0.10f),
                                 label = "Divided Highway Planted Median"
                             )
                         )
@@ -652,17 +660,19 @@ internal object KeralaMedianAndServiceBuilder {
         hw0: Float,
         hw1: Float,
         paintKerbsBlackYellow: Boolean,
+        whiteGrey: Boolean,
+        taperToRoad: Boolean,
         kerbMat: Float,
         medianMat: Float,
         drainMat: Float
     ) {
         val h = 0.20f
-        val topHw0 = (hw0 - 0.10f).coerceAtLeast(0.32f)
-        val topHw1 = (hw1 - 0.10f).coerceAtLeast(0.32f)
+        val topHw0 = (hw0 - 0.10f).coerceAtLeast(if (taperToRoad) 0f else 0.32f)
+        val topHw1 = (hw1 - 0.10f).coerceAtLeast(if (taperToRoad) 0f else 0.32f)
         val segLen = (f1.cumulativeDist - f0.cumulativeDist).coerceAtLeast(0.1f)
 
         // Thin kerb-base drainage gutter with grating slots every ~16m
-        val gutterW = 0.24f
+        val gutterW = if (taperToRoad) min(0.24f, min(hw0, hw1)) else 0.24f
         val isGrateHere = ((floor(f0.cumulativeDist / 16f).toInt()) != floor(f1.cumulativeDist / 16f).toInt())
         for (side in floatArrayOf(-1f, 1f)) {
             val gr = if (isGrateHere) 0.16f else 0.45f
@@ -679,7 +689,7 @@ internal object KeralaMedianAndServiceBuilder {
             )
         }
 
-        val steps = if (paintKerbsBlackYellow) max(1, ceil(segLen / 2.2f).toInt()).coerceAtMost(6) else 1
+        val steps = if (paintKerbsBlackYellow || whiteGrey) max(1, ceil(segLen / 2.2f).toInt()).coerceAtMost(6) else 1
         for (s in 0 until steps) {
             val t0 = s.toFloat() / steps
             val t1 = (s + 1).toFloat() / steps
@@ -687,6 +697,7 @@ internal object KeralaMedianAndServiceBuilder {
             val d1 = f0.cumulativeDist + segLen * t1
             val blockIdx = floor((d0 + d1) * 0.5f / 2.0f).toInt()
             val (kr, kg, kb) = when {
+                whiteGrey && (blockIdx and 1) == 0 -> Triple(0.88f, 0.89f, 0.88f)
                 paintKerbsBlackYellow && (blockIdx and 1) == 0 -> Triple(KERB_YELLOW_R, KERB_YELLOW_G, KERB_YELLOW_B)
                 paintKerbsBlackYellow -> Triple(KERB_BLACK_R, KERB_BLACK_G, KERB_BLACK_B)
                 else -> Triple(KERB_CONCRETE_R, KERB_CONCRETE_G, KERB_CONCRETE_B)
@@ -702,28 +713,30 @@ internal object KeralaMedianAndServiceBuilder {
             val wB0 = hw0 + (hw1 - hw0) * t0; val wB1 = hw0 + (hw1 - hw0) * t1
             val wT0 = topHw0 + (topHw1 - topHw0) * t0; val wT1 = topHw0 + (topHw1 - topHw0) * t1
 
+            val h0 = h * if (taperToRoad) (wB0 / 0.6f).coerceIn(0f, 1f) else 1f
+            val h1 = h * if (taperToRoad) (wB1 / 0.6f).coerceIn(0f, 1f) else 1f
             // Left kerb sloped face
             emitQuad(
                 cx0 - nx0 * wB0, cy0, cz0 - nz0 * wB0, 0f, d0,
-                cx0 - nx0 * wT0, cy0 + h, cz0 - nz0 * wT0, 1f, d0,
-                cx1 - nx1 * wT1, cy1 + h, cz1 - nz1 * wT1, 1f, d1,
+                cx0 - nx0 * wT0, cy0 + h0, cz0 - nz0 * wT0, 1f, d0,
+                cx1 - nx1 * wT1, cy1 + h1, cz1 - nz1 * wT1, 1f, d1,
                 cx1 - nx1 * wB1, cy1, cz1 - nz1 * wB1, 0f, d1,
                 0f, 1f, 0f, kr, kg, kb, kerbMat, true
             )
             // Right kerb sloped face
             emitQuad(
-                cx0 + nx0 * wT0, cy0 + h, cz0 + nz0 * wT0, 1f, d0,
+                cx0 + nx0 * wT0, cy0 + h0, cz0 + nz0 * wT0, 1f, d0,
                 cx0 + nx0 * wB0, cy0, cz0 + nz0 * wB0, 0f, d0,
                 cx1 + nx1 * wB1, cy1, cz1 + nz1 * wB1, 0f, d1,
-                cx1 + nx1 * wT1, cy1 + h, cz1 + nz1 * wT1, 1f, d1,
+                cx1 + nx1 * wT1, cy1 + h1, cz1 + nz1 * wT1, 1f, d1,
                 0f, 1f, 0f, kr, kg, kb, kerbMat, true
             )
             // Organic soil & grass planter top (green/earth tint triggers grass+soil+dry patch shader in ROAD_PBR_FS)
             emitQuad(
-                cx0 - nx0 * wT0, cy0 + h, cz0 - nz0 * wT0, 0f, d0,
-                cx0 + nx0 * wT0, cy0 + h, cz0 + nz0 * wT0, 1f, d0,
-                cx1 + nx1 * wT1, cy1 + h, cz1 + nz1 * wT1, 1f, d1,
-                cx1 - nx1 * wT1, cy1 + h, cz1 - nz1 * wT1, 0f, d1,
+                cx0 - nx0 * wT0, cy0 + h0, cz0 - nz0 * wT0, 0f, d0,
+                cx0 + nx0 * wT0, cy0 + h0, cz0 + nz0 * wT0, 1f, d0,
+                cx1 + nx1 * wT1, cy1 + h1, cz1 + nz1 * wT1, 1f, d1,
+                cx1 - nx1 * wT1, cy1 + h1, cz1 - nz1 * wT1, 0f, d1,
                 0f, 1f, 0f, GRASS_R, GRASS_G, GRASS_B, medianMat, false
             )
         }

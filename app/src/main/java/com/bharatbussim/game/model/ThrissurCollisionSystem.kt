@@ -428,12 +428,6 @@ object ThrissurCollisionSystem {
         // West & East Blue-Roofed Tunnel Control Buildings & Attached White Canopies (>10m clear of both 3-lane roads!)
         addAabb(2147.0f, 1133.4f, 2152.8f, 1143.8f, ImpactMaterial.CONCRETE_BUILDING, "Kuthiran Tunnel Control Building")
         addAabb(3122.2f, 1136.2f, 3128.0f, 1146.6f, ImpactMaterial.CONCRETE_BUILDING, "Kuthiran Tunnel Control Building")
-        // Relocated VMS Gantry Columns (strictly outside outer 3-lane edges at X = 1985 / 3295)
-        for (gx in floatArrayOf(1985.0f, 3295.0f)) {
-            for (gz in floatArrayOf(1100.0f, 1140.0f, 1180.0f)) {
-                addCircle(gx, gz, 0.50f, ImpactMaterial.METAL_SIGN_POLE, "Kuthiran VMS Gantry")
-            }
-        }
 
         // Legacy Peechi Check-Post & Peechi Dam compound colliders removed for clean-slate rebuild.
 

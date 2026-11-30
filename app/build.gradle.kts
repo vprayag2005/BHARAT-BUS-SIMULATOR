@@ -14,6 +14,8 @@ android {
         versionCode = 1
         versionName = "1.0"
         buildConfigField("boolean", "USE_BAKED_STARTUP_CACHE", "true")
+        val legacyBusExterior = providers.gradleProperty("legacyBusExterior").orNull.toBoolean()
+        buildConfigField("boolean", "USE_LEGACY_BUS_EXTERIOR", legacyBusExterior.toString())
     }
 
     androidResources {

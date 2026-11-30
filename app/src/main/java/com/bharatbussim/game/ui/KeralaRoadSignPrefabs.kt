@@ -7,8 +7,10 @@ import android.graphics.Path as AndroidPath
 import android.graphics.RectF
 import android.graphics.Typeface
 import androidx.compose.ui.graphics.Color
+import com.bharatbussim.game.model.BusTerminalRegistry
 import com.bharatbussim.game.model.RoadFrame
 import com.bharatbussim.game.model.ThrissurOsmRoad
+import com.bharatbussim.game.model.ThrissurRoadRepository
 import com.bharatbussim.game.model.Vec3
 import com.bharatbussim.game.ui.theme.PremiumFonts
 import kotlin.math.abs
@@ -126,6 +128,9 @@ internal object KeralaRoadSignPrefabs {
         for (cfg in KeralaRoadSignCatalog.type2HighwayGantries) {
             buildType2HighwayGantryPrefab(cfg, roadMap, roads, built)?.let { built.add(it) }
         }
+        for (cfg in terminalDirectionSigns(roadMap)) {
+            buildType1JunctionSignPrefab(cfg, roadMap, roads, built)?.let { built.add(it) }
+        }
         // 2. Build Type 1 Junction Boards (all 2-way, 3-way, 4-way, and roundabout junctions)
         for (cfg in KeralaRoadSignCatalog.type1JunctionSigns) {
             buildType1JunctionSignPrefab(cfg, roadMap, roads, built)?.let { built.add(it) }
@@ -138,6 +143,36 @@ internal object KeralaRoadSignPrefabs {
         cachedRoadsRef = roads
         cachedItems = built
         return built
+    }
+
+    private fun terminalDirectionSigns(roads: Map<String, ThrissurOsmRoad>): List<Type1JunctionSignConfig> {
+        val junctions = ThrissurRoadRepository.getJunctionBellmouths().filter { it.isBranchStart }
+            .associateBy { it.branchRoadId }
+        return BusTerminalRegistry.allTerminals().mapNotNull { stand ->
+            val entry = roads[stand.entryRoadId] ?: return@mapNotNull null
+            val gateFrame = entry.frames.minByOrNull { (it.pos - stand.entryPoint).lengthXZ() }
+                ?: return@mapNotNull null
+            val mouth = junctions[entry.id]?.takeIf {
+                gateFrame.cumulativeDist - it.bTip.cumulativeDist <= 67f
+            }
+            val main = mouth?.let { roads[it.trunkRoadId] }
+            val road = main ?: entry
+            if (road.frames.size < 5) return@mapNotNull null
+            val center = mouth?.tCenter?.takeIf { main != null } ?: gateFrame
+            val direction = if (main == null || (stand.entryPoint - center.pos).dotXZ(center.right) < 0f) 1 else -1
+            val target = center.cumulativeDist - direction * 40f
+            val frame = road.frames.minByOrNull { abs(it.cumulativeDist - target) } ?: return@mapNotNull null
+            Type1JunctionSignConfig(
+                id = "terminal_entry_${stand.id}",
+                anchor = RoadSignAnchor.NearestTo(road.id, frame.pos.x, frame.pos.z),
+                travelDir = direction,
+                rows = listOf(Type1Row(
+                    stand.malayalamName, stand.englishName,
+                    if (main == null) SignArrowDir.STRAIGHT else SignArrowDir.LEFT, "0.04"
+                )),
+                bypassZoneTreeExclusion = true
+            )
+        }
     }
 
     fun collectNearCamera(

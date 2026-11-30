@@ -2,6 +2,7 @@ package com.bharatbussim.game.model
 
 import android.content.Context
 import androidx.compose.runtime.Immutable
+import com.bharatbussim.game.ui.KuthiranTunnelEnvironmentSystem
 import com.bharatbussim.game.ui.ShoranurRailwaySystem
 import com.bharatbussim.game.ui.Zone3Nh544SouthRenderer
 import com.bharatbussim.game.ui.Zone4KoleRailHeritageRenderer
@@ -9,9 +10,11 @@ import com.bharatbussim.game.ui.Zone5Nh66CoastalRenderer
 import org.json.JSONObject
 import kotlin.math.abs
 import kotlin.math.acos
+import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.sin
 
 /**
  * Section 1: Geographic Foundation & Simulation Coordinates (Thrissur District)
@@ -1304,32 +1307,7 @@ object ThrissurRoadRepository {
 
         // ZONE 2: Kuthiran Twin-Tube Tunnel — Left Tube (44m separation, curves in from valley then straightens into 12m arch!)
         if (specs.none { it.id == "ROAD_NH544_KUTHIRAN_LEFT_TUBE" }) {
-            val leftTubePts = engineerHighwaySpline(
-                listOf(
-                    Vec3(1950.0f, 0.05f, 1146.0f),
-                    Vec3(1966.0f, 0.05f, 1149.2f),
-                    Vec3(1988.0f, 0.05f, 1157.5f),
-                    Vec3(2024.0f, 0.05f, 1166.0f), // local Z=136 -> -localX = +26.0
-                    Vec3(2056.0f, 0.05f, 1163.9f), // local Z=104
-                    Vec3(2088.0f, 0.05f, 1161.4f), // local Z=72
-                    Vec3(2116.0f, 0.05f, 1161.8f), // local Z=44
-                    Vec3(2136.0f, 0.05f, 1162.0f), // local Z=24 straight into Left Portal
-                    Vec3(2160.0f, 0.05f, 1162.0f),
-                    Vec3(2350.0f, 0.05f, 1162.0f),
-                    Vec3(2640.0f, 0.05f, 1162.0f),
-                    Vec3(2930.0f, 0.05f, 1162.0f),
-                    Vec3(3115.0f, 0.05f, 1162.0f),
-                    Vec3(3139.0f, 0.05f, 1162.0f),
-                    Vec3(3159.0f, 0.05f, 1163.3f),
-                    Vec3(3187.0f, 0.05f, 1166.1f),
-                    Vec3(3219.0f, 0.05f, 1169.0f),
-                    Vec3(3251.0f, 0.05f, 1169.0f),
-                    Vec3(3290.0f, 0.05f, 1157.5f),
-                    Vec3(3309.0f, 0.05f, 1149.2f),
-                    Vec3(3325.0f, 0.05f, 1146.0f)
-                ),
-                closed = false
-            ).toMutableList()
+            val leftTubePts = buildKuthiranTubeCenterline(1f)
             specs.add(
                 MutableRoadSpec(
                     idx = specs.size,
@@ -1356,32 +1334,7 @@ object ThrissurRoadRepository {
 
         // ZONE 2: Kuthiran Twin-Tube Tunnel — Right Tube (44m separation, curves in from valley then straightens into 12m arch!)
         if (specs.none { it.id == "ROAD_NH544_KUTHIRAN_RIGHT_TUBE" }) {
-            val rightTubePts = engineerHighwaySpline(
-                listOf(
-                    Vec3(1950.0f, 0.05f, 1134.0f),
-                    Vec3(1966.0f, 0.05f, 1130.8f),
-                    Vec3(1988.0f, 0.05f, 1122.5f),
-                    Vec3(2024.0f, 0.05f, 1111.0f), // local Z=136 -> -localX = -29.0
-                    Vec3(2056.0f, 0.05f, 1111.0f), // local Z=104
-                    Vec3(2088.0f, 0.05f, 1113.9f), // local Z=72
-                    Vec3(2116.0f, 0.05f, 1116.7f), // local Z=44
-                    Vec3(2136.0f, 0.05f, 1118.0f), // local Z=24 straight into Right Portal
-                    Vec3(2160.0f, 0.05f, 1118.0f),
-                    Vec3(2350.0f, 0.05f, 1118.0f),
-                    Vec3(2640.0f, 0.05f, 1118.0f),
-                    Vec3(2930.0f, 0.05f, 1118.0f),
-                    Vec3(3115.0f, 0.05f, 1118.0f),
-                    Vec3(3139.0f, 0.05f, 1118.0f),
-                    Vec3(3159.0f, 0.05f, 1118.2f),
-                    Vec3(3187.0f, 0.05f, 1118.6f),
-                    Vec3(3219.0f, 0.05f, 1116.1f),
-                    Vec3(3251.0f, 0.05f, 1114.0f),
-                    Vec3(3290.0f, 0.05f, 1122.5f),
-                    Vec3(3309.0f, 0.05f, 1130.8f),
-                    Vec3(3325.0f, 0.05f, 1134.0f)
-                ),
-                closed = false
-            ).toMutableList()
+            val rightTubePts = buildKuthiranTubeCenterline(-1f)
             specs.add(
                 MutableRoadSpec(
                     idx = specs.size,
@@ -1972,6 +1925,26 @@ object ThrissurRoadRepository {
             }
         }
 
+        // Bring each one-way terminal approach 1.2 m through its gate onto the apron.
+        val terminals = BusTerminalRegistry.allTerminals()
+        val terminalsByEntry = terminals.associateBy { it.entryRoadId }
+        val terminalsByExit = terminals.associateBy { it.exitRoadId }
+        for (access in specs) {
+            val entry = terminalsByEntry[access.id]
+            val exit = terminalsByExit[access.id]
+            val terminal = entry ?: exit ?: continue
+            val entering = entry != null
+            val gate = if (entering) terminal.entryPoint else terminal.exitPoint
+            val heading = if (entering) terminal.entryHeadingRad else terminal.exitHeadingRad
+            val inward = Vec3(sin(heading), 0f, cos(heading)) * if (entering) 1f else -1f
+            val points = access.smoothedPts
+            val ordered = if (entering) points else points.asReversed()
+            while (ordered.size > 2 && (ordered.last() - gate).dotXZ(inward) > -0.2f) {
+                ordered.removeAt(ordered.lastIndex)
+            }
+            ordered.add(gate + inward * 1.2f)
+        }
+
         // STEP 2B: Synchronize exact surface elevation Y = ShoranurRailwaySystem.computeRoadSurfaceY(x, z)
         //          across ALL road polyline vertices so road meshes, junctions, bridges, ROBs, and bus physics match to 0.000m!
         for (spec in specs) {
@@ -2260,7 +2233,8 @@ object ThrissurRoadRepository {
         for (branch in specs) {
             if (branch.closedLoop) continue
             val bFrames = branch.baseFrames
-            if (bFrames.size < 8) continue
+            val terminalAccess = branch.id in terminalsByEntry || branch.id in terminalsByExit
+            if (bFrames.size < if (terminalAccess) 3 else 8) continue
 
             for (isStart in booleanArrayOf(true, false)) {
                 if (isStart && (branch.id == "ROAD_SAKTHAN_TO_SWARAJ" || branch.id == "ROAD_VADAKKE_STAND_EXIT" || branch.id == "ROAD_RAILWAY_STATION_EXIT" || branch.id == "ROAD_SHORANUR_TERMINAL_EXIT" || branch.id == "ROAD_SHORANUR_STATION_EXIT" || branch.id == "ROAD_TRIPRAYAR_TERMINAL_EXIT" || branch.id == "ROAD_CHAVAKKAD_TERMINAL_EXIT" || branch.id == "ROAD_CHALAKUDY_TERMINAL_EXIT" || branch.id == "ROAD_GURUVAYUR_TERMINAL_EXIT" || branch.id == "ROAD_PEECHI_DAM_EXIT" || branch.id == "ROAD_NH544_KUTHIRAN_LEFT_TUBE" || branch.id == "ROAD_NH544_KUTHIRAN_RIGHT_TUBE" || branch.id == "ROAD_NH544_KUTHIRAN_EAST_PALAKKAD" || continuationPairs.any { it.second == branch.id })) continue
@@ -2302,10 +2276,10 @@ object ThrissurRoadRepository {
 
                 // Walk inward along branch road until cleanly outside trunk road's carriageway
                 val stepDir = if (isStart) 1 else -1
-                val minThroatDistFromTrunkCenter = tCenter.halfWidthM + 3.2f
+                val minThroatDistFromTrunkCenter = tCenter.halfWidthM + if (terminalAccess) 15f else 3.2f
                 var bThroatIdx = bTipIdx
                 var stepsTaken = 0
-                while (stepsTaken < 10) {
+                while (stepsTaken < if (terminalAccess) bFrames.size - 2 else 10) {
                     val candIdx = (bThroatIdx + stepDir).coerceIn(0, bFrames.size - 1)
                     if (candIdx == bThroatIdx) break
                     bThroatIdx = candIdx
@@ -2344,7 +2318,7 @@ object ThrissurRoadRepository {
                     if (branchDir.dotXZ(tCenter.right) >= 0f) 1f else -1f
                 }
 
-                val flareDistAlongTrunk = bThroat.halfWidthM + 6.5f
+                val flareDistAlongTrunk = bThroat.halfWidthM + if (terminalAccess) 15f else 6.5f
 
                 val tBeforeFrame: RoadFrame
                 val tAfterFrame: RoadFrame
@@ -2632,6 +2606,21 @@ object ThrissurRoadRepository {
     /**
      * Ensures C1-smooth highway curvature with dense frame subdivision near road endpoints and junctions.
      */
+    private fun buildKuthiranTubeCenterline(worldSide: Float): MutableList<Vec3> = buildList {
+        val split = KuthiranTunnelEnvironmentSystem.APPROACH_SPLIT_DISTANCE.toInt()
+        for (portal in KuthiranTunnelEnvironmentSystem.ENTRANCE_PLACEMENTS) {
+            val direction = portal.dirZtoX
+            val distances = if (direction < 0f) split downTo 0 step 2 else 0..split step 2
+            for (distance in distances) {
+                val localZ = distance.toFloat()
+                val center = KuthiranTunnelEnvironmentSystem.localCarriagewayCenterX(worldSide * portal.dirXtoZ, localZ)
+                val x = portal.pivotX + direction * localZ
+                val z = portal.pivotZ + portal.dirXtoZ * center
+                add(Vec3(x, KuthiranTunnelEnvironmentSystem.computeKuthiranRoadDeckY(x, z), z))
+            }
+        }
+    }.toMutableList()
+
     private fun engineerHighwaySpline(pts: List<Vec3>, closed: Boolean): List<Vec3> {
         if (pts.size < 3) return pts
 
@@ -2866,7 +2855,9 @@ object ThrissurRoadRepository {
             val px = pts[i].x
             val pz = pts[i].z
 
-            var frameHalfW = baseHalfW + smoothCurveExtra[i]
+            var frameHalfW = if (roadId == "ROAD_NH544_KUTHIRAN_LEFT_TUBE" ||
+                roadId == "ROAD_NH544_KUTHIRAN_RIGHT_TUBE"
+            ) baseHalfW else baseHalfW + smoothCurveExtra[i]
             var medHw = 0f
 
             if (roadClass == "A") {

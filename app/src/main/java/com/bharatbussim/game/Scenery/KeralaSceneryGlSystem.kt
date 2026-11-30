@@ -7,6 +7,7 @@ import android.opengl.GLUtils
 import android.os.SystemClock
 import android.util.Log
 import com.bharatbussim.game.model.ThrissurOsmRoad
+import com.bharatbussim.game.scenery.buildings.BuildingAtlasLayers
 import com.bharatbussim.game.scenery.buildings.KeralaBuildingAtlasBaker
 import com.bharatbussim.game.scenery.props.KeralaPropsMeshGenerator
 import com.bharatbussim.game.scenery.signs.KeralaScenerySignBaker
@@ -462,10 +463,15 @@ float sampleShadow2Tap(highp vec3 wp, vec3 N, float viewDist) {
 void main() {
     // Crisp negative mipmap bias (-0.55) preserves razor-sharp individual leaves & veins both close up and down the highway
     vec4 tex = texture(uTexArray, vec3(vUv, vTexLayer), -0.55);
+    bool terminalMask = vTexLayer == ${BuildingAtlasLayers.TERM_ARCHITECTURE_ATLAS}.0;
     // Smooth distance-compensated alpha cutoff preserves crisp ragged leaf silhouettes with zero mip-erosion holes
     float alphaCutoff = mix(0.42, 0.24, smoothstep(26.0, 145.0, vDist));
-    if (tex.a < alphaCutoff) {
+    if ((terminalMask ? tex.b : tex.a) < alphaCutoff) {
         discard;
+    }
+    if (terminalMask) {
+        // The shared RGB atlas stores cutout coverage in blue. Reconstruct the reflectance.
+        tex.b = (vUv.x >= 0.875) ? tex.g * 1.12 : max(0.0, tex.g * 0.76 - tex.r * 0.40);
     }
 
     // Horizon-only soft dither fade deep inside distant mist — ZERO checkerboard artifacts near/beside the bus or at LOD seams!
@@ -549,6 +555,11 @@ layout(location = 9) in vec2 aInstLean;
 
 uniform mat4 uLightVP;
 
+#ifdef TERMINAL_MASK
+layout(location = 2) in vec2 aUv;
+out highp vec2 vMaskUv;
+#endif
+
 void main() {
     vec3 localPos = aPos * aInstScale;
     float c = cos(aInstYaw);
@@ -559,12 +570,24 @@ void main() {
     rotPos.z += aInstLean.y * leanH;
     vec3 worldPos = aInstPos + rotPos;
     gl_Position = uLightVP * vec4(worldPos, 1.0);
+#ifdef TERMINAL_MASK
+    vMaskUv = aUv;
+#endif
 }
 """
 
         internal const val SCENERY_SHADOW_FS = """#version 300 es
 precision lowp float;
 void main() {
+}
+"""
+
+        private const val TERMINAL_SHADOW_FS = """#version 300 es
+precision mediump float;
+uniform mediump sampler2DArray uTerminalAtlas;
+in highp vec2 vMaskUv;
+void main() {
+    if (texture(uTerminalAtlas, vec3(vMaskUv, ${BuildingAtlasLayers.TERM_ARCHITECTURE_ATLAS}.0)).b < 0.38) discard;
 }
 """
 
@@ -682,7 +705,8 @@ void main() {
     private class CpuMergedMesh(
         val atlasGroup: SceneryAtlasGroup,
         val verts: FloatArray,
-        val indices: IntArray
+        val indices: IntArray,
+        val opaqueIndexCount: Int
     )
 
     private class CpuInstancedBatch(
@@ -710,7 +734,8 @@ void main() {
         val atlasGroup: SceneryAtlasGroup,
         val vboId: Int,
         val iboId: Int,
-        val indexCount: Int
+        val indexCount: Int,
+        val opaqueIndexCount: Int
     )
 
     /**
@@ -849,6 +874,7 @@ void main() {
     private var opaqueProgId = 0
     private var cutoutProgId = 0
     private var shadowProgId = 0
+    private var terminalShadowProgId = 0
     private var overdrawProgId = 0
     private var treesTexArrayId = 0
     private var barkAlbedoArrayTexId = 0
@@ -889,6 +915,7 @@ void main() {
     private val cutoutUniforms = UniformBlock()
     private val overdrawUniforms = UniformBlock()
     private var uShLightVp = -1
+    private var uTerminalShLightVp = -1
 
     private val gpuModels = HashMap<String, GpuModelEntry>(220)
     private val gpuModelsBySlot = arrayOfNulls<GpuModelEntry>(MAX_MODEL_SLOTS)
@@ -1085,6 +1112,7 @@ void main() {
         opaqueProgId = 0
         cutoutProgId = 0
         shadowProgId = 0
+        terminalShadowProgId = 0
         overdrawProgId = 0
         treesTexArrayId = 0
         barkAlbedoArrayTexId = 0
@@ -1135,18 +1163,24 @@ void main() {
         if (shadersPrecompiled || uploadFailed) return
         try {
             lastShaderInfoLog = ""
-            // Batch-load/compile 3 essential shaders via persistent GLES 3.0 program binary cache;
+            // Batch-load the scenery shaders via the persistent GLES 3.0 program binary cache;
             // defer debug-only overdraw shader until overdrawDebug is enabled.
             val progs = GlShaderProgramCache.getOrCompileBatch(
                 listOf(
                     GlShaderProgramCache.ShaderSpec("scenery_opaque", SCENERY_PBR_VS, SCENERY_OPAQUE_FS),
                     GlShaderProgramCache.ShaderSpec("scenery_cutout", SCENERY_PBR_VS, SCENERY_CUTOUT_FS),
-                    GlShaderProgramCache.ShaderSpec("scenery_shadow", SCENERY_SHADOW_VS, SCENERY_SHADOW_FS)
+                    GlShaderProgramCache.ShaderSpec("scenery_shadow", SCENERY_SHADOW_VS, SCENERY_SHADOW_FS),
+                    GlShaderProgramCache.ShaderSpec(
+                        "scenery_terminal_mask_shadow",
+                        SCENERY_SHADOW_VS.replace("#version 300 es\n", "#version 300 es\n#define TERMINAL_MASK\n"),
+                        TERMINAL_SHADOW_FS
+                    )
                 )
             ) { name, log -> lastShaderInfoLog = "$name: $log" }
             opaqueProgId = progs[0]
             cutoutProgId = progs[1]
             shadowProgId = progs[2]
+            terminalShadowProgId = progs[3]
             if (opaqueProgId == 0 || cutoutProgId == 0) {
                 uploadFailed = true
                 Log.e(TAG, "FATAL shader precompile failure: opaque=$opaqueProgId cutout=$cutoutProgId log=$lastShaderInfoLog")
@@ -1155,6 +1189,9 @@ void main() {
             opaqueUniforms.bindFrom(opaqueProgId)
             cutoutUniforms.bindFrom(cutoutProgId)
             if (shadowProgId != 0) uShLightVp = GLES30.glGetUniformLocation(shadowProgId, "uLightVP")
+            if (terminalShadowProgId != 0) {
+                uTerminalShLightVp = GLES30.glGetUniformLocation(terminalShadowProgId, "uLightVP")
+            }
 
             identityInstVbo = uploadFloatVbo(floatArrayOf(0f, 0f, 0f, 0f, 1f, 1f, 1f, 1f, 0f, 0f))
             selfTestInstVbo = uploadFloatVbo(floatArrayOf(0f, 0f, 0f, 0f, 1f, 1f, 1f, 1f, 0f, 0f))
@@ -1608,6 +1645,7 @@ void main() {
         var vBase = 0
         var vOut = 0
         var iOut = 0
+        var maskOut = totalIndices
 
         for (idx in 0 until instances.size) {
             val ins = instances[idx]
@@ -1656,12 +1694,26 @@ void main() {
                 outVerts[vOut++] = mat
                 outVerts[vOut++] = aoWind
             }
-            for (k in 0 until srcI.size) {
-                outIndices[iOut++] = vBase + (srcI[k].toInt() and 0xFFFF)
+            for (k in srcI.indices step 3) {
+                val first = srcI[k].toInt() and 0xFFFF
+                val mat = srcV[first * VERT_FLOATS + 8].toInt()
+                val terminalMask = atlasGroup == SceneryAtlasGroup.BUILDINGS_AND_PROPS &&
+                    (mat shr 4) == BuildingAtlasLayers.TERM_ARCHITECTURE_ATLAS &&
+                    (mat and SceneryMatFlags.ALPHA_CUTOUT) != 0
+                val target = if (terminalMask) {
+                    maskOut -= 3
+                    maskOut
+                } else {
+                    iOut += 3
+                    iOut - 3
+                }
+                outIndices[target] = vBase + first
+                outIndices[target + 1] = vBase + (srcI[k + 1].toInt() and 0xFFFF)
+                outIndices[target + 2] = vBase + (srcI[k + 2].toInt() and 0xFFFF)
             }
             vBase += vCount
         }
-        return CpuMergedMesh(atlasGroup, outVerts, outIndices)
+        return CpuMergedMesh(atlasGroup, outVerts, outIndices, iOut)
     }
 
     private fun uploadPreparedChunk(prep: PreparedCpuChunk): GpuWorldChunk {
@@ -1674,11 +1726,13 @@ void main() {
 
         for (i in 0 until prep.staticLod0.size) {
             val m = prep.staticLod0[i]
-            ch.staticLod0.add(GpuMergedMesh(m.atlasGroup, uploadFloatVbo(m.verts), uploadIntIbo(m.indices), m.indices.size))
+            ch.staticLod0.add(GpuMergedMesh(m.atlasGroup, uploadFloatVbo(m.verts), uploadIntIbo(m.indices),
+                m.indices.size, m.opaqueIndexCount))
         }
         for (i in 0 until prep.staticLod1.size) {
             val m = prep.staticLod1[i]
-            ch.staticLod1.add(GpuMergedMesh(m.atlasGroup, uploadFloatVbo(m.verts), uploadIntIbo(m.indices), m.indices.size))
+            ch.staticLod1.add(GpuMergedMesh(m.atlasGroup, uploadFloatVbo(m.verts), uploadIntIbo(m.indices),
+                m.indices.size, m.opaqueIndexCount))
         }
         for (i in 0 until prep.instancedBatches.size) {
             val b = prep.instancedBatches[i]
@@ -1764,14 +1818,45 @@ void main() {
             val statics = ch.staticLod1
             for (i in 0 until statics.size) {
                 val m = statics[i]
-                if (m.atlasGroup != SceneryAtlasGroup.BUILDINGS_AND_PROPS) continue
+                if (m.atlasGroup != SceneryAtlasGroup.BUILDINGS_AND_PROPS || m.opaqueIndexCount == 0) continue
                 GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, m.vboId)
                 GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, VERT_STRIDE_BYTES, 0)
                 GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, m.iboId)
-                GLES30.glDrawElementsInstanced(GLES30.GL_TRIANGLES, m.indexCount, GLES30.GL_UNSIGNED_INT, 0, 1)
+                GLES30.glDrawElementsInstanced(GLES30.GL_TRIANGLES, m.opaqueIndexCount, GLES30.GL_UNSIGNED_INT, 0, 1)
                 shDraws++
-                shTris += (m.indexCount / 3).toLong()
+                shTris += (m.opaqueIndexCount / 3).toLong()
             }
+        }
+
+        // Draw the cutout suffix with two-sided depth coverage. Leave the forest proxy pass opaque.
+        if (terminalShadowProgId != 0 && buildingsTexArrayId != 0) {
+            GLES30.glUseProgram(terminalShadowProgId)
+            GLES30.glUniformMatrix4fv(uTerminalShLightVp, 1, false, postFx.lightMatrices, cascadeIdx * 16)
+            GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D_ARRAY, buildingsTexArrayId)
+            GLES30.glDisable(GLES30.GL_CULL_FACE)
+            GLES30.glEnableVertexAttribArray(2)
+            GLES30.glVertexAttribDivisor(2, 0)
+            for (ch in loadedChunkList) {
+                val dx = ch.centerX - camEyeX
+                val dz = ch.centerZ - camEyeZ
+                if (dx * dx + dz * dz > maxCasterLimSq) continue
+                for (m in ch.staticLod1) {
+                    val count = m.indexCount - m.opaqueIndexCount
+                    if (count == 0) continue
+                    GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, m.vboId)
+                    GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, VERT_STRIDE_BYTES, 0)
+                    GLES30.glVertexAttribPointer(2, 2, GLES30.GL_FLOAT, false, VERT_STRIDE_BYTES, 24)
+                    GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, m.iboId)
+                    GLES30.glDrawElementsInstanced(GLES30.GL_TRIANGLES, count, GLES30.GL_UNSIGNED_INT,
+                        m.opaqueIndexCount * Int.SIZE_BYTES, 1)
+                    shDraws++
+                    shTris += (count / 3).toLong()
+                }
+            }
+            GLES30.glDisableVertexAttribArray(2)
+            GLES30.glEnable(GLES30.GL_CULL_FACE)
+            GLES30.glUseProgram(shadowProgId)
         }
 
         // Coalesce surviving tree shadow proxies by model slot across all nearby chunks
@@ -2325,7 +2410,7 @@ void main() {
                 val meshes = if (isLod0) ch.staticLod0 else ch.staticLod1
                 for (mi in 0 until meshes.size) {
                     val m = meshes[mi]
-                    if (m.atlasGroup != group) continue
+                    if (m.atlasGroup != group || m.opaqueIndexCount == 0) continue
                     GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, m.vboId)
                     GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, VERT_STRIDE_BYTES, 0)
                     GLES30.glVertexAttribPointer(1, 3, GLES30.GL_FLOAT, false, VERT_STRIDE_BYTES, 12)
@@ -2333,14 +2418,14 @@ void main() {
                     GLES30.glVertexAttribPointer(3, 1, GLES30.GL_FLOAT, false, VERT_STRIDE_BYTES, 32)
                     GLES30.glVertexAttribPointer(4, 1, GLES30.GL_FLOAT, false, VERT_STRIDE_BYTES, 36)
                     GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, m.iboId)
-                    GLES30.glDrawElementsInstanced(GLES30.GL_TRIANGLES, m.indexCount, GLES30.GL_UNSIGNED_INT, 0, 1)
+                    GLES30.glDrawElementsInstanced(GLES30.GL_TRIANGLES, m.opaqueIndexCount, GLES30.GL_UNSIGNED_INT, 0, 1)
                     frameStaticDraws++
                     if (group == SceneryAtlasGroup.SIGNS_AND_POSTERS) {
                         frameSignDraws++
                     } else {
                         frameBuildingDraws++
                     }
-                    frameTris += (m.indexCount / 3).toLong()
+                    frameTris += (m.opaqueIndexCount / 3).toLong()
                 }
             }
         }
@@ -2460,6 +2545,10 @@ void main() {
         if (cutoutUniforms.uDrawIsTree >= 0) GLES30.glUniform1f(cutoutUniforms.uDrawIsTree, 1.0f)
         if (cutoutUniforms.uUseStaticTint >= 0) GLES30.glUniform1f(cutoutUniforms.uUseStaticTint, 0.0f)
 
+        if (buildingsTexArrayId != 0) {
+            drawMergedTerminalCutouts(quality.sceneryDrawDistScale, cutoutUniforms)
+        }
+
         var boundAtlasOrd = -1
         var boundVbo = -1
         var curIsTree = true
@@ -2530,6 +2619,37 @@ void main() {
         if (glErr != GLES30.GL_NO_ERROR) lastTreeGlError = glErr
         lastFoliageDrawMs = (System.nanoTime() - folStartNs) * 1e-6f
         disableSceneryVertexAttribs()
+    }
+
+    private fun drawMergedTerminalCutouts(distScale: Float, uniforms: UniformBlock) {
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D_ARRAY, buildingsTexArrayId)
+        GLES30.glUniform1f(uniforms.uDrawMergedStatic, 1.0f)
+        bindInstanceVboOffset(identityInstVbo, 0)
+        for (i in visibleChunks.indices) {
+            val nearest = (sqrt(visibleChunkDistSq[i]) - CHUNK_HALF_DIAG).coerceAtLeast(0f)
+            if (nearest > 480f * distScale) continue
+            val chunk = visibleChunks[i]
+            val nearLod = nearest <= SceneryLodPolicy.LOD1_MAX_M
+            GLES30.glUniform1f(uniforms.uDrawLodTier, if (nearLod) 0.0f else 1.0f)
+            for (mesh in if (nearLod) chunk.staticLod0 else chunk.staticLod1) {
+                val count = mesh.indexCount - mesh.opaqueIndexCount
+                if (count == 0) continue
+                GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, mesh.vboId)
+                GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, VERT_STRIDE_BYTES, 0)
+                GLES30.glVertexAttribPointer(1, 3, GLES30.GL_FLOAT, false, VERT_STRIDE_BYTES, 12)
+                GLES30.glVertexAttribPointer(2, 2, GLES30.GL_FLOAT, false, VERT_STRIDE_BYTES, 24)
+                GLES30.glVertexAttribPointer(3, 1, GLES30.GL_FLOAT, false, VERT_STRIDE_BYTES, 32)
+                GLES30.glVertexAttribPointer(4, 1, GLES30.GL_FLOAT, false, VERT_STRIDE_BYTES, 36)
+                GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, mesh.iboId)
+                GLES30.glDrawElementsInstanced(GLES30.GL_TRIANGLES, count, GLES30.GL_UNSIGNED_INT,
+                    mesh.opaqueIndexCount * Int.SIZE_BYTES, 1)
+                frameStaticDraws++
+                frameBuildingDraws++
+                frameTris += (count / 3).toLong()
+            }
+        }
+        GLES30.glUniform1f(uniforms.uDrawMergedStatic, 0.0f)
     }
 
     /**

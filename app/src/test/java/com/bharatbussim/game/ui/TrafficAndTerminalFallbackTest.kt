@@ -74,8 +74,14 @@ class TrafficAndTerminalFallbackTest {
 
         TerminalMeshLoader.resetForTests()
         val loaded = TerminalMeshLoader.loadAll(null)
-        assertEquals(29, loaded.size)
-        assertEquals(loaded.size, TerminalMeshLoader.getModel("term_sakthan_platform_v2", null).let { loaded.size })
+        val stands = com.bharatbussim.game.model.BusTerminalRegistry.allTerminals()
+        assertEquals(1 + stands.size * 9, loaded.size)
+        for (stand in stands) {
+            val layout = checkNotNull(TerminalMeshLoader.getLayout(stand.id))
+            assertEquals(9, layout.modelIds.size)
+            val triangles = layout.modelIds.sumOf { loaded.getValue(it).lod0.indexCount / 3 }
+            assertTrue("${stand.id} has $triangles triangles", triangles < 10_000)
+        }
     }
 
     @Test

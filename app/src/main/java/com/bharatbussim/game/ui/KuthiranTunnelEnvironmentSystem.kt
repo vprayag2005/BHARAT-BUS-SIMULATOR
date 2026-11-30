@@ -19,7 +19,7 @@ import kotlin.math.sin
  *     3-lane weathered asphalt, kerbs, rough reddish-orange laterite cut bank, gravel shoulder,
  *     tapered monsoon grass island & blue-roofed control building with paved footpath.
  *   - Atlas 1 (`kuthiran_interior_atlas.png`): drivable 3-lane 12m wet-sheen asphalt, pale grey-white
- *     concrete arched vault, lower 2m dark-grey tiled dado, 0.8m raised yellow-white side walkways,
+ *     concrete arched vault, lower 2m dark-grey tiled dado, 0.8m raised walkways with white-grey kerbs,
  *     continuous warm-white LED strips, ceiling jet fans, green exit signs, fire boxes, SOS niches,
  *     blue-white chainage markers, midpoint cross-passage fire doors, overhead 3-lane green arrows & cat-eyes.
  */
@@ -29,7 +29,18 @@ internal object KuthiranTunnelEnvironmentSystem {
     const val ROAD_SURFACE_Y = 0.08f             // Clean elevation matching textured 3D road deck
     const val ROAD_Z_STRAIGHT_END = 24.0f
     const val ROAD_Z_MAX = 136.0f
+    const val APPROACH_SPLIT_DISTANCE = 210.0f
     const val TUBE_BASE_LENGTH = 200.0f
+
+    const val RIDGE_PART = "mountain_ridge"
+    // Keep the grid in sync with the exported mountain in build_kuthiran_tunnel_environment.py.
+    private val ridgeColumns = intArrayOf(
+        -148, -126, -105, -85, -68, -55, -44, -36, -31, -29, -25, -21, -17,
+        -15, -10, -5, 0, 5, 10, 15, 17, 21, 25, 29, 31, 36, 44, 55, 68, 85, 105, 126, 148
+    )
+    private val ridgeRows = intArrayOf(
+        96, 132, 174, 216, 258, 300, 342, 384, 426, 478, 529, 571, 613, 655, 697, 739, 781, 823, 859
+    )
 
     const val ATLAS_EXTERIOR = 0
     const val ATLAS_INTERIOR = 1
@@ -133,12 +144,47 @@ internal object KuthiranTunnelEnvironmentSystem {
      * `side = -1f` for Left portal carriageway, `+1f` for Right portal carriageway.
      */
     fun localCarriagewayCenterX(side: Float, localZ: Float): Float {
-        if (localZ <= ROAD_Z_STRAIGHT_END) return side * PORTAL_HALF_SEP
-        val t = ((localZ - ROAD_Z_STRAIGHT_END) / (ROAD_Z_MAX - ROAD_Z_STRAIGHT_END)).coerceIn(0f, 1f)
-        val s = t * t * (3f - 2f * t)
-        val flare = PORTAL_HALF_SEP + 5.5f * s
-        val valleyCurve = 3.2f * sin(s * PI.toFloat() * 0.85f) * (0.35f + 0.65f * s)
-        return side * flare + valleyCurve
+        val t = ((localZ - ROAD_Z_STRAIGHT_END) / (APPROACH_SPLIT_DISTANCE - ROAD_Z_STRAIGHT_END))
+            .coerceIn(0f, 1f)
+        val blend = t * t * (3f - 2f * t)
+        return side * (PORTAL_HALF_SEP + (6f - PORTAL_HALF_SEP) * blend)
+    }
+
+    fun ownsApproachLandscape(wx: Float, wz: Float): Boolean =
+        (wx in 1900f..2256f || wx in 3019f..3375f) &&
+            abs(wz - Zone2Nh544KuthiranRenderer.KUTHIRAN_CORRIDOR_CENTER_Z) < 147f
+
+    // Barycentric height of the exported ridge grid, in the west placement frame.
+    fun ridgeSurfaceY(wx: Float, wz: Float): Float {
+        val x = Zone2Nh544KuthiranRenderer.KUTHIRAN_CORRIDOR_CENTER_Z - wz
+        val depth = wx - Zone2Nh544KuthiranRenderer.KUTHIRAN_WEST_PORTAL_X
+        val col = ridgeColumns.indexOfFirst { it > x }
+        val row = ridgeRows.indexOfFirst { it > depth }
+        if (col <= 0 || row <= 0) return 0f
+
+        fun height(atX: Int, atDepth: Int): Float {
+            val side = (abs(atX) / 141f).coerceIn(0f, 1f)
+            val shoulder = 1f - side * side * (3f - 2f * side)
+            val t = (atDepth - ridgeRows.first()).toFloat() / (ridgeRows.last() - ridgeRows.first())
+            val arc = sin(PI.toFloat() * t)
+            val hilltop = 52f + arc * (6f + 2.5f * sin(4f * PI.toFloat() * t))
+            val ripple = arc * sin(atX * 0.072f + t * 12f) * 2.4f
+            return -0.35f + (hilltop + ripple) * shoulder
+        }
+
+        val x0 = ridgeColumns[col - 1]
+        val x1 = ridgeColumns[col]
+        val d0 = ridgeRows[row - 1]
+        val d1 = ridgeRows[row]
+        val u = (x - x0) / (x1 - x0)
+        val v = (depth - d0) / (d1 - d0)
+        val near = height(x0, d0)
+        val far = height(x1, d1)
+        return if (u >= v) {
+            near * (1f - u) + height(x1, d0) * (u - v) + far * v
+        } else {
+            near * (1f - v) + far * u + height(x0, d1) * (v - u)
+        }
     }
 
     /**
@@ -147,9 +193,11 @@ internal object KuthiranTunnelEnvironmentSystem {
      */
     fun computeKuthiranRoadDeckY(wx: Float, wz: Float): Float {
         if (abs(wz - Zone2Nh544KuthiranRenderer.KUTHIRAN_CORRIDOR_CENTER_Z) > 44.0f) return 0.06f
-        val xMin = Zone2Nh544KuthiranRenderer.KUTHIRAN_WEST_PORTAL_X - ROAD_Z_MAX
-        val xMax = Zone2Nh544KuthiranRenderer.KUTHIRAN_EAST_PORTAL_X + ROAD_Z_MAX
-        return if (wx in xMin..xMax) ROAD_SURFACE_Y else 0.06f
+        val west = Zone2Nh544KuthiranRenderer.KUTHIRAN_WEST_PORTAL_X
+        val east = Zone2Nh544KuthiranRenderer.KUTHIRAN_EAST_PORTAL_X
+        val distance = maxOf(west - wx, wx - east, 0f)
+        val fade = ((distance - ROAD_Z_MAX) / (APPROACH_SPLIT_DISTANCE - ROAD_Z_MAX)).coerceIn(0f, 1f)
+        return ROAD_SURFACE_Y + (0.06f - ROAD_SURFACE_Y) * fade
     }
 
     private fun parseKtn2Meshes(buf: ByteBuffer): List<LoadedPartMesh> {

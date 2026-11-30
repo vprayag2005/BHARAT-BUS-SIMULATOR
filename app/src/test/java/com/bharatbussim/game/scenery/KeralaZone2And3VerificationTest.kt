@@ -43,7 +43,7 @@ class KeralaZone2And3VerificationTest {
     fun zone2And3KitModels_validMeshes_atlasLayers_staticMerged_andSlotBudget() {
         val z2Models = KeralaZone2KitBuilder.buildAllZone2Models()
         val z3Models = KeralaZone3KitBuilder.buildAllZone3Models()
-        assertEquals("Expected 12 Zone 2 curated models", 12, z2Models.size)
+        assertEquals("Expected 11 Zone 2 curated models", 11, z2Models.size)
         assertEquals("Expected 13 Zone 3 curated models", 13, z3Models.size)
 
         val combined = LinkedHashMap<String, SceneryModelAsset>()
@@ -117,7 +117,11 @@ class KeralaZone2And3VerificationTest {
         assertTrue("Mannuthy Highway Tyre Bays >= 2", countModel(KeralaZone2KitBuilder.MODEL_MANNUTHY_TYRE_BAY) >= 2)
         assertTrue("Kuthiran Granite Rock Cuttings >= 12", countModel(KeralaZone2KitBuilder.MODEL_KUTHIRAN_ROCK_CUT) >= 12)
         assertTrue("Kuthiran Red Laterite Slopes >= 10", countModel(KeralaZone2KitBuilder.MODEL_KUTHIRAN_LATERITE_SLOPE) >= 10)
-        assertTrue("Kuthiran Tunnel Portal Retaining Walls >= 6", countModel(KeralaZone2KitBuilder.MODEL_KUTHIRAN_RETAINING_WALL) >= 6)
+        assertEquals("Legacy portal retaining walls", 0, countModel("z2_kuthiran_retaining_wall"))
+        assertTrue("Rock-cut props must stay out of the sculpted portal approaches", instances.none {
+            it.modelId == KeralaZone2KitBuilder.MODEL_KUTHIRAN_ROCK_CUT &&
+                (it.cx in 2024f..2160f || it.cx in 3115f..3251f)
+        })
         assertTrue("Kuthiran Hillside Stream Culverts >= 4", countModel(KeralaZone2KitBuilder.MODEL_KUTHIRAN_STREAM_CULVERT) >= 4)
         assertTrue("Kuthiran Forest Tea Stalls >= 2", countModel(KeralaZone2KitBuilder.MODEL_KUTHIRAN_TEA_STALL) >= 2)
 

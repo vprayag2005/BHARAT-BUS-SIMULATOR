@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.compose.runtime.Immutable
 import java.io.File
 import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
 
 @Immutable
 data class TerminalPoint2D(val x: Float, val z: Float)
@@ -27,7 +29,15 @@ data class TerminalBaySpec(
     val cz: Float,
     val headingRad: Float,
     val destinations: List<String>
-)
+) {
+    fun contains(x: Float, z: Float): Boolean {
+        val dx = x - cx
+        val dz = z - cz
+        val c = cos(headingRad)
+        val s = sin(headingRad)
+        return abs(dx * c - dz * s) <= 2.1f && abs(dx * s + dz * c) <= 7f
+    }
+}
 
 @Immutable
 data class BusTerminalSpec(

@@ -1009,6 +1009,11 @@ internal object HinoRealMeshCache {
     @Volatile
     var cachedIndexedMesh: HinoRealIndexedMesh? = null
         private set
+    @Volatile
+    var usesCoachAtlases = false
+        private set
+    var trafficCoachLods: Array<HinoRealIndexedMesh?> = emptyArray()
+        private set
 
     fun getOrLoad(context: android.content.Context): List<HinoRealMeshPoly> {
         if (cachedIndexedMesh != null || cachedMesh.isNotEmpty()) return cachedMesh
@@ -1017,12 +1022,15 @@ internal object HinoRealMeshCache {
                 cachedMesh
             } else {
                 val appCtx = context.applicationContext
-                val indexed = loadHinoRealIndexedMeshFromAssets(appCtx)
+                val legacyRequested = com.bharatbussim.game.BuildConfig.USE_LEGACY_BUS_EXTERIOR
+                val indexed = if (legacyRequested) null else loadHinoRealIndexedMeshFromAssets(appCtx, "hino_rm2_real_mesh.bin")
                 if (indexed != null) {
+                    trafficCoachLods = Array(2) { loadHinoRealIndexedMeshFromAssets(appCtx, "hino_rm2_lod${it + 1}.bin") }
+                    usesCoachAtlases = true
                     cachedIndexedMesh = indexed
                     emptyList()
                 } else {
-                    val legacy = loadHinoRealMeshFromAssets(appCtx)
+                    val legacy = if (legacyRequested) emptyList() else loadHinoRealMeshFromAssets(appCtx)
                     if (legacy.isNotEmpty()) {
                         cachedMesh = legacy
                         legacy
@@ -1039,13 +1047,15 @@ internal object HinoRealMeshCache {
         synchronized(this) {
             cachedMesh = emptyList()
             cachedIndexedMesh = null
+            usesCoachAtlases = false
+            trafficCoachLods = emptyArray()
         }
     }
 }
 
-private fun loadHinoRealIndexedMeshFromAssets(context: android.content.Context): HinoRealIndexedMesh? {
+private fun loadHinoRealIndexedMeshFromAssets(context: android.content.Context, asset: String): HinoRealIndexedMesh? {
     return try {
-        val buf = com.bharatbussim.game.scenery.FastAssetReader.readAssetBuffer(context, "hino_rm2_real_mesh.bin")
+        val buf = com.bharatbussim.game.scenery.FastAssetReader.readAssetBuffer(context, asset)
             ?: return null
         parseHinoRealIndexedMesh(buf)
     } catch (_: Throwable) {

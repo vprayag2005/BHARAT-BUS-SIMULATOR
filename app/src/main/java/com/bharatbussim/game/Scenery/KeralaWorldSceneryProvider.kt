@@ -17,6 +17,7 @@ import com.bharatbussim.game.scenery.signs.KeralaScenerySignBaker
 import com.bharatbussim.game.scenery.terminals.BusTerminalsWorldProvider
 import com.bharatbussim.game.scenery.trees.KeralaTreeMeshGenerator
 import com.bharatbussim.game.scenery.trees.KeralaTreeSpeciesCatalog
+import com.bharatbussim.game.ui.KuthiranTunnelEnvironmentSystem
 import com.bharatbussim.game.ui.isPointClearOfAllRoads
 import kotlin.math.abs
 import kotlin.math.cos
@@ -194,6 +195,7 @@ internal object KeralaWorldSceneryProvider : SceneryContentProvider {
                 val inst = townPlacement.instances[i]
                 val inInnerMaidan = hypot(inst.cx - 3.1f, inst.cz - 18.0f) < 56f
                 if (inst.modelId.startsWith("tree_") || inst.modelId.startsWith("flora_far_")) {
+                    if (KuthiranTunnelEnvironmentSystem.ownsApproachLandscape(inst.cx, inst.cz)) continue
                     if (landUse.isDevelopedStreetAt(inst.cx, inst.cz)) continue
                 }
                 if (inst.modelId.startsWith("tree_")) {
@@ -213,7 +215,10 @@ internal object KeralaWorldSceneryProvider : SceneryContentProvider {
                 val inst = treeCorridor.instances[i]
                 val isTree = inst.modelId.startsWith("tree_")
                 val isFarBackdrop = inst.modelId.startsWith("flora_far_")
-                if ((isTree || isFarBackdrop) && landUse.isDevelopedStreetAt(inst.cx, inst.cz)) continue
+                if (isTree || isFarBackdrop) {
+                    if (KuthiranTunnelEnvironmentSystem.ownsApproachLandscape(inst.cx, inst.cz)) continue
+                    if (landUse.isDevelopedStreetAt(inst.cx, inst.cz)) continue
+                }
                 if (isFarBackdrop) {
                     combined.add(inst)
                     continue

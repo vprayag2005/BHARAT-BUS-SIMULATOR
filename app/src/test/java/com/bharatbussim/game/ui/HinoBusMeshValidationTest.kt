@@ -61,4 +61,21 @@ class HinoBusMeshValidationTest {
         )
         assertNull(parseHinoRealIndexedMesh(corrupted))
     }
+
+    @Test
+    fun coachLodsRetainWheelPartsAndStayInTheirTriangleBudgets() {
+        for ((filename, budget) in listOf(
+            "hino_rm2_real_mesh.bin" to 150_000..250_000,
+            "hino_rm2_lod1.bin" to 47_500..52_500,
+            "hino_rm2_lod2.bin" to 14_250..15_750,
+        )) {
+            val mesh = requireNotNull(parseHinoRealIndexedMesh(resolveAsset("src/main/assets/$filename").readBytes()))
+            val solid = mesh.opaqueCullIndices
+            val triangles = (solid.size + mesh.opaqueDoubleIndices.size + mesh.glassIndices.size) / 3
+            assertTrue("$filename has $triangles triangles", triangles in budget)
+            val parts = solid.mapTo(mutableSetOf()) { mesh.vertexFloats[it * 16 + 12].toInt() }
+            assertTrue("$filename lacks animated wheel parts", (6..11).all { it in parts })
+            assertTrue("$filename lacks the driver window or glass", mesh.glassIndices.isNotEmpty())
+        }
+    }
 }

@@ -86,8 +86,6 @@ internal fun DrawScope.drawAllLandmarkGroundPlazasUnconditional(
 ) {
     drawSwarajRoundGroundPlaza(rig, path, Vec3(3.1f, 2f, 18.0f), roads)
     PuthanpallyBasilicaRenderer.run { drawPuthanpallyGroundPlaza(rig, path, Vec3(112.0f, 2f, -126.0f)) }
-    drawSakthan180x120ApronAndYard(rig, path, Vec3(6.0f, 2f, -174.0f))
-    drawVadakkeBusStandGround(rig, path, Vec3(-35.5f, 2f, 224.0f))
     drawThrissurRailwayStationGround(rig, path, Vec3(-92.0f, 2f, -138.0f))
     drawThrissurWestLoopBallastAndManikandanalApron(rig, path)
 
@@ -106,32 +104,10 @@ private fun DrawScope.drawZone1GroundPlazas(
 ) {
     drawSwarajRoundGroundPlaza(rig, path, camEye, roads)
     PuthanpallyBasilicaRenderer.run { drawPuthanpallyGroundPlaza(rig, path, camEye) }
-    drawSakthan180x120ApronAndYard(rig, path, camEye)
-    drawVadakkeBusStandGround(rig, path, camEye)
     drawThrissurRailwayStationGround(rig, path, camEye)
     if (hypot(camEye.x - 10f, camEye.z - (-110f)) < 520f) {
         drawThrissurWestLoopBallastAndManikandanalApron(rig, path)
     }
-}
-
-private fun DrawScope.drawSakthan180x120ApronAndYard(
-    rig: CameraRig,
-    path: Path,
-    camEye: Vec3
-) {
-    if (rig.recorder == null && hypot(camEye.x - 40f, camEye.z - (-176f)) > 480f) return
-    // Full 180 x 120 m Sakthan Bus Stand regional apron (X = -42..138, Z = -236..-116) cleanly beneath OSM road asphalt
-    if (rig.buildClippedQuadPath(
-            path,
-            Vec3(-42.0f, 0.041f, -236.0f),
-            Vec3(138.0f, 0.041f, -236.0f),
-            Vec3(138.0f, 0.041f, -116.0f),
-            Vec3(-42.0f, 0.041f, -116.0f)
-        )
-    ) {
-        drawPath(path, Color(0xFF474C52))
-    }
-    drawSakthanModernTerminalYard(rig, path, camEye)
 }
 
 private fun DrawScope.drawThrissurWestLoopBallastAndManikandanalApron(
@@ -184,7 +160,6 @@ internal fun collectThrissurLandmarkSceneFaces(
     collectWadakkancheryRobAndTownFaces(camEye, outFaces)
     collectRailwayViaductFaces(camEye, outFaces)
     collectShoranurStationSceneFaces(camEye, outFaces)
-    Zone2Nh544KuthiranRenderer.collectZone2FacesNearCamera(camEye, roads, outFaces)
     Zone3Nh544SouthRenderer.collectZone3FacesNearCamera(camEye, roads, outFaces)
     Zone4KoleRailHeritageRenderer.collectZone4FacesNearCamera(camEye, roads, outFaces)
     Zone5Nh66CoastalRenderer.collectZone5FacesNearCamera(camEye, roads, outFaces)
@@ -203,8 +178,6 @@ internal fun collectAllStaticLandmarkAndSignFaces(
     collectAllWadakkancheryRobStaticFaces(outFaces)
     collectAllRailwayViaductStaticFaces(outFaces)
     collectAllShoranurStationStaticFaces(outFaces)
-    // 3. Zone 2 (Kuthiran Twin Tunnels)
-    Zone2Nh544KuthiranRenderer.collectAllZone2StaticFaces(roads, outFaces)
     // 4. Zone 3 (Paliyekkara Toll Plaza, Ollur ROB, Kurumali & Chalakudy River Bridges)
     Zone3Nh544SouthRenderer.collectAllZone3StaticFaces(roads, outFaces)
     // 5. Zone 4 (SH 75 Embankment, Enamavu Sluice Bridge, Bharathappuzha Dual Bridges)
@@ -2357,14 +2330,6 @@ private fun collectPaliyekkaraTollFaces(
 }
 
 // ============================================================================
-private fun DrawScope.drawVadakkeBusStandGround(
-    rig: CameraRig,
-    path: Path,
-    camEye: Vec3
-) {
-    drawVadakkeModernTerminalYard(rig, path, camEye)
-}
-
 private fun collectVadakkeBusStandFaces(
     camEye: Vec3,
     outFaces: MutableList<QuadFace3D>

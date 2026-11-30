@@ -3,19 +3,20 @@
 Compiles the Hino RM 2 3D model (art_src/vehicles/hino_rm2/models/HINO_RM2.obj)
 and its 6 wheel meshes (Mesh_Hino_Wheel_0..5.asset) into an indexed, UV-mapped
 PBR OpenGL ES 3.0 binary mesh (app/src/main/assets/hino_rm2_real_mesh.bin, HRM4)
-plus two 2048x1024 RGBA texture atlases:
+ plus two 2048x2048 RGBA texture atlases:
   - app/src/main/assets/hino_rm2_albedo_ao.png
   - app/src/main/assets/hino_rm2_detail_nrm_rma.png
 
 Design rules:
-  - Preserves exact existing Hino RM2 shape & Pearl White / Royal Blue / Burgundy /
-    Gold Yellow / Crimson Red wrap-around livery with ZERO text anywhere.
+  - Preserves the source coach shell, wheel hard points and animated door split.
+  - Bakes the tour coach livery, shutlines and material response without lettering.
   - Preserves watertight main_body.001 topology (no T-junction unsubdivide cracks),
     true Blender vertex normals (vn), and consistent GL_CCW outward winding.
-  - Includes all exterior trim, headlamps, taillights, mirrors, roof AC pod, wipers,
-    blank license plate mounts, wheel wells, 6 outward-wound wheels, and clean cabin.
+  - Includes exterior trim, headlamps, taillights, mirrors, roof AC pod, wipers,
+    plates, wheel wells, six outward-wound wheels and cabin surfaces.
 """
 
+import argparse
 import json
 import math
 import os
@@ -25,6 +26,7 @@ from collections import Counter, defaultdict, deque
 
 import numpy as np
 from PIL import Image
+from hino_rm2_livery import paint_coach
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 USER_DOWNLOAD_OBJ = r"C:\Users\praya\Downloads\Hino+rm+2 (1).obj"
@@ -38,7 +40,7 @@ OUT_ALBEDO_PATH = os.path.join(REPO_ROOT, "app/src/main/assets/hino_rm2_albedo_a
 OUT_DETAIL_PATH = os.path.join(REPO_ROOT, "app/src/main/assets/hino_rm2_detail_nrm_rma.png")
 
 TEX_W = 2048
-TEX_H = 1024
+TEX_H = 2048
 
 # Part IDs for dynamic animation/lighting in Android renderer:
 PART_BODY_STATIC = 0
@@ -55,6 +57,9 @@ PART_WHEEL_MR = 10
 PART_WHEEL_RR = 11
 PART_STEERING_WHEEL = 12
 PART_GLASS_SEMI = 13
+PART_WIPER_LEFT = 14
+PART_WIPER_RIGHT = 15
+PART_CABIN_DETAIL = 16
 
 # PBR Material types consumed by HINO_BUS_FS:
 MAT_BODY_PAINT = 0       # UV-mapped clearcoat metallic coachwork + panel shutlines/louvers
@@ -382,11 +387,11 @@ def _smoothstep(edge0, edge1, x):
 
 def build_bus_pbr_textures(verts, uvs, mb_raw_faces):
     """
-    Synthesizes crisp 2048x1024 RGBA textures:
+    Synthesizes the RGBA textures:
       1. hino_rm2_albedo_ao.png
       2. hino_rm2_detail_nrm_rma.png (R=dN_u, G=dN_v, B=roughness, A=AO)
     """
-    print("Synthesizing 2048x1024 PBR Albedo+AO and Detail Normal/Roughness/AO atlases...")
+    print(f"Baking {TEX_W}x{TEX_H} albedo and normal/roughness/AO atlases...")
     W, H = TEX_W, TEX_H
 
     px_x = np.zeros((H, W), dtype=np.float32)
@@ -520,6 +525,7 @@ def build_bus_pbr_textures(verts, uvs, mb_raw_faces):
     detail[:, :, 2][win_black] = 0.56  # Satin window gasket/pillar paint
     # Neutral Pearl White outside valid UV islands so mip-edge texels never show red
     col[~valid] = PEARL_WHITE
+    paint_coach(col, px_x, px_y, px_z, px_nx, px_nz, valid, win_black)
 
     # === Crisp 3D Coach Panel Shutlines, Luggage Doors, Louvers & Wheel-Arch AO ===
     ao = np.ones((H, W), dtype=np.float32)
@@ -908,7 +914,7 @@ def main():
     obj_faces["main_body"] = mb_kept
     print(f"  main_body watertight kept: {len(mb_kept)} faces (0 T-junction cracks!)")
 
-    # Build 2048x1024 PBR Albedo+AO and Detail Normal/Roughness/AO maps directly from watertight main_body
+    # Bake the body paint and material response against the source UV layout.
     build_bus_pbr_textures(verts, uvs, mb_kept)
 
     # 2. Pre-filter front_glass.001 outward surface (nz > 0.25) and side_glass outward side panels
@@ -964,8 +970,7 @@ def main():
     LAYER_TRIM = -0.012
     LAYER_MIRRORS = -0.018
 
-    # Note: ZERO 3D text objects (rm.001, wide_suspetion.001, hino.001, Plane.012) included!
-    # Interior-only meshes get unsubdivided; ALL exterior coachwork & lights keep full watertight geometry!
+    # The source text objects are excluded.
     target_specs = [
         # (name, unsub_passes, min_area, part_id, mat_type, cull_flag, layer_bias, tile_rect)
         ("main_body", 0, 1e-8, PART_BODY_STATIC, MAT_BODY_PAINT, 1, LAYER_EXTERIOR, None),
@@ -1006,8 +1011,8 @@ def main():
         ("mirro_small.001", 0, 1e-6, PART_BODY_STATIC, MAT_MIRROR_GLASS, 1, LAYER_MIRRORS - 0.004, None),
         # Clean Interior Cabin (visible behind glass)
         ("INSIDE_COVER.001", 2, 0.002, PART_BODY_STATIC, MAT_INTERIOR, 1, LAYER_INTERIOR + 0.01, None),
-        ("passenger_seats", 3, 0.004, PART_BODY_STATIC, MAT_INTERIOR, 0, LAYER_INTERIOR, None),
-        ("indoor_box.001", 3, 0.008, PART_BODY_STATIC, MAT_INTERIOR, 0, LAYER_INTERIOR, None),
+        ("passenger_seats", 2, 0.002, PART_CABIN_DETAIL, MAT_INTERIOR, 0, LAYER_INTERIOR, None),
+        ("indoor_box.001", 3, 0.008, PART_CABIN_DETAIL, MAT_INTERIOR, 0, LAYER_INTERIOR, None),
         ("dashboard.001", 3, 0.004, PART_BODY_STATIC, MAT_INTERIOR, 0, LAYER_INTERIOR, None),
         ("DASH.001", 2, 0.003, PART_BODY_STATIC, MAT_INTERIOR, 0, LAYER_INTERIOR, None),
         ("DASH_1.001", 2, 0.003, PART_BODY_STATIC, MAT_INTERIOR, 0, LAYER_INTERIOR, None),
@@ -1127,15 +1132,15 @@ def main():
                 elif oname in ("upper_ac.001", "big_ac.002"):
                     rgba = (242, 246, 252, 255)
                 elif oname == "box_locker.005":
-                    rgba = (16, 84, 160, 255)
+                    rgba = (58, 65, 73, 255)
                 elif oname == "ac_vent_up.001":
                     rgba = (230, 234, 240, 255)
                 elif oname == "front_glass.001":
-                    rgba = (14, 24, 36, 220) if cy >= 2.74 else (20, 36, 52, 154)
+                    rgba = (25, 36, 41, 24)
                 elif oname == "side_glass":
-                    rgba = (16, 28, 42, 198)
+                    rgba = (24, 35, 43, 44)
                 elif oname in ("DRIVER_GLASS.004", "DRIVER_GLASS.005"):
-                    rgba = (16, 28, 42, 198)
+                    rgba = (25, 36, 41, 29)
                 elif oname in ("hino_logo.001", "exausht", "ENGINE_LOCKER_HANDLE.001"):
                     rgba = (230, 236, 244, 255)
                 elif oname in ("mirror_big.001", "mirro_small.001"):
@@ -1187,14 +1192,14 @@ def main():
                 kept_tris += 1
         print(f"  {oname:26s}: kept {kept_tris:6d} tris")
 
-    # 4. Smoothly curved 12-segment 3D rear panoramic windshield with upper smoked sunband
+    # 4. Smoothly curved 12-segment rear window with consistent tint throughout.
     rear_nx_segs = 12
     rear_y_bands = [
-        (2.10, 2.52, (16, 28, 42, 208)),
-        (2.52, 2.90, (16, 28, 42, 212)),
-        (2.90, 3.14, (12, 22, 34, 228)),
+        (2.10, 2.52),
+        (2.52, 2.90),
+        (2.90, 3.14),
     ]
-    for y0, y1, r_rgba in rear_y_bands:
+    for y0, y1 in rear_y_bands:
         w0 = 0.96 - 0.02 * ((y0 - 2.12) / 1.02)
         w1 = 0.96 - 0.02 * ((y1 - 2.12) / 1.02)
         for ix in range(rear_nx_segs):
@@ -1214,10 +1219,10 @@ def main():
                     [pts_q[0], pts_q[i1], pts_q[i2]],
                     [(rnx, rny, rnz)] * 3,
                     [(0.5, 0.5)] * 3,
-                    r_rgba,
+                    (24, 35, 43, 41),
                     PART_GLASS_SEMI,
                     MAT_SOLAR_GLASS,
-                    1 if False else 0,
+                    0,
                     1,
                     LAYER_GLASS,
                 ))
@@ -1229,7 +1234,7 @@ def main():
         best = min(fg_bottom_pts, key=lambda p: (p[0] - x_q) ** 2 + (p[1] - y_q) ** 2)
         return best[2] + 0.018
 
-    for side_x in (-0.52, 0.12):
+    for side_x, wiper_part in ((-0.52, PART_WIPER_LEFT), (0.12, PART_WIPER_RIGHT)):
         # Wiper pivot base + swept blade arm resting along bottom of windshield
         x_piv = side_x + 0.36
         y_piv = 1.46
@@ -1241,7 +1246,7 @@ def main():
             (x_piv, y_piv - 0.016, z_piv), (x_tip, y_tip - 0.014, z_tip),
             (x_tip, y_tip + 0.014, z_tip), (x_piv, y_piv + 0.016, z_piv),
         ]
-        add_quad(raw_tris, w_arm, PART_BODY_STATIC, MAT_MATTE_RUBBER, (18, 20, 24, 255), 0, LAYER_TRIM - 0.005)
+        add_quad(raw_tris, w_arm, wiper_part, MAT_MATTE_RUBBER, (18, 20, 24, 255), 0, LAYER_TRIM - 0.005)
         # Wiper blade rubber bar
         xb0, xb1 = x_tip - 0.08, x_piv - 0.10
         yb0, yb1 = y_tip + 0.015, y_tip - 0.035
@@ -1250,7 +1255,7 @@ def main():
             (xb1, yb1 - 0.012, zb1), (xb0, yb0 - 0.012, zb0),
             (xb0, yb0 + 0.012, zb0), (xb1, yb1 + 0.012, zb1),
         ]
-        add_quad(raw_tris, w_blade, PART_BODY_STATIC, MAT_MATTE_RUBBER, (14, 16, 20, 255), 0, LAYER_TRIM - 0.006)
+        add_quad(raw_tris, w_blade, wiper_part, MAT_MATTE_RUBBER, (14, 16, 20, 255), 0, LAYER_TRIM - 0.006)
 
     # 7. Full-Size 3D Driver Steering Wheel & Tilted Column (X=+0.62, Y=1.94, Z=5.12)
     sw_cx, sw_cy, sw_cz = 0.62, 1.94, 5.12
@@ -1441,4 +1446,11 @@ def main():
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output-dir", default=os.path.dirname(OUT_BIN_PATH))
+    args = parser.parse_args()
+    os.makedirs(args.output_dir, exist_ok=True)
+    OUT_BIN_PATH = os.path.join(args.output_dir, os.path.basename(OUT_BIN_PATH))
+    OUT_ALBEDO_PATH = os.path.join(args.output_dir, os.path.basename(OUT_ALBEDO_PATH))
+    OUT_DETAIL_PATH = os.path.join(args.output_dir, os.path.basename(OUT_DETAIL_PATH))
     main()

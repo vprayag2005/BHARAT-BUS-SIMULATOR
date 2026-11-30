@@ -135,69 +135,6 @@ internal object Zone2Nh544KuthiranRenderer {
     private val MatLawnIsland = Color(0xFF3D8B2A)
     private val MatNhaiSignGreen = Color(0xFF057A55)
 
-    // Sculpted Western Ghats Kuthiran Mala elevation profile (shared by 3D mountain mesh & real 3D instanced trees!)
-    fun kuthiranMountainSurfaceY(wx: Float, wz: Float): Float {
-        // 1. Main Kuthiran Mala Mountain Massif directly over tunnel (X = 2158 .. 3117, Z = 1025 .. 1255)
-        if (wx in 2158f..3117f) {
-            val dz = abs(wz - KUTHIRAN_CORRIDOR_CENTER_Z)
-            if (dz > 115f) return 0f
-            val u = ((wx - KUTHIRAN_WEST_PORTAL_X) / (KUTHIRAN_EAST_PORTAL_X - KUTHIRAN_WEST_PORTAL_X)).coerceIn(0f, 1f)
-            // Natural undulating multi-peak Western Ghats ridge crest (24m above portals -> 66m central granite massif)
-            val archEnv = sin(u * PI.toFloat())
-            val multiPeak = 6.5f * sin(u * 5.0f * PI.toFloat()) + 3.8f * cos(u * 9.0f * PI.toFloat())
-            val ridgePeakH = 24.0f + archEnv * 38.0f + archEnv * multiPeak
-            val cragRipple = 2.4f * sin(wx * 0.032f + wz * 0.045f) * (1f - dz / 115f)
-
-            return when {
-                dz <= 22f -> {
-                    val t = dz / 22f
-                    (ridgePeakH * (1f - 0.14f * t) + cragRipple).coerceAtLeast(19.5f)
-                }
-                dz <= 54f -> {
-                    val t = (dz - 22f) / 32f
-                    val shoulderH = ridgePeakH * 0.86f
-                    val midBenchH = (ridgePeakH * 0.50f).coerceAtLeast(15.5f)
-                    (shoulderH * (1f - t) + midBenchH * t + cragRipple).coerceAtLeast(12.0f)
-                }
-                dz <= 86f -> {
-                    val t = (dz - 54f) / 32f
-                    val midBenchH = (ridgePeakH * 0.50f).coerceAtLeast(15.5f)
-                    val lowerTalusH = (ridgePeakH * 0.18f).coerceAtLeast(5.5f)
-                    (midBenchH * (1f - t) + lowerTalusH * t + cragRipple * 0.6f).coerceAtLeast(3.0f)
-                }
-                else -> {
-                    val t = ((dz - 86f) / 29f).coerceIn(0f, 1f)
-                    val lowerTalusH = (ridgePeakH * 0.18f).coerceAtLeast(5.5f)
-                    (lowerTalusH * (1f - t)).coerceAtLeast(0f)
-                }
-            }
-        }
-
-        // 2. West & East Blasted-Granite Approach Rock-Cutting Terraces (X = 2005..2160 & 3115..3275)
-        val isWest = wx in 2005f..2160f
-        val isEast = wx in 3115f..3275f
-        if (isWest || isEast) {
-            val t = if (isWest) {
-                ((wx - 2005f) / (2160f - 2005f)).coerceIn(0f, 1f)
-            } else {
-                (1f - (wx - 3115f) / (3275f - 3115f)).coerceIn(0f, 1f)
-            }
-            val dz = abs(wz - KUTHIRAN_CORRIDOR_CENTER_Z)
-            val footOff = 19.5f + t * 9.0f
-            if (dz <= footOff) return 0f
-            val hMax = 5.5f + t * 21.0f
-            val rel = dz - footOff
-            return when {
-                rel <= 9.0f -> (rel / 9.0f) * (hMax * 0.52f)
-                rel <= 15.0f -> hMax * 0.52f + ((rel - 9.0f) / 6.0f) * (hMax * 0.08f)
-                rel <= 27.0f -> hMax * 0.60f + ((rel - 15.0f) / 12.0f) * (hMax * 0.40f)
-                rel <= 58.0f -> hMax * (1f - ((rel - 27f) / 31f) * 0.72f)
-                else -> 0f
-            }
-        }
-        return 0f
-    }
-
     /**
      * Returns [0f..1f] acoustic reverberation envelope when the bus is inside either
      * Kuthiran Twin-Tube Tunnel (smoothly ramping over 18m at West and East portals).
@@ -274,41 +211,6 @@ internal object Zone2Nh544KuthiranRenderer {
     ) {
         // Legacy Mannuthy landscaped grass islands & Peechi Dam compound/lawns disabled for clean-slate rebuild.
         // Kuthiran West & East tunnel approaches are rendered by KuthiranTunnelEnvironmentSystem.
-    }
-
-    // =========================================================================
-    // STATIC 3D GEOMETRY CACHE (COMPILED ONCE INTO HARDWARE OPENGL ES VBO)
-    // =========================================================================
-    @Volatile
-    private var cachedZone2Faces: List<QuadFace3D>? = null
-    @Volatile
-    private var cachedRoadsCount: Int = -1
-
-    fun collectAllZone2StaticFaces(
-        roads: List<ThrissurOsmRoad>,
-        outFaces: MutableList<QuadFace3D>
-    ) {
-        val existing = cachedZone2Faces
-        if (existing != null && cachedRoadsCount == roads.size) {
-            outFaces.addAll(existing)
-            return
-        }
-        val built = ArrayList<QuadFace3D>(3200)
-        // Preserved landmark ONLY: Kuthiran Twin-Tube Tunnel & Mountain Cut
-        buildKuthiranTwinTubeTunnelAndMountain(built)
-        cachedZone2Faces = built
-        cachedRoadsCount = roads.size
-        outFaces.addAll(built)
-    }
-
-    fun collectZone2FacesNearCamera(
-        camEye: Vec3,
-        roads: List<ThrissurOsmRoad>,
-        outFaces: MutableList<QuadFace3D>
-    ) {
-        // Software fallback path: only emit when camera is East of X = 700
-        if (camEye.x < 700f) return
-        collectAllZone2StaticFaces(roads, outFaces)
     }
 
     // =========================================================================
@@ -451,37 +353,6 @@ internal object Zone2Nh544KuthiranRenderer {
     }
 
     // =========================================================================
-    // 3. KUTHIRAN 6-LANE TWIN-TUBE TUNNEL (955m LEFT / 944m RIGHT) & MOUNTAIN
-    //    Photo-Matched Real-World View:
-    //      - Twin standalone Terracotta-Red Arched Portal Pavilions with
-    //        overhanging pitched terracotta roof eaves & white triangular crests
-    //      - Raw Dark Blasted-Granite Rock Cliff exposed directly BETWEEN and
-    //        ABOVE the two portals with vibrant emerald moss shelves
-    //      - Iconic Coral-Pink & Bright Sky-Blue Gabled Control House tucked
-    //        between the twin tunnel mouths + white annex shed
-    //      - Lush Green Approach Median with Black/White Painted Concrete Kerbs,
-    //        Diagonal Crossover Slip-Road & Retaining Wall with Steel Pipe Rail
-    //      - Red-Ochre Kerala Laterite Cut + Towering Forested Western Ghats Cliffs
-    // =========================================================================
-    private fun buildKuthiranTwinTubeTunnelAndMountain(out: MutableList<QuadFace3D>) {
-        // A. Both West & East Kuthiran Twin Tunnel Entrances (19x13m terracotta brick portals 44m apart,
-        //    14x9m rounded arches, jagged mossy rock cliffs, dense multi-clump 5-green monsoon forest,
-        //    curved 3-lane roads, tapered grass island, rough laterite bank, gravel shoulder & control building)
-        //    AND the full 955m drivable textured 3-lane tunnel interior (pale concrete lining, 2m dark-grey
-        //    tiled dado, 0.8m yellow-white walkways, warm-white LED strips, wet-sheen asphalt, jet fans,
-        //    wall safety stations, cross-passage doors, 3-lane green arrows & cat-eyes) are rendered by
-        //    KuthiranTunnelEnvironmentSystem using its dual 1024x1024 exterior + interior atlases.
-
-        // B. Overhead VMS Gantries placed well before the valley approach (1985 / 3295) so the
-        //    panoramic view of both terracotta portals & tapered grass island stays 100% unobstructed!
-        buildKuthiranVmsGantry(out, gantryX = 1985.0f, facingWest = true)
-        buildKuthiranVmsGantry(out, gantryX = 3295.0f, facingWest = false)
-
-        // C. Central Kuthiran Mala Mountain Massif spanning the interior ridge (X = 2212..3063)
-        //    seamlessly behind the sculpted West & East jagged rock cliff environments!
-        buildKuthiranMalaMountainMassif(out)
-    }
-
     private fun buildTunnelPortalFacade(
         out: MutableList<QuadFace3D>,
         portalX: Float,
@@ -864,51 +735,6 @@ internal object Zone2Nh544KuthiranRenderer {
             addBlackWhiteKerbLine(3151.5f, 1132.1f, 3189.0f, 1145.4f)
             addHorizontalBeam(out, 3148.0f, 1138.8f, 3168.0f, 1144.2f, 0.08f, 0.92f, 0.26f, MatNhConcreteMid)
             addHorizontalBeam(out, 3148.0f, 1138.8f, 3168.0f, 1144.2f, 0.92f, 1.06f, 0.28f, MatNhConcreteWhite)
-        }
-    }
-
-    private fun buildKuthiranVmsGantry(
-        out: MutableList<QuadFace3D>,
-        gantryX: Float,
-        facingWest: Boolean
-    ) {
-        val dir = if (facingWest) -1f else 1f
-        // Spans cleanly over BOTH Left & Right approach carriageways with 3 columns strictly outside asphalt:
-        // South outer column (Z = 1102.0), Central divider column (Z = 1140.0), North outer column (Z = 1178.0)
-        val colZs = floatArrayOf(1102.0f, KUTHIRAN_CORRIDOR_CENTER_Z, 1178.0f)
-        for (cz in colZs) {
-            addAxisBox(out, gantryX - 0.42f, 0f, cz - 0.42f, gantryX + 0.42f, 8.7f, cz + 0.42f, MatGalvanizedSteel, MatGalvanizedSteel, MatGalvanizedDark)
-        }
-        // Overhead galvanized truss span across both tubes
-        addAxisBox(out, gantryX - 0.35f, 8.15f, 1101.8f, gantryX + 0.35f, 8.60f, 1178.2f, MatGalvanizedSteel, MatGalvanizedDark, MatGalvanizedSteel)
-        addAxisBox(out, gantryX - 0.30f, 6.25f, 1101.8f, gantryX + 0.30f, 6.55f, 1178.2f, MatGalvanizedSteel, MatGalvanizedDark, MatGalvanizedSteel)
-
-        val vmsSpec = createKuthiranVmsSignSpec("ZONE2_KUTHIRAN_VMS_LED_V1")
-        val faceX = gantryX + dir * 0.42f
-        for (tubeCenterZ in floatArrayOf(KUTHIRAN_LEFT_CENTER_Z, KUTHIRAN_RIGHT_CENTER_Z)) {
-            val z0 = tubeCenterZ - 6.2f
-            val z1 = tubeCenterZ + 6.2f
-            if (facingWest) {
-                out.add(
-                    QuadFace3D(
-                        Vec3(faceX, 6.35f, z1),
-                        Vec3(faceX, 6.35f, z0),
-                        Vec3(faceX, 8.50f, z0),
-                        Vec3(faceX, 8.50f, z1),
-                        Color(0xFF090D16), null, -0.30f, signboard = vmsSpec
-                    )
-                )
-            } else {
-                out.add(
-                    QuadFace3D(
-                        Vec3(faceX, 6.35f, z0),
-                        Vec3(faceX, 6.35f, z1),
-                        Vec3(faceX, 8.50f, z1),
-                        Vec3(faceX, 8.50f, z0),
-                        Color(0xFF090D16), null, -0.30f, signboard = vmsSpec
-                    )
-                )
-            }
         }
     }
 
@@ -1335,46 +1161,6 @@ internal object Zone2Nh544KuthiranRenderer {
             addAxisBox(out, 2120.8f, 0.05f, 1109.2f, 2122.0f, 0.65f, 1114.4f, MatGraniteRockDark, MatGraniteRock, MatGraniteRockDark)
             addAxisBox(out, 2133.6f, 0.05f, 1109.2f, 2134.8f, 0.60f, 1114.4f, MatGraniteRockDark, MatGraniteRock, MatGraniteRockDark)
         }
-    }
-
-    private fun buildKuthiranMalaMountainMassif(out: MutableList<QuadFace3D>) {
-        // Multi-peak Sculpted 3D Western Ghats Granite Mountain Massif spanning the interior ridge
-        // between West & East sculpted tunnel entrance cliffs (X = 2202 .. 3073, Z = 1025 .. 1255).
-        val segCount = 14
-        val massifStartX = KUTHIRAN_WEST_PORTAL_X + 42.0f
-        val massifEndX = KUTHIRAN_EAST_PORTAL_X - 42.0f
-        val dx = (massifEndX - massifStartX) / segCount
-        val zOffsets = floatArrayOf(-115f, -86f, -54f, -22f, 0f, 22f, 54f, 86f, 115f)
-
-        for (i in 0 until segCount) {
-            val x0 = massifStartX + i * dx
-            val x1 = x0 + dx
-            for (k in 0 until zOffsets.size - 1) {
-                val z0 = KUTHIRAN_CORRIDOR_CENTER_Z + zOffsets[k]
-                val z1 = KUTHIRAN_CORRIDOR_CENTER_Z + zOffsets[k + 1]
-                val y00 = kuthiranMountainSurfaceY(x0, z0)
-                val y10 = kuthiranMountainSurfaceY(x1, z0)
-                val y11 = kuthiranMountainSurfaceY(x1, z1)
-                val y01 = kuthiranMountainSurfaceY(x0, z1)
-
-                val avgAbsZ = abs((zOffsets[k] + zOffsets[k + 1]) * 0.5f)
-                val faceCol = when {
-                    avgAbsZ >= 70f -> if ((i + k) % 2 == 0) MatGraniteRockDark else MatGraniteRock
-                    avgAbsZ >= 38f -> if ((i + k) % 3 == 0) MatGraniteRockLight else MatGhatsForestDark
-                    else -> if ((i + k) % 2 == 0) MatGhatsForestMid else MatGhatsForestDark
-                }
-                out.add(
-                    QuadFace3D(
-                        Vec3(x0, y00, z0),
-                        Vec3(x1, y10, z0),
-                        Vec3(x1, y11, z1),
-                        Vec3(x0, y01, z1),
-                        faceCol, null, 0f
-                    )
-                )
-            }
-        }
-
     }
 
     // =========================================================================
@@ -1981,7 +1767,7 @@ internal object Zone2Nh544KuthiranRenderer {
     }
 
     // =========================================================================
-    // CUSTOM HIGH-RES ZONE 2 ARCHITECTURAL SIGNAGE (KUTHIRAN PORTAL, VMS, EXIT)
+    // CUSTOM HIGH-RES ZONE 2 ARCHITECTURAL SIGNAGE (KUTHIRAN PORTAL & EXIT)
     // =========================================================================
 
 
@@ -2042,42 +1828,6 @@ internal object Zone2Nh544KuthiranRenderer {
         drawFitCentered(canvas, "കുതിരാൻ തുരങ്കം • NH 544", w * 0.5f, 82f, 650f, malPaint)
         drawFitCentered(canvas, "KUTHIRAN TUNNEL (960 M)", w * 0.5f, 152f, 660f, engPaint)
         drawFitCentered(canvas, portalSubtitle, w * 0.5f, 214f, 680f, subPaint)
-        bmp
-    }
-
-    private fun createKuthiranVmsSignSpec(cacheKey: String): SignboardQuadSpec = SignboardQuadSpec(
-        cacheKey = cacheKey,
-        bmpWidth = 768,
-        bmpHeight = 160,
-        isDoubleSided = false,
-        backplateColor = Color(0xFF1E293B),
-        backplateBorderColor = Color(0xFF475569)
-    ) {
-        val bmp = Bitmap.createBitmap(768, 160, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bmp)
-        canvas.drawColor(0xFF0A0E17.toInt())
-
-        val frame = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFF334155.toInt()
-            style = Paint.Style.STROKE
-            strokeWidth = 10f
-        }
-        canvas.drawRect(6f, 6f, 762f, 154f, frame)
-
-        val amberLed = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFFFBBF24.toInt()
-            typeface = PremiumFonts.monoTypeface(bold = true)
-            textAlign = Paint.Align.CENTER
-            textSize = 42f
-        }
-        val greenLed = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFF4ADE80.toInt()
-            typeface = PremiumFonts.monoTypeface(bold = true)
-            textAlign = Paint.Align.CENTER
-            textSize = 36f
-        }
-        drawFitCentered(canvas, "SPEED LIMIT 60 KM/H • HEADLIGHTS ON", 384f, 68f, 710f, amberLed)
-        drawFitCentered(canvas, "▼ LANE 1 OPEN   ▼ LANE 2 OPEN   ▼ LANE 3 OPEN", 384f, 128f, 710f, greenLed)
         bmp
     }
 

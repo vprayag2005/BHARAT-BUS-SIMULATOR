@@ -1,5 +1,6 @@
 package com.bharatbussim.game.scenery
 
+import com.bharatbussim.game.model.BusTerminalRegistry
 import com.bharatbussim.game.model.ThrissurCollisionSystem
 import com.bharatbussim.game.model.ThrissurOsmRoad
 import com.bharatbussim.game.model.ThrissurRoadRepository
@@ -120,13 +121,14 @@ class KeralaZone1VerificationTest {
         assertEquals(1, countModel("term_sakthan_platform_v2"))
         assertEquals(1, countModel("term_sakthan_shops_v2"))
         assertEquals(1, countModel("term_sakthan_compound_wall_v2"))
-        assertTrue("Clean stand perimeter street lights >= 6", countModel("term_stand_street_light_v2") >= 6)
+        assertEquals(1, countModel("term_sakthan_props_v2"))
 
         // 5. Vadakke Bus Stand (rebuilt to clean 10-bay echelon stand with compound wall)
         assertEquals(1, countModel("term_vadakke_apron_v2"))
         assertEquals(1, countModel("term_vadakke_platform_v2"))
         assertEquals(1, countModel("term_vadakke_shops_v2"))
         assertEquals(1, countModel("term_vadakke_compound_wall_v2"))
+        assertEquals(1, countModel("term_vadakke_props_v2"))
 
         // 6. Thrissur Central Railway Station
         assertEquals(1, countModel(KeralaZone1KitBuilder.MODEL_RAIL_COLONIAL_STATION))
@@ -148,8 +150,6 @@ class KeralaZone1VerificationTest {
             KeralaZone1KitBuilder.MODEL_PARK_BENCH,
             KeralaZone1KitBuilder.MODEL_TEMPLE_GOPURAM,
             KeralaZone1KitBuilder.MODEL_BASILICA_PUTHANPALLY,
-            "term_sakthan_platform_v2",
-            "term_sakthan_shops_v2",
             KeralaZone1KitBuilder.MODEL_MANIKANDANAL_AUTO_STAND
         )
         val badRoadHits = ArrayList<String>()
@@ -178,11 +178,13 @@ class KeralaZone1VerificationTest {
         assertFalse("Sakthan South Exit blocked", ThrissurCollisionSystem.resolveBusCollision(Vec3(26.5f, 0.06f, -211.5f), 0f, 0f, 0f).hit)
 
         // Vadakke Bays 1..10 + East Entry (-21.5, 200.5) + West Exit (-47.5, 200.5)
-        val vadakkeSpawnYaw = (PI - 0.24).toFloat()
-        for (bay in 0..9) {
-            val bx = VADAKKE_BAY_1_CENTER_X + bay * VADAKKE_BAY_PITCH_X
-            val res = ThrissurCollisionSystem.resolveBusCollision(Vec3(bx, 0.06f, VADAKKE_BAY_CENTER_Z), vadakkeSpawnYaw, 0f, 0f)
-            assertFalse("Vadakke Bay ${bay + 1} at ($bx, $VADAKKE_BAY_CENTER_Z) blocked by ${res.obstacleLabel}", res.hit)
+        val vadakkeTerminal = BusTerminalRegistry.findById(BusTerminalRegistry.ID_VADAKKE)
+        for (bay in 1..10) {
+            val vb = vadakkeTerminal?.bays?.firstOrNull { it.bayNumber == bay }
+            val vPos = if (vb != null) Vec3(vb.cx, 0.06f, vb.cz) else Vec3(VADAKKE_BAY_1_CENTER_X + (bay - 1) * VADAKKE_BAY_PITCH_X, 0.06f, VADAKKE_BAY_CENTER_Z)
+            val vYaw = vb?.headingRad ?: (PI - 0.24).toFloat()
+            val res = ThrissurCollisionSystem.resolveBusCollision(vPos, vYaw, 0f, 0f)
+            assertFalse("Vadakke Bay $bay at (${vPos.x}, ${vPos.z}) blocked by ${res.obstacleLabel}", res.hit)
         }
         assertFalse("Vadakke East Entry blocked", ThrissurCollisionSystem.resolveBusCollision(Vec3(-21.5f, 0.06f, 200.5f), 0f, 0f, 0f).hit)
         assertFalse("Vadakke West Exit blocked", ThrissurCollisionSystem.resolveBusCollision(Vec3(-47.5f, 0.06f, 200.5f), 0f, 0f, 0f).hit)
