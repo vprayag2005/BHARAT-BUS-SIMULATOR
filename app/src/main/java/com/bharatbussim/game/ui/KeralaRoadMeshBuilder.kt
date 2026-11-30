@@ -1364,7 +1364,7 @@ internal object KeralaRoadMeshBuilder {
             for (bf in bFramesList) {
                 val bdx = px - bf.pos.x
                 val bdz = pz - bf.pos.z
-                val br = (bf.halfWidthM - 0.15f).coerceAtLeast(1.4f)
+                val br = (bf.halfWidthM + 0.85f).coerceAtLeast(1.8f)
                 if (bdx * bdx + bdz * bdz < br * br) return true
             }
             for (tr in arrayOf(trunkRoad, trunkRoadAfter)) {
@@ -1372,7 +1372,7 @@ internal object KeralaRoadMeshBuilder {
                 for (tf in tr.frames) {
                     val tdx = px - tf.pos.x
                     val tdz = pz - tf.pos.z
-                    val trR = (tf.halfWidthM - 0.15f).coerceAtLeast(1.4f)
+                    val trR = (tf.halfWidthM + 0.85f).coerceAtLeast(1.8f)
                     if (tdx * tdx + tdz * tdz < trR * trR) return true
                 }
             }

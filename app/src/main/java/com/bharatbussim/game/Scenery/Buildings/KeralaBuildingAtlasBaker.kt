@@ -180,9 +180,7 @@ internal object KeralaBuildingAtlasBaker {
             layer == BuildingAtlasLayers.WALL_COLONIAL_ARCH_BRICK ||
             layer == BuildingAtlasLayers.WALL_SCHOOL_GOVT_VERANDA ||
             layer == BuildingAtlasLayers.MODERN_SHOWROOM_CLADDING ||
-            layer == BuildingAtlasLayers.COLONIAL_CREAM_STUCCO_PORTICO ||
-            layer == BuildingAtlasLayers.TERM_CORRUGATED_ROOF_1K ||
-            layer == BuildingAtlasLayers.TERM_PAINTED_STEEL_1K
+            layer == BuildingAtlasLayers.COLONIAL_CREAM_STUCCO_PORTICO
 
     private const val GL_TEXTURE_MAX_ANISOTROPY_EXT = 0x84FE
 
@@ -198,32 +196,7 @@ internal object KeralaBuildingAtlasBaker {
                 } else {
                     Bitmap.createScaledBitmap(decoded, OUTPUT_TEX_SIZE, OUTPUT_TEX_SIZE, true)
                 }
-                val atlas = if (layer == BuildingAtlasLayers.TERM_ARCHITECTURE_ATLAS) {
-                    sized.copy(Bitmap.Config.ARGB_8888, true).also { titled ->
-                        val canvas = Canvas(titled)
-                        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
-                            typeface = context.resources.getFont(com.bharatbussim.game.R.font.noto_sans_malayalam)
-                            textAlign = Paint.Align.CENTER
-                        }
-                        com.bharatbussim.game.model.BusTerminalRegistry.ensureLoaded(context).forEachIndexed { index, stand ->
-                            val top = index * 58
-                            val background = titled.getPixel(4, top + 36)
-                            paint.color = if (stand.id == com.bharatbussim.game.model.BusTerminalRegistry.ID_GURUVAYUR) {
-                                0xFF60492B.toInt()
-                            } else if (Color.red(background) + Color.green(background) + Color.blue(background) > 360) {
-                                0xFF23313D.toInt()
-                            } else {
-                                0xFFFFF0D8.toInt()
-                            }
-                            paint.textSize = 19f
-                            val width = paint.measureText(stand.malayalamName)
-                            if (width > 414f) paint.textSize *= 414f / width
-                            canvas.drawText(stand.malayalamName, 224f, top + 47f, paint)
-                        }
-                    }
-                } else sized
-                atlas.getPixels(outArgb, 0, OUTPUT_TEX_SIZE, 0, 0, OUTPUT_TEX_SIZE, OUTPUT_TEX_SIZE)
-                if (atlas !== sized) atlas.recycle()
+                sized.getPixels(outArgb, 0, OUTPUT_TEX_SIZE, 0, 0, OUTPUT_TEX_SIZE, OUTPUT_TEX_SIZE)
                 if (sized !== decoded) sized.recycle()
                 decoded.recycle()
                 true
@@ -239,7 +212,7 @@ internal object KeralaBuildingAtlasBaker {
         FastAssetReader.computeAssetInputsHash(
             context = context,
             assetPaths = TERMINAL_PNG_ASSETS.values.sorted() + "terminals.json",
-            extraSalts = listOf("BBS_BLDG_1024_L${BuildingAtlasLayers.TOTAL_LAYERS}_V2")
+            extraSalts = listOf("BBS_BLDG_1024_L${BuildingAtlasLayers.TOTAL_LAYERS}_V5")
         )
 
     fun prebakeBuildingTextureArray(context: Context? = null): SceneryCompressedTexHelper.PrebakedCompressedTexArray {

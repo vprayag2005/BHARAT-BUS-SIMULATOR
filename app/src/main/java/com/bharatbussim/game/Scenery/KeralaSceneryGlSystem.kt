@@ -391,7 +391,7 @@ void main() {
         }
     }
     if (isEmissive) {
-        lit = mix(lit, albedo * 1.24, 0.52);
+        lit = mix(lit, albedo * 1.18, 0.78);
     }
 
     vec3 horizonCol = mix(vec3(0.69, 0.78, 0.85), vec3(0.69, 0.73, 0.77), uOvercast);

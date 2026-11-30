@@ -61,6 +61,12 @@ android {
         compose = true
         buildConfig = true
     }
+
+    testOptions {
+        unitTests.all {
+            it.systemProperty("bbs.bakeAssets", System.getProperty("bbs.bakeAssets", "false"))
+        }
+    }
 }
 
 dependencies {

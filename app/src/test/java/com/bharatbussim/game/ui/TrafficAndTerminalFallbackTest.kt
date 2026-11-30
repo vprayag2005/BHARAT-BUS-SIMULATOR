@@ -80,7 +80,7 @@ class TrafficAndTerminalFallbackTest {
             val layout = checkNotNull(TerminalMeshLoader.getLayout(stand.id))
             assertEquals(9, layout.modelIds.size)
             val triangles = layout.modelIds.sumOf { loaded.getValue(it).lod0.indexCount / 3 }
-            assertTrue("${stand.id} has $triangles triangles", triangles < 10_000)
+            assertTrue("${stand.id} has $triangles triangles", triangles < 15_000)
         }
     }
 

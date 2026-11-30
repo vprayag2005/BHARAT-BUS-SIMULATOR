@@ -168,14 +168,19 @@ class KeralaZone1VerificationTest {
         val propTreeCircles = KeralaWorldSceneryProvider.getPropAndTreeColliders(roads)
         ThrissurCollisionSystem.rebuild(buildingObbs, propTreeCircles, emptyList(), emptyList())
 
+        val sakthanTerminal = BusTerminalRegistry.findById(BusTerminalRegistry.ID_SAKTHAN)
         for (bay in 1..10) {
-            val bayX = -19.75f + (bay - 1) * 4.0f
-            val res = ThrissurCollisionSystem.resolveBusCollision(Vec3(bayX, 0.06f, -181.5f), 0f, 0f, 0f)
-            assertFalse("Sakthan Bay $bay at ($bayX, -181.5) blocked by ${res.obstacleLabel}", res.hit)
+            val sb = sakthanTerminal?.bays?.firstOrNull { it.bayNumber == bay }
+            val sPos = if (sb != null) Vec3(sb.cx, 0.06f, sb.cz) else Vec3(-19.75f + (bay - 1) * 4.0f, 0.06f, -167.7f)
+            val sYaw = sb?.headingRad ?: 0f
+            val res = ThrissurCollisionSystem.resolveBusCollision(sPos, sYaw, 0f, 0f)
+            assertFalse("Sakthan Bay $bay at (${sPos.x}, ${sPos.z}) blocked by ${res.obstacleLabel}", res.hit)
         }
-        // Sakthan North Entry portal (7.0, -137.5) & South Exit portal (26.5, -211.5)
-        assertFalse("Sakthan North Entry blocked", ThrissurCollisionSystem.resolveBusCollision(Vec3(7.0f, 0.06f, -137.5f), 0f, 0f, 0f).hit)
-        assertFalse("Sakthan South Exit blocked", ThrissurCollisionSystem.resolveBusCollision(Vec3(26.5f, 0.06f, -211.5f), 0f, 0f, 0f).hit)
+        // Sakthan North Entry portal (7.0, -137.5) & South Exit portal (26.5, -187.5)
+        val sakEntry = sakthanTerminal?.entryPoint ?: Vec3(7.0f, 0.06f, -137.5f)
+        val sakExit = sakthanTerminal?.exitPoint ?: Vec3(26.5f, 0.06f, -187.5f)
+        assertFalse("Sakthan North Entry blocked", ThrissurCollisionSystem.resolveBusCollision(sakEntry, 0f, 0f, 0f).hit)
+        assertFalse("Sakthan South Exit blocked", ThrissurCollisionSystem.resolveBusCollision(sakExit, 0f, 0f, 0f).hit)
 
         // Vadakke Bays 1..10 + East Entry (-21.5, 200.5) + West Exit (-47.5, 200.5)
         val vadakkeTerminal = BusTerminalRegistry.findById(BusTerminalRegistry.ID_VADAKKE)

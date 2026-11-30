@@ -167,7 +167,7 @@ internal object KeralaRoadSignPrefabs {
                 anchor = RoadSignAnchor.NearestTo(road.id, frame.pos.x, frame.pos.z),
                 travelDir = direction,
                 rows = listOf(Type1Row(
-                    stand.malayalamName, stand.englishName,
+                    "", stand.englishName,
                     if (main == null) SignArrowDir.STRAIGHT else SignArrowDir.LEFT, "0.04"
                 )),
                 bypassZoneTreeExclusion = true
@@ -500,25 +500,39 @@ internal object KeralaRoadSignPrefabs {
             // Individual rounded green panel separated by crisp white horizontal bars (exact Ref Image 1)
             canvas.drawRoundRect(RectF(leftX, topY, rightX, botY), 12f, 12f, cellFill)
 
-            // Malayalam name (top, white, bold)
-            val malPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = android.graphics.Color.WHITE
-                typeface = PremiumFonts.displayTypefaceFor(row.malName, bold = true)
-                textAlign = Paint.Align.LEFT
-                textSize = 44f
-            }
-            fitTextSize(malPaint, row.malName, textMaxW, minSize = 24f)
-            canvas.drawText(row.malName, textLeftX, topY + rowH * 0.40f, malPaint)
+            if (row.malName.isNotBlank()) {
+                // Malayalam name (top, white, bold)
+                val malPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = android.graphics.Color.WHITE
+                    typeface = PremiumFonts.displayTypefaceFor(row.malName, bold = true)
+                    textAlign = Paint.Align.LEFT
+                    textSize = 44f
+                }
+                fitTextSize(malPaint, row.malName, textMaxW, minSize = 24f)
+                canvas.drawText(row.malName, textLeftX, topY + rowH * 0.40f, malPaint)
 
-            // English name (bottom, white, bold Title-Case)
-            val engPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = android.graphics.Color.WHITE
-                typeface = PremiumFonts.displayTypefaceFor(row.engName, bold = true)
-                textAlign = Paint.Align.LEFT
-                textSize = 48f
+                // English name (bottom, white, bold Title-Case)
+                val engPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = android.graphics.Color.WHITE
+                    typeface = PremiumFonts.displayTypefaceFor(row.engName, bold = true)
+                    textAlign = Paint.Align.LEFT
+                    textSize = 48f
+                }
+                fitTextSize(engPaint, row.engName, textMaxW, minSize = 26f)
+                canvas.drawText(row.engName, textLeftX, topY + rowH * 0.80f, engPaint)
+            } else {
+                // English-only centered label
+                val engPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = android.graphics.Color.WHITE
+                    typeface = PremiumFonts.displayTypefaceFor(row.engName, bold = true)
+                    textAlign = Paint.Align.LEFT
+                    textSize = 52f
+                }
+                fitTextSize(engPaint, row.engName, textMaxW, minSize = 28f)
+                val engFm = engPaint.fontMetrics
+                val engBaseline = midY - (engFm.ascent + engFm.descent) * 0.5f
+                canvas.drawText(row.engName, textLeftX, engBaseline, engPaint)
             }
-            fitTextSize(engPaint, row.engName, textMaxW, minSize = 26f)
-            canvas.drawText(row.engName, textLeftX, topY + rowH * 0.80f, engPaint)
 
             // Crisp bold white vector arrow (LEFT / RIGHT / STRAIGHT)
             drawType1Arrow(canvas, arrowCenterX, midY, row.arrow, arrowPaint)

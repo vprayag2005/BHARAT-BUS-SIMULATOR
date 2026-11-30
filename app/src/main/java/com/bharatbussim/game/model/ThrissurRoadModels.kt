@@ -1160,11 +1160,11 @@ object ThrissurRoadRepository {
             name = "Triprayar Bus Stand • South Exit Gate",
             widthM = 9.6f,
             rawPts = listOf(
-                Vec3(-2188.0f, 0.05f, -2498.0f),
-                Vec3(-2194.0f, 0.05f, -2498.0f),
-                Vec3(-2202.0f, 0.05f, -2498.0f),
-                Vec3(-2212.0f, 0.05f, -2498.0f),
-                Vec3(-2220.0f, 0.05f, -2498.0f)
+                Vec3(-2188.0f, 0.05f, -2493.0f),
+                Vec3(-2194.0f, 0.05f, -2493.0f),
+                Vec3(-2202.0f, 0.05f, -2493.0f),
+                Vec3(-2212.0f, 0.05f, -2493.0f),
+                Vec3(-2220.0f, 0.05f, -2493.0f)
             ),
             steps = listOf("Triprayar Bus Stand Exit Gate", "NH 66 Triprayar Canoli Bridge")
         )
@@ -1188,11 +1188,11 @@ object ThrissurRoadRepository {
             name = "Chavakkad Bus Stand • East Exit Gate",
             widthM = 9.6f,
             rawPts = listOf(
-                Vec3(-4262.9f, 0.05f, 904.0f),
-                Vec3(-4262.9f, 0.05f, 892.0f),
-                Vec3(-4262.9f, 0.05f, 864.0f),
-                Vec3(-4262.9f, 0.05f, 833.0f),
-                Vec3(-4262.9f, 0.05f, 805.0f)
+                Vec3(-4314.0f, 0.05f, 904.0f),
+                Vec3(-4314.0f, 0.05f, 892.0f),
+                Vec3(-4314.0f, 0.05f, 872.0f),
+                Vec3(-4314.0f, 0.05f, 852.0f),
+                Vec3(-4314.0f, 0.05f, 831.0f)
             ),
             steps = listOf("Chavakkad Bus Stand Exit Gate", "NH 66 Chavakkad")
         )
@@ -1216,11 +1216,11 @@ object ThrissurRoadRepository {
             name = "Chalakudy Bus Stand • South Exit Gate",
             widthM = 10.0f,
             rawPts = listOf(
-                Vec3(2626.0f, 0.05f, -5368.0f),
-                Vec3(2620.0f, 0.05f, -5368.0f),
-                Vec3(2614.0f, 0.05f, -5368.0f),
-                Vec3(2605.0f, 0.05f, -5368.0f),
-                Vec3(2596.0f, 0.05f, -5368.0f)
+                Vec3(2626.0f, 0.05f, -5363.0f),
+                Vec3(2620.0f, 0.05f, -5363.0f),
+                Vec3(2614.0f, 0.05f, -5363.0f),
+                Vec3(2605.0f, 0.05f, -5363.0f),
+                Vec3(2596.0f, 0.05f, -5363.0f)
             ),
             steps = listOf("Chalakudy Bus Stand Exit Gate", "NH 544 Chalakudy")
         )
@@ -1244,11 +1244,11 @@ object ThrissurRoadRepository {
             name = "Guruvayur Bus Stand • West Pilgrim Exit Gate",
             widthM = 10.0f,
             rawPts = listOf(
-                Vec3(-2776.0f, 0.05f, 1284.0f),
-                Vec3(-2776.0f, 0.05f, 1279.0f),
-                Vec3(-2776.0f, 0.05f, 1274.0f),
-                Vec3(-2776.0f, 0.05f, 1268.0f),
-                Vec3(-2776.0f, 0.05f, 1260.0f)
+                Vec3(-2757.0f, 0.05f, 1284.0f),
+                Vec3(-2757.0f, 0.05f, 1279.0f),
+                Vec3(-2757.0f, 0.05f, 1274.0f),
+                Vec3(-2757.0f, 0.05f, 1268.0f),
+                Vec3(-2757.0f, 0.05f, 1260.0f)
             ),
             steps = listOf("Guruvayur Bus Stand Exit Gate", "Guruvayur–Chavakkad Road")
         )
@@ -2905,37 +2905,37 @@ object ThrissurRoadRepository {
                 medHw = ((spec?.medianDefaultM ?: 1.50f) * 0.5f) * endFade
             }
 
-            // Exact gate-width alignment at Sakthan, Vadakke & Thrissur Railway Station ENTRY / EXIT Portals:
-            if (roadId == "ROAD_SAKTHAN_TO_SWARAJ" && px in 22.0f..34.0f && pz >= -222.0f) {
-                val wMix = if (pz >= -214.5f) 1f else (1f - ((-214.5f - pz) / 7.5f).coerceIn(0f, 1f))
-                frameHalfW = 4.9f * wMix + frameHalfW * (1f - wMix)
+            // Exact gate-width alignment at all 7 Bus Stand ENTRY / EXIT Portals & Thrissur Railway Station:
+            if (roadId == "ROAD_SAKTHAN_TO_SWARAJ" && px in 22.0f..34.0f && pz >= -198.0f) {
+                val wMix = if (pz >= -189.5f) 1f else (1f - ((-189.5f - pz) / 8.5f).coerceIn(0f, 1f))
+                frameHalfW = 4.6f * wMix + frameHalfW * (1f - wMix)
             } else if (roadId == "ROAD_SAKTHAN_STAND_ENTRY" && pz < -126.0f) {
                 val gateBlend = ((pz - (-135.5f)) / 9.5f).coerceIn(0f, 1f)
-                frameHalfW = 4.8f * (1f - gateBlend) + frameHalfW * gateBlend
+                frameHalfW = 4.6f * (1f - gateBlend) + frameHalfW * gateBlend
             } else if (roadId == "ROAD_SWARAJ_TO_VADAKKE" && pz > 188.0f) {
                 val gateBlend = ((199.0f - pz) / 11.0f).coerceIn(0f, 1f)
-                frameHalfW = 2.15f * (1f - gateBlend) + frameHalfW * gateBlend
+                frameHalfW = 4.5f * (1f - gateBlend) + frameHalfW * gateBlend
             } else if (roadId == "ROAD_VADAKKE_STAND_EXIT" && pz > 190.0f) {
                 val gateBlend = ((199.0f - pz) / 9.0f).coerceIn(0f, 1f)
-                frameHalfW = 2.15f * (1f - gateBlend) + frameHalfW * gateBlend
+                frameHalfW = 4.5f * (1f - gateBlend) + frameHalfW * gateBlend
             } else if ((roadId == "ROAD_RAILWAY_STATION_ACCESS" || roadId == "ROAD_RAILWAY_STATION_EXIT") && px < -52.0f) {
                 val gateBlend = ((px - (-59.0f)) / 7.0f).coerceIn(0f, 1f)
                 frameHalfW = 4.9f * (1f - gateBlend) + frameHalfW * gateBlend
             } else if ((roadId == "ROAD_SHORANUR_TERMINAL_ENTRY" || roadId == "ROAD_SHORANUR_TERMINAL_EXIT") && px > 113.0f) {
                 val gateBlend = ((119.5f - px) / 6.5f).coerceIn(0f, 1f)
-                frameHalfW = 2.15f * (1f - gateBlend) + frameHalfW * gateBlend
+                frameHalfW = 4.5f * (1f - gateBlend) + frameHalfW * gateBlend
             } else if ((roadId == "ROAD_TRIPRAYAR_TERMINAL_ENTRY" || roadId == "ROAD_TRIPRAYAR_TERMINAL_EXIT") && px > -2202.0f) {
                 val gateBlend = ((-2194.5f - px) / 7.5f).coerceIn(0f, 1f)
-                frameHalfW = 2.15f * (1f - gateBlend) + frameHalfW * gateBlend
+                frameHalfW = 4.5f * (1f - gateBlend) + frameHalfW * gateBlend
             } else if ((roadId == "ROAD_CHAVAKKAD_TERMINAL_ENTRY" || roadId == "ROAD_CHAVAKKAD_TERMINAL_EXIT") && pz > 890.0f) {
                 val gateBlend = ((897.5f - pz) / 7.5f).coerceIn(0f, 1f)
-                frameHalfW = 2.15f * (1f - gateBlend) + frameHalfW * gateBlend
+                frameHalfW = 4.5f * (1f - gateBlend) + frameHalfW * gateBlend
             } else if ((roadId == "ROAD_CHALAKUDY_TERMINAL_ENTRY" || roadId == "ROAD_CHALAKUDY_TERMINAL_EXIT") && px > 2612.0f) {
                 val gateBlend = ((2619.5f - px) / 7.5f).coerceIn(0f, 1f)
-                frameHalfW = 2.15f * (1f - gateBlend) + frameHalfW * gateBlend
+                frameHalfW = 4.5f * (1f - gateBlend) + frameHalfW * gateBlend
             } else if ((roadId == "ROAD_GURUVAYUR_TERMINAL_ENTRY" || roadId == "ROAD_GURUVAYUR_TERMINAL_EXIT") && pz > 1270.0f) {
                 val gateBlend = ((1277.5f - pz) / 7.5f).coerceIn(0f, 1f)
-                frameHalfW = 2.15f * (1f - gateBlend) + frameHalfW * gateBlend
+                frameHalfW = 4.5f * (1f - gateBlend) + frameHalfW * gateBlend
             } else if ((roadId == "ROAD_SHORANUR_STATION_ENTRY" || roadId == "ROAD_SHORANUR_STATION_EXIT") && px < 82.0f) {
                 val gateBlend = ((px - 75.0f) / 7.0f).coerceIn(0f, 1f)
                 frameHalfW = 4.9f * (1f - gateBlend) + frameHalfW * gateBlend

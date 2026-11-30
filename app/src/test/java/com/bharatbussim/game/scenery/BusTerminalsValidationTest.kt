@@ -235,9 +235,10 @@ class BusTerminalsValidationTest {
             }
         }
 
-        // 5. Verify Sakthan Hino RM2 Bay 1 default spawn (-19.75, 0.06, -181.5) is unobstructed
-        val sakthanSpawn = Vec3(-19.75f, 0.06f, -181.5f)
-        val spawnRes = ThrissurCollisionSystem.resolveBusCollision(sakthanSpawn, 0f, 0f, 1f)
+        // 5. Verify Sakthan Hino RM2 Bay 1 spawn is unobstructed
+        val sakthanBay1 = BusTerminalRegistry.findById(BusTerminalRegistry.ID_SAKTHAN)?.bays?.firstOrNull { it.bayNumber == 1 }
+        val sakthanSpawn = if (sakthanBay1 != null) Vec3(sakthanBay1.cx, 0.06f, sakthanBay1.cz) else Vec3(-19.75f, 0.06f, -181.5f)
+        val spawnRes = ThrissurCollisionSystem.resolveBusCollision(sakthanSpawn, sakthanBay1?.headingRad ?: 0f, 0f, 1f)
         if (spawnRes.hit) {
             defects.add("Sakthan Bay 1 default spawn hit ${spawnRes.obstacleLabel}")
         }
@@ -279,7 +280,8 @@ class BusTerminalsValidationTest {
 
     @Test
     fun validate_osmNavigationPathfinderReachesAllSevenTerminals() {
-        val origin = Vec3(-19.75f, 0.06f, -181.5f) // Sakthan Bay 1
+        val sakthanBay1 = BusTerminalRegistry.findById(BusTerminalRegistry.ID_SAKTHAN)?.bays?.firstOrNull { it.bayNumber == 1 }
+        val origin = if (sakthanBay1 != null) Vec3(sakthanBay1.cx, 0.06f, sakthanBay1.cz) else Vec3(-19.75f, 0.06f, -181.5f) // Sakthan Bay 1
         for (t in terminals) {
             val route = TerminalRoutePathfinder.computeRoute(roads, origin, t)
             assertEquals(t.id, route.terminalId)

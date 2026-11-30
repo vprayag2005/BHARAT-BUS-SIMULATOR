@@ -1,409 +1,554 @@
 #!/usr/bin/env python3
 """
-Generates 1024x1024 realistic weathered Kerala bus-stand PBR albedo textures
-into app/src/main/assets/terminal_pbr/ for mipmapped ETC2 upload in GLES 3.0.
+Generates 14 full-resolution 1024x1024 airport-grade PBR textures into
+app/src/main/assets/terminal_pbr/ for mipmapped ETC2 upload in GLES 3.0.
+Pure Python 3 stdlib + system ImageMagick (`convert`) implementation.
 
-Materials:
-  - Concrete apron with expansion joints, aggregate grain, dust & subtle dampness
-  - Bay concrete slab with dual bus tyre tracks & subtle oil drip stain
-  - 4 weathered Kerala compound-wall plasters (cream, ochre, pale green, blue-grey)
-    with exposed grey plinth, monsoon dampness/algae, hairline cracks & coping stone
-  - Weathered corrugated metal roof sheets & painted/rusted structural steel
-  - Platform paver/concrete deck with yellow tactile safety strip
-  - Realistic shopfronts (open rolling shutter + interior shelves, closed shutter)
-  - Stormwater drain cover slabs, concrete kerb, worn road-paint white,
-    and seamless concrete-backed bay number ground stencils (1..10).
+Strict Two-Zone Tile System + Modern Glass/Steel/Stone Architectural Materials:
+  Layer 79  term_apron_concrete_1k.png       Zone A: Dark charcoal 1.0m x 1.0m heavy-duty concrete pavers (4x4 = 4m tile)
+  Layer 80  term_bay_concrete_1k.png         Zone A: Identical charcoal 1.0m x 1.0m pavers + subtle tyre wear & clean oil spots
+  Layer 81  term_wall_cream_1k.png           Zone B Exterior: Warm beige running-bond interlocking footpath pavers
+  Layer 82  term_wall_ochre_1k.png           Honed warm limestone / travertine architectural stone cladding + joints & bolts
+  Layer 83  term_wall_green_1k.png           Brushed metallic ACM composite cladding panels + shadow joints & corner pins
+  Layer 84  term_wall_bluegrey_1k.png        Double-height reflective glass curtain wall + slim black mullions + lit concourse depth
+  Layer 85  term_corrugated_roof_1k.png      Modern architectural standing-seam aluminum/zinc roof deck
+  Layer 86  term_painted_steel_1k.png        Powder-coated dark structural steel & brushed stainless steel
+  Layer 87  term_platform_paver_1k.png       Zone B Interior/Platform: Warm cream-beige 1.2m x 0.6m polished granite/porcelain tiles
+  Layer 88  term_shop_shutter_open_1k.png    Frameless glass concourse retail / ticket counter / lounge frontage
+  Layer 89  term_shop_shutter_closed_1k.png  Architectural powder-coated horizontal louvre screen (rooftop AC & utility screen)
+  Layer 90  term_drain_slab_1k.png           Brushed stainless-steel linear slot drain grating
+  Layer 91  term_road_paint_1k.png           Crisp airport-grade thermoplastic white line marking paint
+  Layer 92  term_bay_ground_numbers_1k.png   4x4 Zone A stencil atlas (Bay 1-10, Arrow, BUS ONLY, STOP, Hatch, Tactile, Border)
 """
 
+import math
 import os
-import numpy as np
-from PIL import Image, ImageDraw, ImageFilter, ImageFont
+import random
+import struct
+import subprocess
+import zlib
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 OUT_DIR = os.path.join(REPO_ROOT, "app", "src", "main", "assets", "terminal_pbr")
+FONTS_DIR = os.path.join(REPO_ROOT, "app", "src", "main", "res", "font")
 SIZE = 1024
 
 
-def fbm_noise(seed: int, size: int = SIZE, octaves=(4, 8, 16, 32, 64, 128), weights=(0.35, 0.25, 0.18, 0.12, 0.06, 0.04)) -> np.ndarray:
-    """Tileable multi-octave value noise in [0, 1] using bilinear upsampling."""
-    rng = np.random.default_rng(seed)
-    acc = np.zeros((size, size), dtype=np.float32)
-    w_sum = 0.0
-    for grid_n, w in zip(octaves, weights):
-        grid = rng.random((grid_n, grid_n), dtype=np.float32)
-        img = Image.fromarray((grid * 255.0).astype(np.uint8), mode="L")
-        up = np.asarray(img.resize((size, size), resample=Image.Resampling.BICUBIC), dtype=np.float32) / 255.0
-        acc += up * w
-        w_sum += w
-    acc /= max(w_sum, 1e-6)
-    return np.clip(acc, 0.0, 1.0)
+def write_png_rgb(path: str, width: int, height: int, rgb_bytes: bytearray):
+    """Encodes a raw RGB bytearray (width * height * 3) as a valid PNG using stdlib zlib."""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    stride = width * 3
+    raw_rows = bytearray((stride + 1) * height)
+    pos = 0
+    src = 0
+    for _ in range(height):
+        raw_rows[pos] = 0  # Filter type 0 (None)
+        raw_rows[pos + 1:pos + 1 + stride] = rgb_bytes[src:src + stride]
+        pos += stride + 1
+        src += stride
 
+    def chunk(tag: bytes, data: bytes) -> bytes:
+        crc = zlib.crc32(tag)
+        crc = zlib.crc32(data, crc) & 0xFFFFFFFF
+        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", crc)
 
-def fine_grain(seed: int, size: int = SIZE, amp: float = 0.06) -> np.ndarray:
-    rng = np.random.default_rng(seed)
-    return (rng.standard_normal((size, size)).astype(np.float32) * amp)
-
-
-def save_rgb(arr: np.ndarray, filename: str):
-    os.makedirs(OUT_DIR, exist_ok=True)
-    clamped = np.clip(arr, 0.0, 255.0).astype(np.uint8)
-    path = os.path.join(OUT_DIR, filename)
-    Image.fromarray(clamped, mode="RGB").save(path, format="PNG", optimize=True)
+    ihdr = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
+    idat = zlib.compress(bytes(raw_rows), level=6)
+    with open(path, "wb") as f:
+        f.write(b"\x89PNG\r\n\x1a\n")
+        f.write(chunk(b"IHDR", ihdr))
+        f.write(chunk(b"IDAT", idat))
+        f.write(chunk(b"IEND", b""))
     print(f"Wrote {path}")
 
 
-def make_concrete_base(seed: int, with_joints: bool = True) -> np.ndarray:
-    n_macro = fbm_noise(seed, octaves=(4, 8, 16), weights=(0.5, 0.3, 0.2))
-    n_mid = fbm_noise(seed + 11, octaves=(24, 48, 96), weights=(0.45, 0.35, 0.20))
-    grain = fine_grain(seed + 23, amp=9.5)
+class CanvasRGB:
+    """Fast 1024x1024 RGB canvas in pure Python with noise, rectangle, line, and circle helpers."""
+    def __init__(self, width: int = SIZE, height: int = SIZE, fill=(58, 62, 66)):
+        self.w = width
+        self.h = height
+        row = bytes(fill) * width
+        self.buf = bytearray(row * height)
 
-    # Desaturated warm-grey Kerala concrete (#86847D .. #706F69)
-    base = np.zeros((SIZE, SIZE, 3), dtype=np.float32)
-    base[..., 0] = 126.0 + (n_macro - 0.5) * 26.0 + (n_mid - 0.5) * 18.0 + grain
-    base[..., 1] = 124.0 + (n_macro - 0.5) * 25.0 + (n_mid - 0.5) * 17.0 + grain
-    base[..., 2] = 117.0 + (n_macro - 0.5) * 23.0 + (n_mid - 0.5) * 16.0 + grain
+    def copy(self) -> "CanvasRGB":
+        c = CanvasRGB.__new__(CanvasRGB)
+        c.w = self.w
+        c.h = self.h
+        c.buf = bytearray(self.buf)
+        return c
 
+    def add_tileable_noise(self, seed: int, amplitude: int = 8):
+        """Applies fast tileable multi-scale procedural grain + macro variation across 1024x1024."""
+        rng = random.Random(seed)
+        # Precompute 1D LUTs for x and y macro + micro waves
+        wx = [int(round(amplitude * (0.48 * math.sin(x * math.tau / 128.0 + 0.7) +
+                                     0.32 * math.cos(x * math.tau / 32.0 + 1.9) +
+                                     0.20 * math.sin(x * math.tau / 8.0)))) for x in range(self.w)]
+        wy = [int(round(amplitude * (0.48 * math.cos(y * math.tau / 128.0 + 1.3) +
+                                     0.32 * math.sin(y * math.tau / 32.0 + 0.4) +
+                                     0.20 * math.cos(y * math.tau / 8.0)))) for y in range(self.h)]
+        fine = [rng.randint(-max(1, amplitude // 2), max(1, amplitude // 2)) for _ in range(4096)]
+        clamp = [max(0, min(255, i - 128)) for i in range(512)]
+        buf = self.buf
+        w = self.w
+        for y in range(self.h):
+            dy = wy[y]
+            row_off = y * w * 3
+            f_off = (y * 73) & 4095
+            for x in range(w):
+                d = ((wx[x] + dy) >> 1) + fine[(f_off + x) & 4095] + 128
+                idx = row_off + x * 3
+                buf[idx] = clamp[buf[idx] + d]
+                buf[idx + 1] = clamp[buf[idx + 1] + d]
+                buf[idx + 2] = clamp[buf[idx + 2] + d]
+
+    def rect(self, x0: int, y0: int, x1: int, y1: int, rgb: tuple, alpha: float = 1.0):
+        x0 = max(0, min(self.w, x0))
+        x1 = max(0, min(self.w, x1))
+        y0 = max(0, min(self.h, y0))
+        y1 = max(0, min(self.h, y1))
+        if x1 <= x0 or y1 <= y0:
+            return
+        w = self.w
+        buf = self.buf
+        r, g, b = rgb
+        if alpha >= 0.999:
+            span = bytes((r, g, b)) * (x1 - x0)
+            span_len = len(span)
+            for y in range(y0, y1):
+                i0 = (y * w + x0) * 3
+                buf[i0:i0 + span_len] = span
+        else:
+            ia = int(alpha * 256)
+            oma = 256 - ia
+            rr, gg, bb = r * ia, g * ia, b * ia
+            for y in range(y0, y1):
+                i0 = (y * w + x0) * 3
+                for x in range(x1 - x0):
+                    idx = i0 + x * 3
+                    buf[idx] = (buf[idx] * oma + rr) >> 8
+                    buf[idx + 1] = (buf[idx + 1] * oma + gg) >> 8
+                    buf[idx + 2] = (buf[idx + 2] * oma + bb) >> 8
+
+    def adjust_rect(self, x0: int, y0: int, x1: int, y1: int, dr: int, dg: int, db: int):
+        x0 = max(0, min(self.w, x0))
+        x1 = max(0, min(self.w, x1))
+        y0 = max(0, min(self.h, y0))
+        y1 = max(0, min(self.h, y1))
+        if x1 <= x0 or y1 <= y0:
+            return
+        clamp = [max(0, min(255, i - 128)) for i in range(512)]
+        dr += 128
+        dg += 128
+        db += 128
+        w = self.w
+        buf = self.buf
+        for y in range(y0, y1):
+            i0 = (y * w + x0) * 3
+            for x in range(x1 - x0):
+                idx = i0 + x * 3
+                buf[idx] = clamp[buf[idx] + dr]
+                buf[idx + 1] = clamp[buf[idx + 1] + dg]
+                buf[idx + 2] = clamp[buf[idx + 2] + db]
+
+    def circle(self, cx: int, cy: int, rad: int, rgb: tuple, alpha: float = 1.0):
+        r2 = rad * rad
+        for y in range(max(0, cy - rad), min(self.h, cy + rad + 1)):
+            dy = y - cy
+            dx = int(math.isqrt(max(0, r2 - dy * dy)))
+            self.rect(cx - dx, y, cx + dx + 1, y + 1, rgb, alpha)
+
+    def save(self, filename: str):
+        write_png_rgb(os.path.join(OUT_DIR, filename), self.w, self.h, self.buf)
+
+
+# ---------------------------------------------------------------------------
+# ZONE A: Dark Charcoal Grey Large-Format Heavy-Duty Concrete Pavers (1.0m x 1.0m)
+# ---------------------------------------------------------------------------
+ZONE_A_RGB = (58, 62, 66)
+
+
+def make_zone_a_pavers(seed: int = 101, with_joints: bool = True) -> CanvasRGB:
+    c = CanvasRGB(SIZE, SIZE, ZONE_A_RGB)
+    c.add_tileable_noise(seed, amplitude=6)
+    rng = random.Random(seed + 77)
+    cell = SIZE // 4  # 256px = 1.0m x 1.0m paver
+    for r in range(4):
+        for col in range(4):
+            x0, y0 = col * cell, r * cell
+            d = rng.randint(-5, 5)
+            c.adjust_rect(x0, y0, x0 + cell, y0 + cell, d, d, d)
     if with_joints:
-        # Subtle weathered expansion joint grid (2x2 slabs per tile)
-        joint_mask = np.zeros((SIZE, SIZE), dtype=np.float32)
-        for pos in (0, 1, 2, 511, 512, 513):
-            joint_mask[pos, :] = 1.0
-            joint_mask[:, pos] = 1.0
-        joint_blur = np.asarray(
-            Image.fromarray((joint_mask * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(radius=3.5)),
-            dtype=np.float32,
-        ) / 255.0
-        base *= (1.0 - joint_blur[..., None] * 0.42)
-        base[joint_mask > 0.5] *= 0.52
-    return base
+        # Thin 5mm dark mortar joints (2px groove + 1px micro-chamfer edge highlight)
+        for k in range(4):
+            p = k * cell
+            c.rect(p, 0, p + 2, SIZE, (24, 26, 28), 0.88)
+            c.rect(0, p, SIZE, p + 2, (24, 26, 28), 0.88)
+            c.rect(p + 2, 0, p + 4, SIZE, (76, 80, 85), 0.35)
+            c.rect(0, p + 2, SIZE, p + 4, (76, 80, 85), 0.35)
+    return c
 
 
-def bake_apron_concrete():
-    base = make_concrete_base(101)
-    # Faint random tyre scuff & water puddle stain
-    stain = fbm_noise(199, octaves=(4, 8, 16), weights=(0.6, 0.25, 0.15))
-    damp = np.clip((stain - 0.62) * 2.2, 0.0, 0.35)
-    base *= (1.0 - damp[..., None] * 0.45)
-    save_rgb(base, "term_apron_concrete_1k.png")
-    return base
+def bake_zone_a_apron() -> CanvasRGB:
+    c = make_zone_a_pavers(101, with_joints=True)
+    c.save("term_apron_concrete_1k.png")
+    return c
 
 
-def bake_bay_concrete(apron_base: np.ndarray):
-    arr = apron_base.copy()
-    xs = np.linspace(0.0, 1.0, SIZE, dtype=np.float32)[None, :]
-    ys = np.linspace(0.0, 1.0, SIZE, dtype=np.float32)[:, None]
-
-    # Dual bus tyre wear tracks along U = 0.26 and U = 0.74
-    streak_n = fbm_noise(207, octaves=(8, 16, 48), weights=(0.4, 0.35, 0.25))
-    t_left = np.exp(-((xs - 0.27) / 0.055) ** 2)
-    t_right = np.exp(-((xs - 0.73) / 0.055) ** 2)
-    fade_ends = np.clip(np.sin(ys * np.pi) * 1.35, 0.0, 1.0)
-    tyre = (t_left + t_right) * fade_ends * (0.45 + 0.55 * streak_n)
-    arr *= (1.0 - tyre[..., None] * 0.30)
-
-    # Realistic dark engine-oil drip patch near rear-center (V = 0.22..0.44)
-    oil_n = fbm_noise(313, octaves=(6, 12, 32), weights=(0.5, 0.3, 0.2))
-    oil_r = ((xs - 0.51) / 0.11) ** 2 + ((ys - 0.32) / 0.14) ** 2
-    oil = np.exp(-oil_r * (1.2 + oil_n * 1.4)) * 0.62
-    oil2_r = ((xs - 0.46) / 0.06) ** 2 + ((ys - 0.58) / 0.08) ** 2
-    oil += np.exp(-oil2_r * (1.4 + oil_n)) * 0.38
-    arr[..., 0] *= (1.0 - oil * 0.68)
-    arr[..., 1] *= (1.0 - oil * 0.70)
-    arr[..., 2] *= (1.0 - oil * 0.74)
-    save_rgb(arr, "term_bay_concrete_1k.png")
+def bake_zone_a_bay(apron: CanvasRGB):
+    c = apron.copy()
+    # Dual bus tyre tracks centered at U=0.26 (266px) and U=0.74 (758px), light & clean
+    for cx in (266, 758):
+        for w, a in ((56, 0.04), (40, 0.05), (24, 0.06), (12, 0.05)):
+            c.rect(cx - w, 36, cx + w, SIZE - 36, (20, 22, 24), a)
+    # Subtle small clean oil spots
+    for r, a in ((34, 0.07), (24, 0.09), (14, 0.11)):
+        c.circle(516, 286, r, (18, 20, 22), a)
+    for r, a in ((22, 0.06), (14, 0.08)):
+        c.circle(482, 692, r, (18, 20, 22), a)
+    c.save("term_bay_concrete_1k.png")
 
 
-def bake_compound_wall(rgb_base, seed: int, filename: str):
-    """
-    Vertical wall texture (V=0 top -> V=1 bottom):
-      - Top 0..10%: Concrete coping stone + under-coping shadow
-      - Mid 10..84%: Faded Kerala sand-plaster with monsoon rainwater streaks & hairline cracks
-      - Bottom 16%: Exposed cement plinth + road dust splash + tropical damp algae
-    """
-    n1 = fbm_noise(seed, octaves=(4, 8, 24, 64), weights=(0.35, 0.28, 0.22, 0.15))
-    n2 = fbm_noise(seed + 17, octaves=(12, 32, 96), weights=(0.4, 0.35, 0.25))
-    grain = fine_grain(seed + 31, amp=7.5)
+# ---------------------------------------------------------------------------
+# ZONE B: Warm Cream-Beige Polished Granite / Porcelain (1.2m x 0.6m)
+#         + Exterior Beige Interlocking Footpath Pavers (Running Bond)
+# ---------------------------------------------------------------------------
+def bake_zone_b_platform_granite():
+    c = CanvasRGB(SIZE, SIZE, (228, 216, 195))
+    c.add_tileable_noise(601, amplitude=7)
+    rng = random.Random(619)
+    # Subtle natural stone diagonal veining ribbons
+    for y in range(0, SIZE, 2):
+        v = int(5.0 * math.sin(y * math.tau / 256.0))
+        x_vein = (y * 2 + v * 6) % SIZE
+        c.rect(x_vein, y, min(SIZE, x_vein + 22), y + 2, (196, 182, 158), 0.25)
+        x_vein2 = (y + 380 + v * 4) % SIZE
+        c.rect(x_vein2, y, min(SIZE, x_vein2 + 16), y + 2, (202, 188, 164), 0.22)
 
-    ys = np.linspace(0.0, 1.0, SIZE, dtype=np.float32)[:, None]
-    xs = np.linspace(0.0, 1.0, SIZE, dtype=np.float32)[None, :]
-
-    arr = np.zeros((SIZE, SIZE, 3), dtype=np.float32)
-    for c in range(3):
-        arr[..., c] = rgb_base[c] + (n1 - 0.5) * 24.0 + (n2 - 0.5) * 16.0 + grain
-
-    # Organic clustered monsoon rainwater streaks dripping from coping (y = 0.09 downward)
-    rng = np.random.default_rng(seed + 55)
-    streak_map = np.zeros((SIZE, SIZE), dtype=np.float32)
-    for _ in range(42):
-        cx = rng.uniform(0.0, 1.0)
-        w = rng.uniform(0.005, 0.022)
-        len_v = rng.uniform(0.10, 0.56)
-        strength = rng.uniform(0.05, 0.19)
-        horiz = np.exp(-((xs - cx) / w) ** 2)
-        vert = np.clip(1.0 - np.maximum(0.0, ys - 0.09) / len_v, 0.0, 1.0) * (ys >= 0.085)
-        streak_map += horiz * vert * strength
-    streak_map = np.clip(streak_map * (0.45 + 0.75 * n2), 0.0, 0.34)
-    arr[..., 0] *= (1.0 - streak_map * 0.52)
-    arr[..., 1] *= (1.0 - streak_map * 0.44)
-    arr[..., 2] *= (1.0 - streak_map * 0.58)
-
-    # Bottom exposed concrete plinth (y > 0.84) + dust/moss splash (y > 0.72)
-    dust_zone = np.clip((ys - 0.72) / 0.14, 0.0, 1.0) * (0.45 + 0.55 * n2)
-    arr[..., 0] = arr[..., 0] * (1.0 - dust_zone * 0.28) + 96.0 * (dust_zone * 0.28)
-    arr[..., 1] = arr[..., 1] * (1.0 - dust_zone * 0.25) + 94.0 * (dust_zone * 0.25)
-    arr[..., 2] = arr[..., 2] * (1.0 - dust_zone * 0.30) + 84.0 * (dust_zone * 0.30)
-
-    plinth = np.clip((ys - 0.835) / 0.015, 0.0, 1.0)
-    plinth_col = np.zeros_like(arr)
-    plinth_col[..., 0] = 104.0 + (n2 - 0.5) * 20.0 + grain
-    plinth_col[..., 1] = 103.0 + (n2 - 0.5) * 19.0 + grain
-    plinth_col[..., 2] = 97.0 + (n2 - 0.5) * 18.0 + grain
-    # Subtle dark algae/dampness right at ground base (y > 0.94)
-    damp_base = np.clip((ys - 0.92) / 0.08, 0.0, 1.0) * (0.5 + 0.5 * n1)
-    plinth_col[..., 0] *= (1.0 - damp_base * 0.32)
-    plinth_col[..., 1] *= (1.0 - damp_base * 0.26)
-    plinth_col[..., 2] *= (1.0 - damp_base * 0.36)
-    arr = arr * (1.0 - plinth[..., None]) + plinth_col * plinth[..., None]
-
-    # Top concrete coping band (y < 0.085) + shadow lip (0.085..0.115)
-    coping = np.clip((0.09 - ys) / 0.012, 0.0, 1.0)
-    coping_col = np.zeros_like(arr)
-    coping_col[..., 0] = 128.0 + (n2 - 0.5) * 18.0 + grain
-    coping_col[..., 1] = 126.0 + (n2 - 0.5) * 18.0 + grain
-    coping_col[..., 2] = 120.0 + (n2 - 0.5) * 16.0 + grain
-    arr = arr * (1.0 - coping[..., None]) + coping_col * coping[..., None]
-    lip_shadow = np.exp(-((ys - 0.098) / 0.014) ** 2) * 0.38
-    arr *= (1.0 - lip_shadow[..., None])
-
-    # Subtle weathered plaster peeling / exposed mortar flecks (no artificial zigzag lines)
-    peel = np.clip((n2 - 0.77) * 5.0, 0.0, 1.0) * (ys > 0.14) * (ys < 0.82)
-    arr[..., 0] = arr[..., 0] * (1.0 - peel * 0.42) + 114.0 * (peel * 0.42)
-    arr[..., 1] = arr[..., 1] * (1.0 - peel * 0.42) + 110.0 * (peel * 0.42)
-    arr[..., 2] = arr[..., 2] * (1.0 - peel * 0.42) + 102.0 * (peel * 0.42)
-    save_rgb(arr, filename)
+    cw, ch = SIZE // 4, SIZE // 8  # 256 x 128 (1.2m x 0.6m polished granite slabs)
+    for r in range(8):
+        for col in range(4):
+            x0, y0 = col * cw, r * ch
+            d = rng.randint(-6, 6)
+            c.adjust_rect(x0, y0, x0 + cw, y0 + ch, d, int(d * 0.95), int(d * 0.88))
+            # Soft reflection highlight under canopy lights
+            c.rect(x0 + 4, y0 + 3, x0 + cw - 4, y0 + 6, (246, 238, 224), 0.42)
+    # Thin dark-brown precision grout lines (2px)
+    for r in range(8):
+        c.rect(0, r * ch, SIZE, r * ch + 2, (108, 92, 74), 0.92)
+    for col in range(4):
+        c.rect(col * cw, 0, col * cw + 2, SIZE, (108, 92, 74), 0.92)
+    c.save("term_platform_paver_1k.png")
 
 
-def bake_corrugated_roof():
-    xs = np.linspace(0.0, 1.0, SIZE, dtype=np.float32)[None, :]
-    ys = np.linspace(0.0, 1.0, SIZE, dtype=np.float32)[:, None]
-    n_wear = fbm_noise(401, octaves=(6, 16, 48), weights=(0.45, 0.35, 0.20))
-    grain = fine_grain(409, amp=5.0)
-
-    # 24 crisp trapezoidal/sinusoidal ribs across U
-    phase = xs * 24.0 * 2.0 * np.pi
-    rib_shade = np.sin(phase) * 0.16 + np.cos(phase) * 0.06
-    # Light neutral-silver-grey base so stand tint colors it cleanly (blue-grey, oxide terracotta, zinc, forest green)
-    arr = np.zeros((SIZE, SIZE, 3), dtype=np.float32)
-    base_val = 192.0 + rib_shade * 115.0 + (n_wear - 0.5) * 28.0 + grain
-    arr[..., 0] = base_val
-    arr[..., 1] = base_val + 2.0
-    arr[..., 2] = base_val + 5.0
-
-    # Horizontal purlin lap seams at V = 0.33 and V = 0.67 with rust patina
-    for seam_v in (0.33, 0.67):
-        seam = np.exp(-((ys - seam_v) / 0.006) ** 2)
-        rust = np.exp(-((ys - seam_v) / 0.022) ** 2) * np.clip((n_wear - 0.35) * 1.8, 0.0, 1.0)
-        arr *= (1.0 - seam[..., None] * 0.36)
-        arr[..., 0] = arr[..., 0] * (1.0 - rust * 0.45) + 128.0 * (rust * 0.45)
-        arr[..., 1] = arr[..., 1] * (1.0 - rust * 0.55) + 74.0 * (rust * 0.55)
-        arr[..., 2] = arr[..., 2] * (1.0 - rust * 0.62) + 46.0 * (rust * 0.62)
-    save_rgb(arr, "term_corrugated_roof_1k.png")
+def bake_zone_b_footpath_pavers():
+    c = CanvasRGB(SIZE, SIZE, (210, 197, 176))
+    c.add_tileable_noise(701, amplitude=7)
+    rng = random.Random(727)
+    rows, cols = 16, 8
+    rh, cw = SIZE // rows, SIZE // cols
+    for r in range(rows):
+        y0, y1 = r * rh, (r + 1) * rh
+        off = (cw // 2) if (r % 2 == 1) else 0
+        for col in range(-1, cols + 1):
+            x0 = max(0, col * cw + off)
+            x1 = min(SIZE, (col + 1) * cw + off)
+            if x1 <= x0:
+                continue
+            d = rng.randint(-8, 8)
+            c.adjust_rect(x0, y0, x1, y1, d, int(d * 0.95), int(d * 0.88))
+            if x0 > 0:
+                c.rect(x0, y0, x0 + 2, y1, (116, 102, 84), 0.88)
+        c.rect(0, y0, SIZE, y0 + 2, (116, 102, 84), 0.88)
+        c.rect(0, y0 + 2, SIZE, y0 + 4, (234, 224, 206), 0.40)
+    c.save("term_wall_cream_1k.png")
 
 
-def bake_painted_steel():
-    n1 = fbm_noise(503, octaves=(8, 24, 64), weights=(0.45, 0.35, 0.20))
-    grain = fine_grain(509, amp=6.0)
-    ys = np.linspace(0.0, 1.0, SIZE, dtype=np.float32)[:, None]
-
-    # Muted galvanized/painted steel (#788086) with subtle rust & base dust
-    arr = np.zeros((SIZE, SIZE, 3), dtype=np.float32)
-    arr[..., 0] = 118.0 + (n1 - 0.5) * 22.0 + grain
-    arr[..., 1] = 124.0 + (n1 - 0.5) * 20.0 + grain
-    arr[..., 2] = 129.0 + (n1 - 0.5) * 20.0 + grain
-
-    rust = np.clip((n1 - 0.68) * 3.0, 0.0, 0.55)
-    arr[..., 0] = arr[..., 0] * (1.0 - rust) + 122.0 * rust
-    arr[..., 1] = arr[..., 1] * (1.0 - rust) + 76.0 * rust
-    arr[..., 2] = arr[..., 2] * (1.0 - rust) + 52.0 * rust
-
-    dust = np.clip((ys - 0.80) / 0.20, 0.0, 1.0) * 0.28
-    arr[..., 0] = arr[..., 0] * (1.0 - dust) + 115.0 * dust
-    arr[..., 1] = arr[..., 1] * (1.0 - dust) + 106.0 * dust
-    arr[..., 2] = arr[..., 2] * (1.0 - dust) + 92.0 * dust
-    save_rgb(arr, "term_painted_steel_1k.png")
-
-
-def bake_platform_paver():
-    n1 = fbm_noise(601, octaves=(6, 16, 48), weights=(0.45, 0.35, 0.20))
-    grain = fine_grain(613, amp=8.0)
-    # 4x4 concrete paver grid
-    arr = np.zeros((SIZE, SIZE, 3), dtype=np.float32)
-    arr[..., 0] = 148.0 + (n1 - 0.5) * 26.0 + grain
-    arr[..., 1] = 145.0 + (n1 - 0.5) * 25.0 + grain
-    arr[..., 2] = 138.0 + (n1 - 0.5) * 23.0 + grain
-    step = SIZE // 4
-    for k in range(0, SIZE, step):
-        arr[k:k+3, :, :] *= 0.62
-        arr[:, k:k+3, :] *= 0.62
-    save_rgb(arr, "term_platform_paver_1k.png")
+# ---------------------------------------------------------------------------
+# MODERN ARCHITECTURAL CLADDING: Stone, Composite ACM, Curtain Wall, Roof, Steel
+# ---------------------------------------------------------------------------
+def bake_stone_cladding():
+    c = CanvasRGB(SIZE, SIZE, (216, 207, 192))
+    c.add_tileable_noise(801, amplitude=8)
+    rng = random.Random(829)
+    pw, ph = SIZE // 2, SIZE // 4
+    for r in range(4):
+        for col in range(2):
+            x0, y0 = col * pw, r * ph
+            x1, y1 = x0 + pw, y0 + ph
+            d = rng.randint(-6, 6)
+            c.adjust_rect(x0, y0, x1, y1, d, d, d)
+            c.rect(x0, y0, x1, y0 + 4, (92, 86, 78))
+            c.rect(x0, y0, x0 + 4, y1, (96, 90, 82))
+            c.rect(x0 + 5, y0 + 5, x1 - 2, y0 + 7, (238, 230, 218), 0.75)
+            for bx in (x0 + 26, x1 - 26):
+                for by in (y0 + 24, y1 - 24):
+                    c.circle(bx, by, 5, (74, 76, 80))
+                    c.circle(bx, by, 3, (148, 152, 158))
+                    c.circle(bx - 1, by - 1, 1, (220, 224, 228))
+    c.save("term_wall_ochre_1k.png")
 
 
-def bake_shop_shutters():
-    xs = np.linspace(0.0, 1.0, SIZE, dtype=np.float32)[None, :]
-    ys = np.linspace(0.0, 1.0, SIZE, dtype=np.float32)[:, None]
-    n_wear = fbm_noise(701, octaves=(8, 24, 64), weights=(0.45, 0.35, 0.20))
-    grain = fine_grain(709, amp=6.5)
-
-    # Closed ribbed rolling shutter
-    slats = np.sin(ys * 38.0 * 2.0 * np.pi) * 0.14
-    closed = np.zeros((SIZE, SIZE, 3), dtype=np.float32)
-    base_v = 136.0 + slats * 95.0 + (n_wear - 0.5) * 26.0 + grain
-    closed[..., 0] = base_v + 4.0
-    closed[..., 1] = base_v + 5.0
-    closed[..., 2] = base_v + 8.0
-    # Side guide channels & bottom T-bar
-    side_rail = (xs[0] < 0.045) | (xs[0] > 0.955)
-    closed[:, side_rail, :] *= 0.68
-    closed[ys[:, 0] > 0.94, :, :] *= 0.62
-    # Dust & slight rust at bottom
-    dust = np.clip((ys - 0.76) / 0.24, 0.0, 1.0) * 0.32
-    closed[..., 0] = closed[..., 0] * (1.0 - dust) + 122.0 * dust
-    closed[..., 1] = closed[..., 1] * (1.0 - dust) + 110.0 * dust
-    closed[..., 2] = closed[..., 2] * (1.0 - dust) + 92.0 * dust
-    save_rgb(closed, "term_shop_shutter_closed_1k.png")
-
-    # Open shop interior + rolled-up shutter coil at top (photorealistic shadowed interior depth)
-    open_arr = np.zeros((SIZE, SIZE, 3), dtype=np.float32)
-    # Soft ambient occlusion vignette: brighter warm tungsten wash near middle, deep shadow at top/corners
-    ao_y = np.exp(-((ys - 0.50) / 0.34) ** 2)
-    ao_x = np.exp(-((xs - 0.50) / 0.44) ** 2)
-    interior_light = 22.0 + 30.0 * ao_y * ao_x
-    open_arr[..., 0] = interior_light * 1.12 + (n_wear - 0.5) * 12.0 + grain * 0.6
-    open_arr[..., 1] = interior_light * 1.00 + (n_wear - 0.5) * 11.0 + grain * 0.6
-    open_arr[..., 2] = interior_light * 0.85 + (n_wear - 0.5) * 10.0 + grain * 0.6
-    img = Image.fromarray(np.clip(open_arr, 0, 255).astype(np.uint8))
-    draw = ImageDraw.Draw(img, "RGBA")
-    # Weathered plaster side jambs + dark shutter guide channels
-    draw.rectangle([0, 0, 62, SIZE], fill=(176, 168, 150, 255))
-    draw.rectangle([SIZE - 62, 0, SIZE, SIZE], fill=(176, 168, 150, 255))
-    draw.rectangle([58, 165, 76, SIZE], fill=(82, 86, 90, 255))
-    draw.rectangle([SIZE - 76, 165, SIZE - 58, SIZE], fill=(82, 86, 90, 255))
-    # Rolled shutter coil + bottom lock bar at top
-    draw.rectangle([50, 0, SIZE - 50, 165], fill=(116, 122, 128, 255))
-    for y in range(14, 154, 14):
-        shade = 82 if (y // 14) % 2 == 0 else 138
-        draw.line([(56, y), (SIZE - 56, y)], fill=(shade, shade + 4, shade + 8, 220), width=5)
-    draw.rectangle([52, 156, SIZE - 52, 174], fill=(64, 68, 72, 255))
-    # Shadowed wooden back racks with irregular muted goods (glass jars, tins, packets)
-    rng_s = np.random.default_rng(771)
-    for sy in (315, 455, 595):
-        draw.rectangle([105, sy, SIZE - 105, sy + 14], fill=(72, 54, 40, 240))
-        x_cur = 122
-        while x_cur < SIZE - 165:
-            iw = int(rng_s.integers(26, 54))
-            ih = int(rng_s.integers(36, 76))
-            tone = int(rng_s.integers(68, 126))
-            tint = rng_s.choice([(tone + 18, tone + 6, tone - 12), (tone - 6, tone + 8, tone + 4), (tone + 26, tone + 22, tone + 14)])
-            draw.rectangle([x_cur, sy - ih, x_cur + iw, sy], fill=(int(tint[0]), int(tint[1]), int(tint[2]), 210))
-            if iw > 32:
-                draw.rectangle([x_cur + 4, sy - ih + 3, x_cur + iw - 4, sy - ih + 10], fill=(165, 162, 152, 180))
-            x_cur += iw + int(rng_s.integers(8, 24))
-    # Lower tiled shop counter front with grout lines & floor-base grime
-    draw.rectangle([62, 745, SIZE - 62, SIZE], fill=(138, 134, 126, 255))
-    for tx in range(62, SIZE - 62, 112):
-        draw.line([(tx, 768), (tx, SIZE)], fill=(96, 94, 88, 180), width=3)
-    for ty in (768, 864, 960):
-        draw.line([(62, ty), (SIZE - 62, ty)], fill=(96, 94, 88, 180), width=3)
-    draw.rectangle([62, 742, SIZE - 62, 768], fill=(166, 160, 148, 255))
-    draw.rectangle([62, 976, SIZE - 62, SIZE], fill=(82, 78, 70, 140))
-    img.save(os.path.join(OUT_DIR, "term_shop_shutter_open_1k.png"), format="PNG", optimize=True)
-    print(f"Wrote {os.path.join(OUT_DIR, 'term_shop_shutter_open_1k.png')}")
+def bake_composite_acm_cladding():
+    c = CanvasRGB(SIZE, SIZE, (176, 181, 187))
+    c.add_tileable_noise(851, amplitude=5)
+    pw, ph = SIZE // 2, SIZE // 4
+    for r in range(4):
+        y0, y1 = r * ph, (r + 1) * ph
+        c.rect(0, y0, SIZE, y0 + 5, (44, 48, 54))
+        c.rect(0, y0 + 5, SIZE, y0 + 8, (216, 220, 226), 0.85)
+        for col in range(2):
+            x0, x1 = col * pw, (col + 1) * pw
+            c.rect(x0, y0, x0 + 5, y1, (48, 52, 58))
+            for bx in (x0 + 18, x1 - 18):
+                for by in (y0 + 18, y1 - 18):
+                    c.circle(bx, by, 3, (88, 94, 100))
+    c.save("term_wall_green_1k.png")
 
 
-def bake_drain_and_paint(apron_base: np.ndarray):
-    # Precast stormwater drain cover slabs (4 slabs across, slotted drain holes)
-    arr = apron_base.copy() * 0.90
-    img = Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8))
-    draw = ImageDraw.Draw(img, "RGBA")
-    for s in range(4):
-        x0 = s * 256
-        draw.rectangle([x0, 0, x0 + 6, SIZE], fill=(42, 42, 40, 230))
-        draw.rectangle([x0 + 250, 0, x0 + 256, SIZE], fill=(42, 42, 40, 230))
-        # Twin vertical drainage slots per precast slab
-        for sx in (x0 + 68, x0 + 158):
-            draw.rounded_rectangle([sx, 180, sx + 30, 460], radius=8, fill=(24, 26, 24, 245))
-            draw.rounded_rectangle([sx, 564, sx + 30, 844], radius=8, fill=(24, 26, 24, 245))
-    img.save(os.path.join(OUT_DIR, "term_drain_slab_1k.png"), format="PNG", optimize=True)
-    print(f"Wrote {os.path.join(OUT_DIR, 'term_drain_slab_1k.png')}")
+def bake_glass_curtain_wall():
+    c = CanvasRGB(SIZE, SIZE, (58, 82, 102))
+    for y in range(SIZE):
+        t = y / float(SIZE)
+        r = int(52 + (1.0 - t * 0.6) * 38)
+        g = int(76 + (1.0 - t * 0.6) * 48)
+        b = int(96 + (1.0 - t * 0.6) * 58)
+        gf = math.exp(-((t - 0.72) / 0.15) ** 2)
+        ff = math.exp(-((t - 0.26) / 0.12) ** 2)
+        r = min(255, int(r + gf * 62 + ff * 46))
+        g = min(255, int(g + gf * 48 + ff * 38))
+        b = min(255, int(b + gf * 24 + ff * 20))
+        c.rect(0, y, SIZE, y + 1, (r, g, b))
 
-    # Worn off-white thermoplastic road paint
-    n = fbm_noise(811, octaves=(12, 32, 96), weights=(0.45, 0.35, 0.20))
-    g = fine_grain(823, amp=7.0)
-    paint = np.zeros((SIZE, SIZE, 3), dtype=np.float32)
-    paint[..., 0] = 228.0 + (n - 0.5) * 26.0 + g
-    paint[..., 1] = 225.0 + (n - 0.5) * 25.0 + g
-    paint[..., 2] = 214.0 + (n - 0.5) * 24.0 + g
-    # Concrete aggregate chipping through paint
-    chip = np.clip((n - 0.67) * 3.5, 0.0, 0.65)
-    paint = paint * (1.0 - chip[..., None]) + apron_base * chip[..., None]
-    save_rgb(paint, "term_road_paint_1k.png")
+    # Interior warm ceiling light strips seen through glass on both floors
+    for ly in (110, 145, 590, 625):
+        for lx in range(36, SIZE - 36, 128):
+            c.rect(lx, ly, lx + 84, ly + 8, (255, 240, 205), 0.60)
 
-    # Ground Bay Numbers 1..10 + Arrow in a 4x3 grid on seamless joint-free concrete slab!
-    # Cell size: 256 x 341
-    concrete_clean = make_concrete_base(101, with_joints=False)
-    atlas_img = Image.fromarray(np.clip(concrete_clean, 0, 255).astype(np.uint8))
-    adraw = ImageDraw.Draw(atlas_img, "RGBA")
-    try:
-        font = ImageFont.truetype("C:/Windows/Fonts/arialbd.ttf", 190)
-    except Exception:
-        font = ImageFont.load_default()
+    # First-floor stainless glass balcony handrail silhouette behind glass (y = 355..445)
+    c.rect(0, 355, SIZE, 366, (196, 204, 212), 0.70)
+    c.rect(0, 366, SIZE, 442, (120, 152, 174), 0.25)
+    for bx in range(64, SIZE, 128):
+        c.rect(bx - 4, 356, bx + 4, 445, (150, 158, 166), 0.70)
 
-    labels = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "ARROW", ""]
-    cw = 256
-    ch = 341
-    for idx, lbl in enumerate(labels):
-        col = idx % 4
-        row = idx // 4
-        cx = col * cw + cw // 2
-        cy = row * ch + ch // 2
-        if lbl == "ARROW":
-            pts = [
-                (cx, row * ch + 44),
-                (cx + 68, row * ch + 138),
-                (cx + 26, row * ch + 138),
-                (cx + 26, row * ch + 296),
-                (cx - 26, row * ch + 296),
-                (cx - 26, row * ch + 138),
-                (cx - 68, row * ch + 138),
-            ]
-            adraw.polygon(pts, fill=(228, 224, 212, 235))
-        elif lbl:
-            bbox = adraw.textbbox((0, 0), lbl, font=font)
-            tw = bbox[2] - bbox[0]
-            th = bbox[3] - bbox[1]
-            adraw.text((cx - tw // 2 - bbox[0], cy - th // 2 - bbox[1]), lbl, font=font, fill=(228, 224, 212, 235))
+    # Diagonal sky/canopy reflection bands
+    for y in range(0, SIZE, 2):
+        s1 = 220 - (y * 180) // SIZE
+        c.rect(s1, y, s1 + 115, y + 2, (218, 236, 248), 0.16)
+        s2 = 610 - (y * 210) // SIZE
+        c.rect(s2, y, s2 + 95, y + 2, (224, 240, 250), 0.14)
 
-    # Subtle concrete wear speckles over the painted numbers so they look genuinely painted on concrete
-    arr_atlas = np.asarray(atlas_img, dtype=np.float32)
-    wear = np.clip((n - 0.66) * 2.8, 0.0, 0.45)
-    arr_atlas = arr_atlas * (1.0 - wear[..., None]) + concrete_clean * wear[..., None]
-    save_rgb(arr_atlas, "term_bay_ground_numbers_1k.png")
+    # Inter-floor dark architectural aluminum spandrel band (between ground & first floor: y = 450..548)
+    c.rect(0, 450, SIZE, 548, (32, 37, 43))
+    c.rect(0, 450, SIZE, 458, (74, 82, 92))
+    c.rect(0, 540, SIZE, 548, (64, 72, 82))
+    c.rect(0, 548, SIZE, 554, (255, 236, 198), 0.88)
+
+    # Thin matte-black aluminum curtain-wall mullions & transoms
+    for mx in (0, 256, 512, 768, SIZE - 12):
+        c.rect(mx, 0, mx + 12, SIZE, (22, 25, 29))
+        c.rect(mx + 2, 0, mx + 4, SIZE, (68, 74, 82))
+    for my in (0, 195, 444, 546, 790, SIZE - 14):
+        c.rect(0, my, SIZE, my + 10, (24, 28, 32))
+        c.rect(0, my + 2, SIZE, my + 4, (70, 76, 84))
+
+    # Tiny glass safety manifestation dots along eye level on ground floor (y = 825)
+    for dx in range(28, SIZE - 20, 22):
+        c.circle(dx, 825, 3, (225, 232, 238), 0.72)
+        c.circle(dx, 845, 3, (225, 232, 238), 0.58)
+
+    c.save("term_wall_bluegrey_1k.png")
+
+
+def bake_standing_seam_roof():
+    c = CanvasRGB(SIZE, SIZE, (178, 182, 186))
+    c.add_tileable_noise(401, amplitude=6)
+    step = SIZE // 8
+    for k in range(8):
+        p = k * step
+        c.rect(p, 0, p + 4, SIZE, (82, 86, 92), 0.92)
+        c.rect(p + 5, 0, p + 9, SIZE, (220, 224, 230), 0.90)
+        c.rect(p + 9, 0, p + 12, SIZE, (132, 136, 142), 0.82)
+        mid = p + step // 2
+        c.rect(mid - 2, 0, mid, SIZE, (156, 160, 166), 0.65)
+        c.rect(mid, 0, mid + 2, SIZE, (196, 200, 206), 0.65)
+    c.save("term_corrugated_roof_1k.png")
+
+
+def bake_structural_steel():
+    c = CanvasRGB(SIZE, SIZE, (62, 68, 74))
+    c.add_tileable_noise(503, amplitude=5)
+    for y in (0, 256, 512, 768):
+        c.rect(0, y, SIZE, y + 3, (34, 38, 42), 0.92)
+        c.rect(0, y + 3, SIZE, y + 5, (86, 92, 100), 0.80)
+    c.save("term_painted_steel_1k.png")
+
+
+def bake_modern_concourse_storefront():
+    c = CanvasRGB(SIZE, SIZE, (34, 38, 44))
+    c.rect(28, 28, SIZE - 28, SIZE - 28, (216, 200, 174))
+    for sx in range(36, SIZE - 36, 22):
+        c.rect(sx, 28, sx + 12, 620, (164, 128, 88), 0.82)
+        c.rect(sx + 12, 28, sx + 15, 620, (104, 78, 52), 0.86)
+
+    c.rect(42, 42, SIZE - 42, 74, (255, 244, 216))
+    c.rect(42, 74, SIZE - 42, 118, (255, 236, 198), 0.40)
+
+    for bx in (100, 395, 690):
+        c.rect(bx - 3, 152, bx + 238, 318, (186, 192, 198))
+        c.rect(bx, 155, bx + 235, 315, (22, 28, 34))
+        c.rect(bx + 14, 175, bx + 220, 196, (255, 205, 110), 0.90)
+        for ry in (212, 236, 260, 284):
+            c.rect(bx + 16, ry, bx + 165, ry + 10, (230, 236, 242), 0.80)
+            c.rect(bx + 184, ry, bx + 218, ry + 10, (255, 198, 108), 0.88)
+
+    c.rect(52, 610, SIZE - 52, 646, (238, 232, 222))
+    c.rect(52, 646, SIZE - 52, SIZE - 28, (64, 70, 76))
+    for fx in range(64, SIZE - 64, 28):
+        c.rect(fx, 654, fx + 12, SIZE - 36, (82, 88, 96))
+    c.rect(52, 646, SIZE - 52, 653, (255, 226, 170), 0.88)
+    for mx in (210, 512, 810):
+        c.rect(mx - 42, 535, mx + 42, 594, (26, 30, 36))
+        c.rect(mx - 36, 541, mx + 36, 588, (92, 164, 212), 0.88)
+        c.rect(mx - 8, 594, mx + 8, 610, (170, 176, 182))
+
+    c.rect(0, 0, SIZE, 28, (26, 30, 35))
+    c.rect(0, SIZE - 28, SIZE, SIZE, (26, 30, 35))
+    c.rect(0, 0, 28, SIZE, (26, 30, 35))
+    c.rect(SIZE - 28, 0, SIZE, SIZE, (26, 30, 35))
+    c.rect(SIZE // 2 - 6, 28, SIZE // 2 + 6, SIZE - 28, (28, 32, 38))
+    c.rect(SIZE // 2 + 34, 490, SIZE // 2 + 46, 650, (208, 214, 220))
+    for dx in range(44, SIZE - 44, 20):
+        c.rect(dx, 560, dx + 10, 566, (235, 240, 244), 0.65)
+    c.save("term_shop_shutter_open_1k.png")
+
+
+def bake_architectural_louvre_screen():
+    c = CanvasRGB(SIZE, SIZE, (54, 58, 64))
+    pitch = SIZE // 32
+    for r in range(32):
+        y0 = r * pitch
+        c.rect(0, y0, SIZE, y0 + pitch // 2, (78, 84, 90))
+        c.rect(0, y0 + pitch // 2, SIZE, y0 + pitch, (32, 36, 40))
+        c.rect(0, y0 + 2, SIZE, y0 + 4, (104, 110, 118))
+    for mx in (0, 256, 512, 768):
+        c.rect(mx, 0, mx + 12, SIZE, (28, 32, 36))
+    c.save("term_shop_shutter_closed_1k.png")
+
+
+def bake_stainless_drain_grating():
+    c = CanvasRGB(SIZE, SIZE, (182, 186, 190))
+    c.add_tileable_noise(907, amplitude=4)
+    c.rect(0, 0, SIZE, 38, (122, 128, 134))
+    c.rect(0, SIZE - 38, SIZE, SIZE, (122, 128, 134))
+    for sx in range(20, SIZE - 20, 64):
+        for sy in (72, 260, 448, 636, 824):
+            c.rect(sx - 2, sy - 2, sx + 40, sy + 134, (146, 152, 158))
+            c.rect(sx, sy, sx + 38, sy + 132, (24, 27, 30))
+    for cx in (0, 512):
+        c.rect(cx, 0, cx + 6, SIZE, (56, 60, 66))
+        for by in (190, 834):
+            c.circle(cx + 26, by, 11, (220, 224, 228))
+            c.circle(cx + 26, by, 8, (96, 102, 108))
+    c.save("term_drain_slab_1k.png")
+
+
+def bake_road_paint_and_stencils():
+    paint = CanvasRGB(SIZE, SIZE, (242, 242, 238))
+    paint.add_tileable_noise(919, amplitude=4)
+    paint.save("term_road_paint_1k.png")
+
+    # Base 4x4 Zone A charcoal paver background
+    atlas = make_zone_a_pavers(101, with_joints=False)
+    cell = 256
+    # Cell 14 (col=2, row=3): Yellow ribbed tactile guide strip (directional ribs!)
+    x0, y0 = 2 * cell, 3 * cell
+    atlas.rect(x0, y0, x0 + cell, y0 + cell, (224, 186, 48))
+    for rx in range(x0 + 14, x0 + cell, 32):
+        atlas.rect(rx, y0 + 6, rx + 12, y0 + cell - 6, (248, 218, 92))
+        atlas.rect(rx + 12, y0 + 6, rx + 17, y0 + cell - 6, (164, 132, 28))
+    atlas.rect(x0, y0 + 126, x0 + cell, y0 + 130, (158, 126, 26))
+
+    # Cell 15 (col=3, row=3): Darker beige granite border band + brushed metal expansion strip
+    x0, y0 = 3 * cell, 3 * cell
+    atlas.rect(x0, y0, x0 + cell, y0 + cell, (182, 166, 140))
+    for gy in range(y0 + 64, y0 + cell, 64):
+        atlas.rect(x0, gy, x0 + cell, gy + 3, (116, 102, 82))
+    atlas.rect(x0 + 114, y0, x0 + 142, y0 + cell, (188, 194, 200))
+    atlas.rect(x0 + 124, y0, x0 + 132, y0 + cell, (64, 68, 72))
+
+    out_path = os.path.join(OUT_DIR, "term_bay_ground_numbers_1k.png")
+    atlas.save("term_bay_ground_numbers_1k.png")
+
+    # Use system ImageMagick `convert` to stamp crisp Oswald typography & vector markings onto cells 0..13
+    oswald = os.path.join(FONTS_DIR, "oswald.ttf")
+    cmd = ["convert", out_path, "-font", oswald, "-fill", "#F2F3F0", "-stroke", "none"]
+    # Cells 0..9: Bay numbers 1..10 with framed white bay boxes
+    for idx in range(10):
+        col, row = idx % 4, idx // 4
+        x0, y0 = col * cell, row * cell
+        cx, cy = x0 + cell // 2, y0 + cell // 2
+        cmd += [
+            "-fill", "none", "-stroke", "#E8EBE8", "-strokewidth", "7",
+            "-draw", f"roundrectangle {x0+22},{y0+22} {x0+cell-22},{y0+cell-22} 20,20",
+            "-fill", "#F2F3F0", "-stroke", "none", "-pointsize", "145",
+            "-draw", f"text {cx - (38 if idx < 9 else 72)},{cy + 52} '{idx + 1}'"
+        ]
+    # Cell 10 (col=2, row=2): Directional arrow
+    x0, y0 = 2 * cell, 2 * cell
+    cx = x0 + cell // 2
+    cmd += [
+        "-fill", "#F2F3F0", "-stroke", "none",
+        "-draw", f"polygon {cx},{y0+24} {cx+68},{y0+114} {cx+26},{y0+114} {cx+26},{y0+232} {cx-26},{y0+232} {cx-26},{y0+114} {cx-68},{y0+114}"
+    ]
+    # Cell 11 (col=3, row=2): "BUS ONLY"
+    x0, y0 = 3 * cell, 2 * cell
+    cmd += [
+        "-pointsize", "64",
+        "-draw", f"text {x0+74},{y0+104} 'BUS'",
+        "-draw", f"text {x0+58},{y0+192} 'ONLY'"
+    ]
+    # Cell 12 (col=0, row=3): "STOP" + stop line bar
+    x0, y0 = 0, 3 * cell
+    cmd += [
+        "-draw", f"rectangle {x0+16},{y0+24} {x0+cell-16},{y0+50}",
+        "-pointsize", "92",
+        "-draw", f"text {x0+34},{y0+185} 'STOP'"
+    ]
+    # Cell 13 (col=1, row=3): Hatched yellow safety zone near gate
+    x0, y0 = 1 * cell, 3 * cell
+    cmd += [
+        "-fill", "none", "-stroke", "#EEC63E", "-strokewidth", "10",
+        "-draw", f"rectangle {x0+10},{y0+10} {x0+cell-10},{y0+cell-10}",
+        "-strokewidth", "14",
+        "-draw", f"line {x0+14},{y0+74} {x0+74},{y0+14}",
+        "-draw", f"line {x0+14},{y0+144} {x0+144},{y0+14}",
+        "-draw", f"line {x0+14},{y0+214} {x0+214},{y0+14}",
+        "-draw", f"line {x0+54},{y0+242} {x0+242},{y0+54}",
+        "-draw", f"line {x0+124},{y0+242} {x0+242},{y0+124}",
+        "-draw", f"line {x0+194},{y0+242} {x0+242},{y0+194}",
+    ]
+    cmd.append(out_path)
+    subprocess.run(cmd, check=True)
+    print(f"Stamped vector typography into {out_path}")
 
 
 def main():
     os.makedirs(OUT_DIR, exist_ok=True)
-    apron = bake_apron_concrete()
-    bake_bay_concrete(apron)
-    bake_compound_wall((206.0, 198.0, 179.0), 301, "term_wall_cream_1k.png")
-    bake_compound_wall((191.0, 166.0, 124.0), 302, "term_wall_ochre_1k.png")
-    bake_compound_wall((154.0, 166.0, 150.0), 303, "term_wall_green_1k.png")
-    bake_compound_wall((144.0, 156.0, 164.0), 304, "term_wall_bluegrey_1k.png")
-    bake_corrugated_roof()
-    bake_painted_steel()
-    bake_platform_paver()
-    bake_shop_shutters()
-    bake_drain_and_paint(apron)
-    print("Done baking all 1K terminal PBR textures.")
+    apron = bake_zone_a_apron()
+    bake_zone_a_bay(apron)
+    bake_zone_b_footpath_pavers()
+    bake_stone_cladding()
+    bake_composite_acm_cladding()
+    bake_glass_curtain_wall()
+    bake_standing_seam_roof()
+    bake_structural_steel()
+    bake_zone_b_platform_granite()
+    bake_modern_concourse_storefront()
+    bake_architectural_louvre_screen()
+    bake_stainless_drain_grating()
+    bake_road_paint_and_stencils()
+    print("Done baking all 14 airport-grade 1K terminal PBR textures.")
 
 
 if __name__ == "__main__":

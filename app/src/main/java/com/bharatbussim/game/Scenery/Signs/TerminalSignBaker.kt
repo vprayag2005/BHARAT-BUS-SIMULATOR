@@ -316,52 +316,52 @@ internal object TerminalSignBaker {
     )
 
     fun populateCatalog(m: MutableMap<Int, SignMeta>) {
-        m[TerminalSignLayers.TERM_GATE_TRIPRAYAR] = SignMeta(TerminalSignLayers.TERM_GATE_TRIPRAYAR, "BUS_BOARD", "TRIPRAYAR", "തൃപ്രയാർ ബസ് സ്റ്റാൻഡ് | TRIPRAYAR BUS STAND", true)
-        m[TerminalSignLayers.TERM_GATE_CHAVAKKAD] = SignMeta(TerminalSignLayers.TERM_GATE_CHAVAKKAD, "BUS_BOARD", "CHAVAKKAD", "ചാവക്കാട് ബസ് സ്റ്റാൻഡ് | CHAVAKKAD BUS STAND", true)
-        m[TerminalSignLayers.TERM_GATE_CHALAKUDY] = SignMeta(TerminalSignLayers.TERM_GATE_CHALAKUDY, "BUS_BOARD", "CHALAKUDY", "ചാലക്കുടി ബസ് സ്റ്റാൻഡ് | CHALAKUDY BUS STAND", true)
-        m[TerminalSignLayers.TERM_GATE_GURUVAYUR] = SignMeta(TerminalSignLayers.TERM_GATE_GURUVAYUR, "BUS_BOARD", "GURUVAYUR", "ഗുരുവായൂർ ബസ് സ്റ്റാൻഡ് | GURUVAYUR BUS STAND", true)
-        m[TerminalSignLayers.TERM_GATE_SAKTHAN] = SignMeta(TerminalSignLayers.TERM_GATE_SAKTHAN, "BUS_BOARD", "SAKTHAN", "ശക്തൻ തമ്പുരാൻ ബസ് സ്റ്റാൻഡ് | SAKTHAN THAMPURAN BUS STAND", true)
-        m[TerminalSignLayers.TERM_GATE_VADAKKE] = SignMeta(TerminalSignLayers.TERM_GATE_VADAKKE, "BUS_BOARD", "SWARAJ", "വടക്കേ ബസ് സ്റ്റാൻഡ് | VADAKKE BUS STAND", true)
-        m[TerminalSignLayers.TERM_GATE_SHORANUR] = SignMeta(TerminalSignLayers.TERM_GATE_SHORANUR, "BUS_BOARD", "SHORANUR", "ഷൊർണ്ണൂർ ബസ് സ്റ്റാൻഡ് | SHORANUR BUS STAND", true)
+        m[TerminalSignLayers.TERM_GATE_TRIPRAYAR] = SignMeta(TerminalSignLayers.TERM_GATE_TRIPRAYAR, "BUS_BOARD", "TRIPRAYAR", "TRIPRAYAR BUS STAND", true)
+        m[TerminalSignLayers.TERM_GATE_CHAVAKKAD] = SignMeta(TerminalSignLayers.TERM_GATE_CHAVAKKAD, "BUS_BOARD", "CHAVAKKAD", "CHAVAKKAD BUS STAND", true)
+        m[TerminalSignLayers.TERM_GATE_CHALAKUDY] = SignMeta(TerminalSignLayers.TERM_GATE_CHALAKUDY, "BUS_BOARD", "CHALAKUDY", "CHALAKUDY BUS STAND", true)
+        m[TerminalSignLayers.TERM_GATE_GURUVAYUR] = SignMeta(TerminalSignLayers.TERM_GATE_GURUVAYUR, "BUS_BOARD", "GURUVAYUR", "GURUVAYUR BUS STAND", true)
+        m[TerminalSignLayers.TERM_GATE_SAKTHAN] = SignMeta(TerminalSignLayers.TERM_GATE_SAKTHAN, "BUS_BOARD", "SAKTHAN", "SAKTHAN THAMPURAN BUS STAND", true)
+        m[TerminalSignLayers.TERM_GATE_VADAKKE] = SignMeta(TerminalSignLayers.TERM_GATE_VADAKKE, "BUS_BOARD", "SWARAJ", "VADAKKE BUS STAND", true)
+        m[TerminalSignLayers.TERM_GATE_SHORANUR] = SignMeta(TerminalSignLayers.TERM_GATE_SHORANUR, "BUS_BOARD", "SHORANUR", "SHORANUR BUS STAND", true)
 
-        m[TerminalSignLayers.TERM_ROUTES_TRIPRAYAR] = SignMeta(TerminalSignLayers.TERM_ROUTES_TRIPRAYAR, "BUS_BOARD", "TRIPRAYAR", "തൃപ്രയാർ ബേ 1-4 | TRIPRAYAR ROUTES", true)
-        m[TerminalSignLayers.TERM_ROUTES_CHAVAKKAD] = SignMeta(TerminalSignLayers.TERM_ROUTES_CHAVAKKAD, "BUS_BOARD", "CHAVAKKAD", "ചാവക്കാട് ബേ 1-6 | CHAVAKKAD ROUTES", true)
-        m[TerminalSignLayers.TERM_ROUTES_CHALAKUDY] = SignMeta(TerminalSignLayers.TERM_ROUTES_CHALAKUDY, "BUS_BOARD", "CHALAKUDY", "ചാലക്കുടി ബേ 1-8 | CHALAKUDY KSRTC & PRIVATE ROUTES", true)
-        m[TerminalSignLayers.TERM_ROUTES_GURUVAYUR] = SignMeta(TerminalSignLayers.TERM_ROUTES_GURUVAYUR, "BUS_BOARD", "GURUVAYUR", "ഗുരുവായൂർ ബേ 1-10 | GURUVAYUR PILGRIM ROUTES", true)
-        m[TerminalSignLayers.TERM_ROUTES_SAKTHAN] = SignMeta(TerminalSignLayers.TERM_ROUTES_SAKTHAN, "BUS_BOARD", "SAKTHAN", "ശക്തൻ ബേ 1-8 | SAKTHAN TERMINAL ROUTES", true)
-        m[TerminalSignLayers.TERM_ROUTES_VADAKKE] = SignMeta(TerminalSignLayers.TERM_ROUTES_VADAKKE, "BUS_BOARD", "SWARAJ", "വടക്കേ സ്റ്റാൻഡ് ബേ 1-8 | VADAKKE NORTH ROUTES", true)
-        m[TerminalSignLayers.TERM_ROUTES_SHORANUR] = SignMeta(TerminalSignLayers.TERM_ROUTES_SHORANUR, "BUS_BOARD", "SHORANUR", "ഷൊർണ്ണൂർ ബേ 1-6 | SHORANUR INTERCHANGE ROUTES", true)
+        m[TerminalSignLayers.TERM_ROUTES_TRIPRAYAR] = SignMeta(TerminalSignLayers.TERM_ROUTES_TRIPRAYAR, "BUS_BOARD", "TRIPRAYAR", "TRIPRAYAR ROUTES • BAYS 1-4", true)
+        m[TerminalSignLayers.TERM_ROUTES_CHAVAKKAD] = SignMeta(TerminalSignLayers.TERM_ROUTES_CHAVAKKAD, "BUS_BOARD", "CHAVAKKAD", "CHAVAKKAD ROUTES • BAYS 1-6", true)
+        m[TerminalSignLayers.TERM_ROUTES_CHALAKUDY] = SignMeta(TerminalSignLayers.TERM_ROUTES_CHALAKUDY, "BUS_BOARD", "CHALAKUDY", "CHALAKUDY KSRTC & PRIVATE ROUTES", true)
+        m[TerminalSignLayers.TERM_ROUTES_GURUVAYUR] = SignMeta(TerminalSignLayers.TERM_ROUTES_GURUVAYUR, "BUS_BOARD", "GURUVAYUR", "GURUVAYUR PILGRIM ROUTES • BAYS 1-10", true)
+        m[TerminalSignLayers.TERM_ROUTES_SAKTHAN] = SignMeta(TerminalSignLayers.TERM_ROUTES_SAKTHAN, "BUS_BOARD", "SAKTHAN", "SAKTHAN TERMINAL ROUTES • BAYS 1-8", true)
+        m[TerminalSignLayers.TERM_ROUTES_VADAKKE] = SignMeta(TerminalSignLayers.TERM_ROUTES_VADAKKE, "BUS_BOARD", "SWARAJ", "VADAKKE NORTH ROUTES • BAYS 1-8", true)
+        m[TerminalSignLayers.TERM_ROUTES_SHORANUR] = SignMeta(TerminalSignLayers.TERM_ROUTES_SHORANUR, "BUS_BOARD", "SHORANUR", "SHORANUR INTERCHANGE ROUTES • BAYS 1-6", true)
 
-        m[TerminalSignLayers.TERM_INFO_TRIPRAYAR] = SignMeta(TerminalSignLayers.TERM_INFO_TRIPRAYAR, "BUS_BOARD", "TRIPRAYAR", "തൃപ്രയാർ ഡിപ്പാർച്ചർ | TRIPRAYAR DEPARTURES", false)
-        m[TerminalSignLayers.TERM_INFO_CHAVAKKAD] = SignMeta(TerminalSignLayers.TERM_INFO_CHAVAKKAD, "BUS_BOARD", "CHAVAKKAD", "ചാവക്കാട് ഡിപ്പാർച്ചർ | CHAVAKKAD DEPARTURES", false)
-        m[TerminalSignLayers.TERM_INFO_CHALAKUDY] = SignMeta(TerminalSignLayers.TERM_INFO_CHALAKUDY, "BUS_BOARD", "CHALAKUDY", "ചാലക്കുടി ഡിപ്പാർച്ചർ | CHALAKUDY ATHIRAPPILLY LED", false)
-        m[TerminalSignLayers.TERM_INFO_GURUVAYUR] = SignMeta(TerminalSignLayers.TERM_INFO_GURUVAYUR, "BUS_BOARD", "GURUVAYUR", "ഗുരുവായൂർ ഡിപ്പാർച്ചർ | GURUVAYUR PILGRIM LED", false)
-        m[TerminalSignLayers.TERM_INFO_SAKTHAN] = SignMeta(TerminalSignLayers.TERM_INFO_SAKTHAN, "BUS_BOARD", "SAKTHAN", "ശക്തൻ ലൈവ് ഡിപ്പാർച്ചർ | SAKTHAN MUNICIPAL LED", false)
-        m[TerminalSignLayers.TERM_INFO_VADAKKE] = SignMeta(TerminalSignLayers.TERM_INFO_VADAKKE, "BUS_BOARD", "SWARAJ", "വടക്കേ സ്റ്റാൻഡ് ലൈവ് | VADAKKE ENQUIRY LED", false)
-        m[TerminalSignLayers.TERM_INFO_SHORANUR] = SignMeta(TerminalSignLayers.TERM_INFO_SHORANUR, "RAIL_BOARD", "SHORANUR", "ഷൊർണ്ണൂർ ട്രെയിൻ-ബസ് | SHORANUR SRR TRAIN TIMINGS", false)
+        m[TerminalSignLayers.TERM_INFO_TRIPRAYAR] = SignMeta(TerminalSignLayers.TERM_INFO_TRIPRAYAR, "BUS_BOARD", "TRIPRAYAR", "TRIPRAYAR DEPARTURES", false)
+        m[TerminalSignLayers.TERM_INFO_CHAVAKKAD] = SignMeta(TerminalSignLayers.TERM_INFO_CHAVAKKAD, "BUS_BOARD", "CHAVAKKAD", "CHAVAKKAD DEPARTURES", false)
+        m[TerminalSignLayers.TERM_INFO_CHALAKUDY] = SignMeta(TerminalSignLayers.TERM_INFO_CHALAKUDY, "BUS_BOARD", "CHALAKUDY", "CHALAKUDY ATHIRAPPILLY LED", false)
+        m[TerminalSignLayers.TERM_INFO_GURUVAYUR] = SignMeta(TerminalSignLayers.TERM_INFO_GURUVAYUR, "BUS_BOARD", "GURUVAYUR", "GURUVAYUR PILGRIM LED", false)
+        m[TerminalSignLayers.TERM_INFO_SAKTHAN] = SignMeta(TerminalSignLayers.TERM_INFO_SAKTHAN, "BUS_BOARD", "SAKTHAN", "SAKTHAN MUNICIPAL LED", false)
+        m[TerminalSignLayers.TERM_INFO_VADAKKE] = SignMeta(TerminalSignLayers.TERM_INFO_VADAKKE, "BUS_BOARD", "SWARAJ", "VADAKKE ENQUIRY LED", false)
+        m[TerminalSignLayers.TERM_INFO_SHORANUR] = SignMeta(TerminalSignLayers.TERM_INFO_SHORANUR, "RAIL_BOARD", "SHORANUR", "SHORANUR SRR TRAIN TIMINGS", false)
 
-        m[TerminalSignLayers.TERM_ENTRY_BOARD] = SignMeta(TerminalSignLayers.TERM_ENTRY_BOARD, "CIVIC", "ALL", "ബസ് പ്രവേശനം | BUS ENTRY ONLY • ONE WAY", true)
-        m[TerminalSignLayers.TERM_EXIT_BOARD] = SignMeta(TerminalSignLayers.TERM_EXIT_BOARD, "CIVIC", "ALL", "ബസ് പുറത്തേക്ക് | BUS EXIT ONLY • NO ENTRY", true)
-        m[TerminalSignLayers.TERM_ENQUIRY_TIMEKEEPER] = SignMeta(TerminalSignLayers.TERM_ENQUIRY_TIMEKEEPER, "CIVIC", "ALL", "അന്വേഷണം & ടൈംകീപ്പർ | ENQUIRY & TIMEKEEPER", true)
-        m[TerminalSignLayers.TERM_WAITING_HALL_TICKET] = SignMeta(TerminalSignLayers.TERM_WAITING_HALL_TICKET, "CIVIC", "ALL", "വിശ്രമമുറി & ടിക്കറ്റ് | WAITING HALL & TICKET COUNTER", true)
-        m[TerminalSignLayers.TERM_TOILETS_WATER] = SignMeta(TerminalSignLayers.TERM_TOILETS_WATER, "CIVIC", "ALL", "ശൗചാലയം & കുടിവെള്ളം | TOILETS & DRINKING WATER", true)
-        m[TerminalSignLayers.TERM_RULES_BOARD] = SignMeta(TerminalSignLayers.TERM_RULES_BOARD, "CIVIC", "ALL", "ബസ് സ്റ്റാൻഡ് നിയമങ്ങൾ | TERMINAL RULES • 15 KM/H", true)
-        m[TerminalSignLayers.TERM_AUTO_TAXI_STAND] = SignMeta(TerminalSignLayers.TERM_AUTO_TAXI_STAND, "CIVIC", "ALL", "ഓട്ടോ & ടാക്സി സ്റ്റാൻഡ് | AUTO & TAXI STAND", true)
-        m[TerminalSignLayers.TERM_TWO_WHEELER_PARKING] = SignMeta(TerminalSignLayers.TERM_TWO_WHEELER_PARKING, "CIVIC", "ALL", "ഇരുചക്ര പാർക്കിംഗ് | TWO-WHEELER PARKING", true)
-        m[TerminalSignLayers.TERM_FOB_RAIL_LINK] = SignMeta(TerminalSignLayers.TERM_FOB_RAIL_LINK, "RAIL_BOARD", "SHORANUR", "റെയിൽവേ നടപ്പാലം | FOOT OVERBRIDGE TO SHORANUR JN", true)
+        m[TerminalSignLayers.TERM_ENTRY_BOARD] = SignMeta(TerminalSignLayers.TERM_ENTRY_BOARD, "CIVIC", "ALL", "ENTRY", true)
+        m[TerminalSignLayers.TERM_EXIT_BOARD] = SignMeta(TerminalSignLayers.TERM_EXIT_BOARD, "CIVIC", "ALL", "EXIT", true)
+        m[TerminalSignLayers.TERM_ENQUIRY_TIMEKEEPER] = SignMeta(TerminalSignLayers.TERM_ENQUIRY_TIMEKEEPER, "CIVIC", "ALL", "ENQUIRY & TIMEKEEPER", true)
+        m[TerminalSignLayers.TERM_WAITING_HALL_TICKET] = SignMeta(TerminalSignLayers.TERM_WAITING_HALL_TICKET, "CIVIC", "ALL", "WAITING HALL & TICKET COUNTER", true)
+        m[TerminalSignLayers.TERM_TOILETS_WATER] = SignMeta(TerminalSignLayers.TERM_TOILETS_WATER, "CIVIC", "ALL", "TOILETS & DRINKING WATER", true)
+        m[TerminalSignLayers.TERM_RULES_BOARD] = SignMeta(TerminalSignLayers.TERM_RULES_BOARD, "CIVIC", "ALL", "TERMINAL RULES • 15 KM/H", true)
+        m[TerminalSignLayers.TERM_AUTO_TAXI_STAND] = SignMeta(TerminalSignLayers.TERM_AUTO_TAXI_STAND, "CIVIC", "ALL", "PASSENGER CONCOURSE & LOUNGE", true)
+        m[TerminalSignLayers.TERM_TWO_WHEELER_PARKING] = SignMeta(TerminalSignLayers.TERM_TWO_WHEELER_PARKING, "CIVIC", "ALL", "SMART CARD & E-TICKET DESK", true)
+        m[TerminalSignLayers.TERM_FOB_RAIL_LINK] = SignMeta(TerminalSignLayers.TERM_FOB_RAIL_LINK, "RAIL_BOARD", "SHORANUR", "FOOT OVERBRIDGE TO SHORANUR JN", true)
 
         for (bay in 1..10) {
             val layer = TerminalSignLayers.TERM_BAY_POLE_1 + (bay - 1)
-            m[layer] = SignMeta(layer, "BUS_BOARD", "ALL", "ബേ $bay | BAY $bay", true)
+            m[layer] = SignMeta(layer, "BUS_BOARD", "ALL", "BAY $bay", true)
         }
 
-        m[TerminalSignLayers.TERM_SHOP_TEA] = SignMeta(TerminalSignLayers.TERM_SHOP_TEA, "SHOP", "ALL", "ചായക്കട & പലഹാരം | TEA & SNACKS", true)
-        m[TerminalSignLayers.TERM_SHOP_BAKERY] = SignMeta(TerminalSignLayers.TERM_SHOP_BAKERY, "SHOP", "ALL", "ബേക്കറി & സ്നാക്സ് | SNACKS & BAKERY", true)
-        m[TerminalSignLayers.TERM_SHOP_NEWS] = SignMeta(TerminalSignLayers.TERM_SHOP_NEWS, "SHOP", "ALL", "പത്രം & ബുക്സ് | NEWSPAPER & BOOKS", true)
-        m[TerminalSignLayers.TERM_SHOP_FRUITS] = SignMeta(TerminalSignLayers.TERM_SHOP_FRUITS, "SHOP", "ALL", "ഫ്രഷ് ഫ്രൂട്ട് സ്റ്റാൾ | FRUIT STALL", true)
-        m[TerminalSignLayers.TERM_SHOP_TICKET] = SignMeta(TerminalSignLayers.TERM_SHOP_TICKET, "CIVIC", "ALL", "ടിക്കറ്റ് & അന്വേഷണം | TICKET & ENQUIRY", true)
-        m[TerminalSignLayers.TERM_SHOP_COOLBAR] = SignMeta(TerminalSignLayers.TERM_SHOP_COOLBAR, "SHOP", "ALL", "കൂൾബാർ & ജ്യൂസ് | COOLBAR & JUICE", true)
-        m[TerminalSignLayers.TERM_SHOP_PARCEL] = SignMeta(TerminalSignLayers.TERM_SHOP_PARCEL, "SHOP", "ALL", "പാർസൽ & ലഗേജ് | PARCEL COUNTER", true)
+        m[TerminalSignLayers.TERM_SHOP_TEA] = SignMeta(TerminalSignLayers.TERM_SHOP_TEA, "SHOP", "ALL", "TEA & SNACKS", true)
+        m[TerminalSignLayers.TERM_SHOP_BAKERY] = SignMeta(TerminalSignLayers.TERM_SHOP_BAKERY, "SHOP", "ALL", "SNACKS & BAKERY", true)
+        m[TerminalSignLayers.TERM_SHOP_NEWS] = SignMeta(TerminalSignLayers.TERM_SHOP_NEWS, "SHOP", "ALL", "NEWSPAPER & BOOKS", true)
+        m[TerminalSignLayers.TERM_SHOP_FRUITS] = SignMeta(TerminalSignLayers.TERM_SHOP_FRUITS, "SHOP", "ALL", "FRUIT STALL", true)
+        m[TerminalSignLayers.TERM_SHOP_TICKET] = SignMeta(TerminalSignLayers.TERM_SHOP_TICKET, "CIVIC", "ALL", "TICKET & ENQUIRY", true)
+        m[TerminalSignLayers.TERM_SHOP_COOLBAR] = SignMeta(TerminalSignLayers.TERM_SHOP_COOLBAR, "SHOP", "ALL", "COOLBAR & JUICE", true)
+        m[TerminalSignLayers.TERM_SHOP_PARCEL] = SignMeta(TerminalSignLayers.TERM_SHOP_PARCEL, "SHOP", "ALL", "PARCEL COUNTER", true)
     }
 
     fun uploadAllTerminalLayers(
@@ -385,27 +385,21 @@ internal object TerminalSignBaker {
             uploadLayer(spec.layer)
         }
 
-        // 9 Operational & Facility Boards (131..139)
+        // 9 Operational & Facility Boards (131..139) — English-only; ENTRY & EXIT show solely ENTRY / EXIT
         drawScaled {
-            drawFacilityBoard(
-                canvas, malFont, boldEngFont,
+            drawSimpleGateBoard(
+                canvas, boldEngFont,
                 bgTop = 0xFF0E6B34.toInt(), bgBot = 0xFF08421F.toInt(),
-                badgeCol = 0xFFFFE14D.toInt(), badgeText = "ONE WAY  →",
-                malTitle = "ബസ് പ്രവേശനം",
-                engTitle = "BUS ENTRY",
-                subLine = "BUSES ONLY • MAX SPEED 15 KM/H • FOLLOW BAY ARROWS"
+                label = "ENTRY"
             )
         }
         uploadLayer(TerminalSignLayers.TERM_ENTRY_BOARD)
 
         drawScaled {
-            drawFacilityBoard(
-                canvas, malFont, boldEngFont,
+            drawSimpleGateBoard(
+                canvas, boldEngFont,
                 bgTop = 0xFFB52B14.toInt(), bgBot = 0xFF701809.toInt(),
-                badgeCol = 0xFFFFD84A.toInt(), badgeText = "EXIT ONLY  ↗",
-                malTitle = "ബസ് പുറത്തേക്ക്",
-                engTitle = "BUS EXIT",
-                subLine = "NO ENTRY FROM THIS GATE • STOP AT MAIN ROAD JUNCTION"
+                label = "EXIT"
             )
         }
         uploadLayer(TerminalSignLayers.TERM_EXIT_BOARD)
@@ -461,11 +455,11 @@ internal object TerminalSignBaker {
         drawScaled {
             drawFacilityBoard(
                 canvas, malFont, boldEngFont,
-                bgTop = 0xFF282828.toInt(), bgBot = 0xFF141414.toInt(),
-                badgeCol = 0xFFF4C526.toInt(), badgeText = "PREPAID",
-                malTitle = "ഓട്ടോ & ടാക്സി സ്റ്റാൻഡ്",
-                engTitle = "AUTO & TAXI STAND",
-                subLine = "METERED KERALA AUTO RICKSHAW • TOURIST TAXI BAY"
+                bgTop = 0xFF1E293B.toInt(), bgBot = 0xFF0F172A.toInt(),
+                badgeCol = 0xFFF4C526.toInt(), badgeText = "CONCOURSE",
+                malTitle = "യാത്രക്കാരുടെ ലോഞ്ച് & കഫേ",
+                engTitle = "PASSENGER CONCOURSE & LOUNGE",
+                subLine = "AIR-CONDITIONED WAITING AREA • RETAIL • CONTROL ROOM"
             )
         }
         uploadLayer(TerminalSignLayers.TERM_AUTO_TAXI_STAND)
@@ -474,10 +468,10 @@ internal object TerminalSignBaker {
             drawFacilityBoard(
                 canvas, malFont, boldEngFont,
                 bgTop = 0xFF1E4C7A.toInt(), bgBot = 0xFF102A45.toInt(),
-                badgeCol = 0xFFB8E6FF.toInt(), badgeText = "P • 2W",
-                malTitle = "ഇരുചക്ര വാഹന പാർക്കിംഗ്",
-                engTitle = "TWO-WHEELER PARKING",
-                subLine = "SCOOTER & MOTORCYCLE PAID STAND • OUTSIDE BUS APRON"
+                badgeCol = 0xFFB8E6FF.toInt(), badgeText = "E-TICKET",
+                malTitle = "സ്മാർട്ട് കാർഡ് & റിസർവേഷൻ",
+                engTitle = "SMART CARD & E-TICKET DESK",
+                subLine = "ONLINE RESERVATION • PASSES • AUTOMATED KIOSK"
             )
         }
         uploadLayer(TerminalSignLayers.TERM_TWO_WHEELER_PARKING)
@@ -691,26 +685,18 @@ internal object TerminalSignBaker {
             }
         }
 
-        // Large Malayalam title
+        // Bold centered English title (English-only)
         p.textAlign = Paint.Align.CENTER
-        p.typeface = malFont
-        p.isFakeBoldText = true
-        p.color = spec.accentBar
-        p.textSize = 44f
-        drawFittedCentered(canvas, spec.malTitle, TEX_W * 0.5f, 94f, TEX_W - 60f, p)
-        p.isFakeBoldText = false
-
-        // Bold English title
         p.typeface = boldEngFont
         p.color = spec.textCol
-        p.textSize = 48f
-        drawFittedCentered(canvas, spec.engTitle, TEX_W * 0.5f, 162f, TEX_W - 56f, p)
+        p.textSize = 54f
+        drawFittedCentered(canvas, spec.engTitle, TEX_W * 0.5f, 138f, TEX_W - 56f, p)
 
         // Subtitle strip
         p.typeface = cleanEngFont
         p.color = 0xFFFFF2C2.toInt()
-        p.textSize = 20f
-        drawFittedCentered(canvas, spec.subLine, TEX_W * 0.5f, 214f, TEX_W - 52f, p)
+        p.textSize = 22f
+        drawFittedCentered(canvas, spec.subLine, TEX_W * 0.5f, 198f, TEX_W - 52f, p)
     }
 
     private fun drawRouteBoard(
@@ -724,7 +710,7 @@ internal object TerminalSignBaker {
         canvas.drawRect(0f, 0f, TEX_W.toFloat(), TEX_H.toFloat(), p)
 
         p.color = spec.headerBg
-        canvas.drawRect(0f, 0f, TEX_W.toFloat(), 86f, p)
+        canvas.drawRect(0f, 0f, TEX_W.toFloat(), 76f, p)
 
         p.style = Paint.Style.STROKE
         p.strokeWidth = 5f
@@ -733,31 +719,25 @@ internal object TerminalSignBaker {
 
         p.style = Paint.Style.FILL
         p.textAlign = Paint.Align.CENTER
-        p.typeface = malFont
-        p.isFakeBoldText = true
-        p.color = spec.headerText
-        p.textSize = 27f
-        drawFittedCentered(canvas, spec.headerMal, TEX_W * 0.5f, 36f, TEX_W - 30f, p, shadow = false)
-        p.isFakeBoldText = false
-
         p.typeface = boldEngFont
-        p.textSize = 30f
-        drawFittedCentered(canvas, spec.headerEng, TEX_W * 0.5f, 74f, TEX_W - 30f, p, shadow = false)
+        p.color = spec.headerText
+        p.textSize = 34f
+        drawFittedCentered(canvas, spec.headerEng, TEX_W * 0.5f, 52f, TEX_W - 30f, p, shadow = false)
 
         // Divider hairlines
         p.color = Color.argb(95, 255, 255, 255)
-        canvas.drawRect(18f, 140f, TEX_W - 18f, 142f, p)
-        canvas.drawRect(18f, 196f, TEX_W - 18f, 198f, p)
+        canvas.drawRect(18f, 136f, TEX_W - 18f, 138f, p)
+        canvas.drawRect(18f, 194f, TEX_W - 18f, 196f, p)
 
         p.typeface = boldEngFont
         p.color = Color.WHITE
         p.textSize = 23f
-        drawFittedCentered(canvas, spec.row1, TEX_W * 0.5f, 126f, TEX_W - 32f, p)
-        drawFittedCentered(canvas, spec.row2, TEX_W * 0.5f, 182f, TEX_W - 32f, p)
+        drawFittedCentered(canvas, spec.row1, TEX_W * 0.5f, 120f, TEX_W - 32f, p)
+        drawFittedCentered(canvas, spec.row2, TEX_W * 0.5f, 178f, TEX_W - 32f, p)
 
         p.color = 0xFFFFEE99.toInt()
         p.textSize = 20f
-        drawFittedCentered(canvas, spec.row3, TEX_W * 0.5f, 232f, TEX_W - 32f, p)
+        drawFittedCentered(canvas, spec.row3, TEX_W * 0.5f, 230f, TEX_W - 32f, p)
     }
 
     private fun drawLedInfoBoard(
@@ -774,22 +754,15 @@ internal object TerminalSignBaker {
         p.color = 0xFF0A0E12.toInt()
         canvas.drawRoundRect(RectF(12f, 12f, TEX_W - 12f, TEX_H - 12f), 8f, 8f, p)
 
-        // Top header bar inside LED panel
+        // Top header bar inside LED panel (English-only)
         p.color = 0xFF14202C.toInt()
-        canvas.drawRect(18f, 18f, TEX_W - 18f, 82f, p)
+        canvas.drawRect(18f, 18f, TEX_W - 18f, 76f, p)
 
         p.textAlign = Paint.Align.CENTER
-        p.typeface = malFont
-        p.isFakeBoldText = true
-        p.color = spec.ledTint
-        p.textSize = 24f
-        drawFittedCentered(canvas, spec.headerMal, TEX_W * 0.5f, 46f, TEX_W - 44f, p, shadow = false)
-        p.isFakeBoldText = false
-
         p.typeface = boldEngFont
-        p.color = Color.WHITE
-        p.textSize = 22f
-        drawFittedCentered(canvas, spec.headerEng, TEX_W * 0.5f, 74f, TEX_W - 44f, p, shadow = false)
+        p.color = spec.ledTint
+        p.textSize = 26f
+        drawFittedCentered(canvas, spec.headerEng, TEX_W * 0.5f, 58f, TEX_W - 44f, p, shadow = false)
 
         // Glowing LED departure rows
         p.textAlign = Paint.Align.LEFT
@@ -797,10 +770,35 @@ internal object TerminalSignBaker {
         p.isFakeBoldText = true
         p.color = spec.ledTint
         p.textSize = 22f
-        drawFittedLeft(canvas, spec.line1, 26f, 128f, TEX_W - 52f, p)
-        drawFittedLeft(canvas, spec.line2, 26f, 174f, TEX_W - 52f, p)
+        drawFittedLeft(canvas, spec.line1, 26f, 124f, TEX_W - 52f, p)
+        drawFittedLeft(canvas, spec.line2, 26f, 172f, TEX_W - 52f, p)
         p.color = 0xFF9CFFD0.toInt()
         drawFittedLeft(canvas, spec.line3, 26f, 220f, TEX_W - 52f, p)
+    }
+
+    private fun drawSimpleGateBoard(
+        canvas: Canvas,
+        boldEngFont: Typeface,
+        bgTop: Int,
+        bgBot: Int,
+        label: String
+    ) {
+        val p = Paint(PAINT_FLAGS)
+        p.shader = LinearGradient(0f, 0f, 0f, TEX_H.toFloat(), bgTop, bgBot, Shader.TileMode.CLAMP)
+        canvas.drawRect(0f, 0f, TEX_W.toFloat(), TEX_H.toFloat(), p)
+        p.shader = null
+
+        p.style = Paint.Style.STROKE
+        p.strokeWidth = 8f
+        p.color = Color.WHITE
+        canvas.drawRoundRect(RectF(12f, 12f, TEX_W - 12f, TEX_H - 12f), 14f, 14f, p)
+
+        p.style = Paint.Style.FILL
+        p.textAlign = Paint.Align.CENTER
+        p.typeface = boldEngFont
+        p.color = Color.WHITE
+        p.textSize = 128f
+        drawFittedCentered(canvas, label, TEX_W * 0.5f, 172f, TEX_W - 56f, p, shadow = true)
     }
 
     private fun drawFacilityBoard(
@@ -832,28 +830,21 @@ internal object TerminalSignBaker {
         // Top badge pill
         p.style = Paint.Style.FILL
         p.color = badgeCol
-        canvas.drawRoundRect(RectF(146f, 20f, TEX_W - 146f, 56f), 16f, 16f, p)
+        canvas.drawRoundRect(RectF(146f, 24f, TEX_W - 146f, 64f), 18f, 18f, p)
         p.textAlign = Paint.Align.CENTER
         p.typeface = boldEngFont
         p.color = if (darkText) Color.WHITE else 0xFF14181E.toInt()
-        p.textSize = 23f
-        drawFittedCentered(canvas, badgeText, TEX_W * 0.5f, 46f, 200f, p, shadow = false)
-
-        p.typeface = malFont
-        p.isFakeBoldText = true
-        p.color = secondaryText
-        p.textSize = 36f
-        drawFittedCentered(canvas, malTitle, TEX_W * 0.5f, 114f, TEX_W - 44f, p, shadow = !darkText)
-        p.isFakeBoldText = false
+        p.textSize = 24f
+        drawFittedCentered(canvas, badgeText, TEX_W * 0.5f, 52f, 200f, p, shadow = false)
 
         p.typeface = boldEngFont
         p.color = primaryText
-        p.textSize = 44f
-        drawFittedCentered(canvas, engTitle, TEX_W * 0.5f, 174f, TEX_W - 44f, p, shadow = !darkText)
+        p.textSize = 52f
+        drawFittedCentered(canvas, engTitle, TEX_W * 0.5f, 146f, TEX_W - 44f, p, shadow = !darkText)
 
         p.color = secondaryText
-        p.textSize = 19f
-        drawFittedCentered(canvas, subLine, TEX_W * 0.5f, 222f, TEX_W - 44f, p, shadow = !darkText)
+        p.textSize = 21f
+        drawFittedCentered(canvas, subLine, TEX_W * 0.5f, 212f, TEX_W - 44f, p, shadow = !darkText)
     }
 
     private fun drawBayPoleSign(
@@ -866,7 +857,6 @@ internal object TerminalSignBaker {
         p.color = 0xFF20364D.toInt()
         canvas.drawRect(0f, 0f, TEX_W.toFloat(), TEX_H.toFloat(), p)
 
-        // Weathered white border & top header band
         p.style = Paint.Style.STROKE
         p.strokeWidth = 8f
         p.color = 0xFFE6E3D8.toInt()
@@ -874,19 +864,16 @@ internal object TerminalSignBaker {
 
         p.style = Paint.Style.FILL
         p.color = 0xFFD9C074.toInt()
-        canvas.drawRect(18f, 18f, TEX_W - 18f, 82f, p)
+        canvas.drawRect(18f, 18f, TEX_W - 18f, 68f, p)
 
         p.textAlign = Paint.Align.CENTER
-        p.typeface = malFont
-        p.isFakeBoldText = true
-        p.color = 0xFF1A222B.toInt()
-        p.textSize = 38f
-        drawFittedCentered(canvas, "ബേ $bayNumber", TEX_W * 0.5f, 64f, TEX_W - 60f, p, shadow = false)
-        p.isFakeBoldText = false
-
         p.typeface = boldEngFont
+        p.color = 0xFF1A222B.toInt()
+        p.textSize = 30f
+        drawFittedCentered(canvas, "BOARDING BAY", TEX_W * 0.5f, 54f, TEX_W - 60f, p, shadow = false)
+
         p.color = 0xFFF2F0E8.toInt()
-        p.textSize = 96f
+        p.textSize = 112f
         drawFittedCentered(canvas, "BAY $bayNumber", TEX_W * 0.5f, 198f, TEX_W - 50f, p, shadow = true)
     }
 
@@ -920,17 +907,10 @@ internal object TerminalSignBaker {
         }
 
         p.textAlign = Paint.Align.CENTER
-        p.typeface = malFont
-        p.isFakeBoldText = true
-        p.color = accent
-        p.textSize = 48f
-        drawFittedCentered(canvas, malTitle, TEX_W * 0.5f, 104f, TEX_W - 52f, p, shadow = true)
-        p.isFakeBoldText = false
-
         p.typeface = boldEngFont
         p.color = 0xFFF2EFE6.toInt()
-        p.textSize = 54f
-        drawFittedCentered(canvas, engTitle, TEX_W * 0.5f, 196f, TEX_W - 52f, p, shadow = true)
+        p.textSize = 64f
+        drawFittedCentered(canvas, engTitle, TEX_W * 0.5f, 150f, TEX_W - 52f, p, shadow = true)
     }
 
     private fun fitPaint(text: String, maxW: Float, paint: Paint) {

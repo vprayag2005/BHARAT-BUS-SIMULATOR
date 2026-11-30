@@ -170,24 +170,6 @@ internal class TerminalBuildContext(
                 yawRad
             )
         }
-
-        // Waiting passengers & commuters distributed naturally on the boarding platform
-        val paxModels = arrayOf(
-            TerminalCommonElementsBuilder.MODEL_PASSENGER_M,
-            TerminalCommonElementsBuilder.MODEL_PASSENGER_F,
-            TerminalCommonElementsBuilder.MODEL_PASSENGER_M2,
-            TerminalCommonElementsBuilder.MODEL_VENDOR
-        )
-        for (p in 0 until commuterCount) {
-            val frac = (p + 0.5f) / commuterCount.toFloat()
-            val along = (frac - 0.5f) * (lengthM - 3.0f)
-            val lat = -0.7f + ((p * 37 + seed * 13) % 10) * 0.22f
-            val px = originX + dirX * along + normalX * lat
-            val pz = originZ + dirZ * along + normalZ * lat
-            val pYaw = yawRad + (((p * 53 + seed) % 7) - 3) * 0.18f
-            val tint = 0.88f + ((p * 19 + seed) % 5) * 0.05f
-            place(paxModels[(p + seed) % paxModels.size], px, pz, pYaw, tintR = tint, tintG = 0.96f, tintB = 1.04f - (p % 3) * 0.06f)
-        }
     }
 
     /**

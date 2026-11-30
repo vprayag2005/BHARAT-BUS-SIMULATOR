@@ -111,8 +111,8 @@ data class SimUiState(
     val roads: List<ThrissurOsmRoad> = emptyList(),
     val activeRoadIndex: Int = 1, // Default: Sakthan Terminal -> Back Exit -> Boundary Road -> Swaraj Round
     val parkedBayNumber: Int = 1,
-    val busPos: Vec3 = Vec3(-19.75f, 0.06f, -181.5f),
-    val busHeadingRad: Float = 0f, // 0f = +Z (North out of bus bay into Sakthan courtyard)
+    val busPos: Vec3 = Vec3(17.9f, 0.06f, -167.7f),
+    val busHeadingRad: Float = 0f, // 0f = +Z (North out of bus bay into Sakthan circulation lane)
     val speedKmh: Float = 0f,
     val signedSpeedMps: Float = 0f, // Positive = forward, Negative = reverse
     val gear: TransmissionGear = TransmissionGear.Drive,
@@ -144,8 +144,8 @@ data class SimUiState(
     val smoothedOrbitYawDeg: Float = 0f,
     val smoothedOrbitPitchDeg: Float = 0f,
     val camFollowYawRad: Float = 0f,
-    val camFocusPos: Vec3 = Vec3(-19.75f, 2.08f, -178.30f),
-    val camEyePos: Vec3 = Vec3(-19.75f, 3.84f, -191.18f),
+    val camFocusPos: Vec3 = Vec3(17.9f, 2.08f, -164.50f),
+    val camEyePos: Vec3 = Vec3(17.9f, 3.84f, -177.38f),
     val cameraFovDeg: Float = CINEMATIC_FOLLOW_FOV_DEG,
     val minimapZoom: Float = 1.0f,
     val walletInr: Int = 4500,
