@@ -5,15 +5,22 @@ import com.bharatbussim.game.model.ImpactMaterial
 import com.bharatbussim.game.model.ObbObstacleInput
 import com.bharatbussim.game.model.RoadFrame
 import com.bharatbussim.game.model.ThrissurCollisionSystem
+import com.bharatbussim.game.model.ThrissurGeoConstants
+import com.bharatbussim.game.model.ThrissurLaneLayout
 import com.bharatbussim.game.model.ThrissurOsmRoad
 import com.bharatbussim.game.model.ThrissurRoadRepository
 import com.bharatbussim.game.model.Vec3
 import com.bharatbussim.game.scenery.KeralaGroundClutterProvider
+import com.bharatbussim.game.scenery.KeralaGroundHeightSampler
+import com.bharatbussim.game.scenery.KeralaTreeCorridorProvider
+import com.bharatbussim.game.scenery.KeralaWorldSceneryProvider
+import com.bharatbussim.game.ui.KeralaMedianAndServiceBuilder
 import com.bharatbussim.game.ui.KeralaRoadMeshBuilder
 import com.bharatbussim.game.ui.ShoranurRailwaySystem
 import com.bharatbussim.game.ui.ThrissurFuelStationSystem
 import com.bharatbussim.game.ui.Zone3Nh544SouthRenderer
 import com.bharatbussim.game.ui.Zone5Nh66CoastalRenderer
+import com.bharatbussim.game.ui.parseHinoRealIndexedMesh
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -22,8 +29,12 @@ import org.junit.Assert.fail
 import org.junit.BeforeClass
 import org.junit.Test
 import java.io.File
+import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.floor
+import kotlin.math.sin
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
@@ -385,7 +396,7 @@ class RoadNetworkValidationTest {
 
             val packed = v[i + 11]
             val matId = kotlin.math.floor((packed + 0.5f) / 16.0f).toInt()
-            if (matId !in 0..9) {
+            if (matId !in 0..KeralaRoadMeshBuilder.MAT_TERMINAL_THRESHOLD) {
                 badMatIds++
             } else {
                 matCounts[matId]++
@@ -397,6 +408,23 @@ class RoadNetworkValidationTest {
         assertEquals("Found non-unit vertex normals", 0, badNormals)
         assertEquals("Found out-of-range packed material IDs", 0, badMatIds)
 
+        var opposingWinding = 0
+        for (tri in v.indices step fpv * 3) {
+            val b = tri + fpv
+            val c = b + fpv
+            val ax = v[b] - v[tri]
+            val ay = v[b + 1] - v[tri + 1]
+            val az = v[b + 2] - v[tri + 2]
+            val bx = v[c] - v[tri]
+            val by = v[c + 1] - v[tri + 1]
+            val bz = v[c + 2] - v[tri + 2]
+            val winding = (ay * bz - az * by) * v[tri + 3] +
+                (az * bx - ax * bz) * v[tri + 4] + (ax * by - ay * bx) * v[tri + 5]
+            if (winding < 0f) opposingWinding++
+        }
+        assertEquals("Road triangle winding contradicts its normal", 0, opposingWinding)
+        assertTrue("Expected tactile crossing strips", matCounts[KeralaRoadMeshBuilder.MAT_TACTILE] > 0)
+
         // Confirm every major road material category was actually generated
         assertTrue("Expected asphalt vertices", matCounts[KeralaRoadMeshBuilder.MAT_ASPHALT] > 10_000)
         assertTrue("Expected road paint marking vertices", matCounts[KeralaRoadMeshBuilder.MAT_PAINT] > 2_000)
@@ -406,6 +434,147 @@ class RoadNetworkValidationTest {
         assertTrue("Expected rural laterite shoulder vertices", matCounts[KeralaRoadMeshBuilder.MAT_LATERITE_SHOULDER] > 2_000)
         assertTrue("Expected highway median vertices", matCounts[KeralaRoadMeshBuilder.MAT_MEDIAN] > 500)
         assertTrue("Expected speed breaker vertices", matCounts[KeralaRoadMeshBuilder.MAT_SPEED_BREAKER] > 50)
+    }
+
+    @Test
+    fun validateClassificationsAndAuditLaneWidthsAgainstTheCoach() {
+        val assets = sequenceOf(File("src/main/assets"), File("app/src/main/assets"))
+            .first { File(it, "road_types.json").isFile }
+        val config = File(assets, "road_types.json").readText()
+        val classified = Regex(""""(ROAD_[A-Z0-9_]+)"\s*:\s*"([A-Z])"""")
+            .findAll(config).associate { it.groupValues[1] to it.groupValues[2] }
+        assertEquals("Every graph road needs an explicit class", roads.map { it.id }.toSet(), classified.keys)
+
+        val mesh = requireNotNull(parseHinoRealIndexedMesh(File(assets, "hino_rm2_real_mesh.bin").readBytes()))
+        var xMin = Float.POSITIVE_INFINITY
+        var xMax = Float.NEGATIVE_INFINITY
+        for (i in mesh.vertexFloats.indices step 16) {
+            xMin = min(xMin, mesh.vertexFloats[i])
+            xMax = max(xMax, mesh.vertexFloats[i])
+        }
+        val busWidth = xMax - xMin
+        var samples = 0
+        var junctionStations = 0
+        val roadsBelowBusWidth = linkedMapOf<String, Pair<Float, Vec3>>()
+        val junctionsByBranch = ThrissurRoadRepository.getJunctionBellmouths().groupBy { it.branchRoadId }
+        for (road in roads) {
+            assertEquals(road.id, classified[road.id], road.roadClass)
+            val layout = ThrissurLaneLayout(road)
+            val direction = if (layout.oneWayDirection == -1) -1 else 1
+            val totalLanes = layout.lanesPerDirection * if (layout.oneWayDirection == 0) 2 else 1
+            assertEquals(road.id, road.lanes, totalLanes)
+            assertTrue("Road has no usable lanes: ${road.id}", layout.lanesPerDirection >= 1)
+
+            val junctions = junctionsByBranch[road.id].orEmpty()
+            val from = junctions.filter { it.isBranchStart && it.bThroatIdx >= 0 }.maxOfOrNull { it.bThroatIdx } ?: 0
+            val to = junctions.filter { !it.isBranchStart && it.bThroatIdx >= 0 }.minOfOrNull { it.bThroatIdx }
+                ?: road.frames.lastIndex
+            var nextStation = 0f
+            for (i in 0 until road.frames.lastIndex) {
+                val a = road.frames[i]
+                val b = road.frames[i + 1]
+                val dist = b.cumulativeDist - a.cumulativeDist
+                if (dist <= 0f) continue
+                val availableA = abs(layout.boundary(a, direction, 1f) - layout.boundary(a, direction, 0f))
+                val availableB = abs(layout.boundary(b, direction, 1f) - layout.boundary(b, direction, 0f))
+                val laneWidthA = availableA / layout.lanesAt(a)
+                val laneWidthB = availableB / layout.lanesAt(b)
+                val junctionCore = i !in from until to || (
+                    a.centerCovered && a.leftEdgeCovered && a.rightEdgeCovered &&
+                        b.centerCovered && b.leftEdgeCovered && b.rightEdgeCovered
+                    )
+                while (nextStation <= b.cumulativeDist) {
+                    val t = (nextStation - a.cumulativeDist) / dist
+                    val laneWidth = laneWidthA + (laneWidthB - laneWidthA) * t
+                    if (junctionCore) {
+                        junctionStations++
+                    } else if (laneWidth < busWidth && laneWidth < (roadsBelowBusWidth[road.id]?.first ?: busWidth)) {
+                        roadsBelowBusWidth[road.id] = laneWidth to (a.pos + (b.pos - a.pos) * t)
+                    }
+                    samples++
+                    nextStation += 1f
+                }
+            }
+        }
+        println(String.format(Locale.US, "Road width audit: %d roads, %d stations (%d junction core), coach width %.4f m", roads.size, samples, junctionStations, busWidth))
+        roadsBelowBusWidth.forEach { (id, measurement) ->
+            val (width, pos) = measurement
+            println(String.format(Locale.US, "Lane narrower than coach: %s %.4f m at X %.1f Z %.1f", id, width, pos.x, pos.z))
+        }
+        assertTrue("Expected both open carriageway and trimmed junction stations", samples > junctionStations && junctionStations > 0)
+        assertTrue("Painted lanes narrower than the coach: $roadsBelowBusWidth", roadsBelowBusWidth.isEmpty())
+    }
+
+    @Test
+    fun auditInstancedSceneryAgainstTheCoachClearanceEnvelope() {
+        val assets = sequenceOf(File("src/main/assets"), File("app/src/main/assets"))
+            .first { File(it, "hino_rm2_real_mesh.bin").isFile }
+        val mesh = requireNotNull(parseHinoRealIndexedMesh(File(assets, "hino_rm2_real_mesh.bin").readBytes()))
+        var zMin = Float.POSITIVE_INFINITY
+        var zMax = Float.NEGATIVE_INFINITY
+        var roof = Float.NEGATIVE_INFINITY
+        for (i in mesh.vertexFloats.indices step 16) {
+            zMin = min(zMin, mesh.vertexFloats[i + 2])
+            zMax = max(zMax, mesh.vertexFloats[i + 2])
+            roof = max(roof, mesh.vertexFloats[i + 1])
+        }
+
+        data class Box(
+            val id: Int, val model: String, val x: Float, val z: Float, val bottom: Float,
+            val top: Float, val halfX: Float, val halfZ: Float, val c: Float, val s: Float
+        )
+        val world = KeralaWorldSceneryProvider.buildContent(roads)
+        val buckets = HashMap<Long, MutableList<Box>>()
+        fun cell(v: Float) = floor(v / 24f).toInt()
+        fun key(x: Int, z: Int) = (x.toLong() shl 32) or (z.toLong() and 0xffffffffL)
+        for ((id, inst) in world.instances.withIndex()) {
+            val asset = world.assets[inst.modelId] ?: continue
+            val scale = inst.scale
+            val lean = hypot(inst.leanX, inst.leanZ) * asset.heightY * scale
+            val hx = max(inst.halfX, asset.halfX * scale * inst.staticWidthScale) + lean
+            val hz = max(inst.halfZ, asset.halfZ * scale) + lean
+            val r = hypot(hx, hz)
+            val box = Box(
+                id, inst.modelId, inst.cx, inst.cz, inst.baseY, inst.baseY + asset.heightY * scale,
+                hx, hz, cos(inst.yawRad), sin(inst.yawRad)
+            )
+            for (x in cell(box.x - r)..cell(box.x + r)) {
+                for (z in cell(box.z - r)..cell(box.z + r)) {
+                    buckets.getOrPut(key(x, z)) { ArrayList() }.add(box)
+                }
+            }
+        }
+
+        val contacts = HashSet<Pair<String, Int>>()
+        val examples = sortedMapOf<String, MutableSet<String>>()
+        var stations = 0
+        val halfLength = (zMax - zMin) * 0.5f
+        for (road in roads) {
+            val frames = road.frames
+            for (metre in 0..frames.last().cumulativeDist.toInt()) {
+                val f = KeralaTreeCorridorProvider.interpolateFrameAtDist(frames, metre.toFloat())
+                val halfWidth = f.halfWidthM
+                val radius = hypot(halfWidth, halfLength)
+                for (x in cell(f.pos.x - radius)..cell(f.pos.x + radius)) {
+                    for (z in cell(f.pos.z - radius)..cell(f.pos.z + radius)) {
+                        for (box in buckets[key(x, z)].orEmpty()) {
+                            if (box.top <= f.pos.y || box.bottom >= f.pos.y + roof) continue
+                            if (KeralaGroundHeightSampler.obbsOverlap2D(
+                                    f.pos.x, f.pos.z, f.right.x, f.right.z, halfWidth, halfLength,
+                                    box.x, box.z, box.c, box.s, box.halfX, box.halfZ, 0f
+                                ) && contacts.add(road.id to box.id)
+                            ) {
+                                examples.getOrPut(road.id) { sortedSetOf() }.add(box.model)
+                            }
+                        }
+                    }
+                }
+                stations++
+            }
+        }
+        println("Paved-corridor scenery audit: $stations stations, ${world.instances.size} instances, ${contacts.size} model/road bounds contacts")
+        examples.forEach { (roadId, models) -> println("$roadId: ${models.joinToString()}") }
+        assertTrue("Expected scenery and road samples in the audit", buckets.isNotEmpty() && stations > 0)
     }
 
     @Test
@@ -486,21 +655,86 @@ class RoadNetworkValidationTest {
         )
         assertFalse("Shoranur Station Entry portal obstructed by ${srrEntryRes.obstacleLabel}", srrEntryRes.hit)
 
-        // 5. All 6 preserved Fuel Station highway entry aprons must be open (zero kerb barrier blocking turn-in)
+        // Check both modelled openings from the edge of the roadside lane to the forecourt.
         val fuelStations = ThrissurFuelStationSystem.ensurePlacements(roads)
-        assertEquals("Expected all 6 preserved Thrissur fuel stations", 6, fuelStations.size)
-        for (st in fuelStations) {
-            // Entry apron throat at local (x = +12.0m, z = -10.0m) in station coordinates
-            val lx = 12.0f
-            val lz = -10.0f
-            val wx = st.cx + lx * st.cosYaw - lz * st.sinYaw
-            val wz = st.cz + lx * st.sinYaw + lz * st.cosYaw
-            val fRes = ThrissurCollisionSystem.resolveBusCollision(Vec3(wx, st.baseY, wz), st.yawRad, 0f, 0f)
-            assertFalse(
-                "Fuel station ${st.id} entry apron at ($wx, $wz) blocked by ${fRes.obstacleLabel} (${fRes.material})",
-                fRes.hit
-            )
+        assertEquals("Expected all 6 fuel stations", 6, fuelStations.size)
+        val vertices = builtMesh.vertexFloats
+        val stride = KeralaRoadMeshBuilder.FLOATS_PER_VERTEX
+        val failures = ArrayList<String>()
+        for (station in fuelStations) {
+            val host = roadById.getValue(station.roadId)
+            val plan = KeralaMedianAndServiceBuilder.getPlan(host)
+            fun edge(frame: RoadFrame): Vec3 {
+                val offset = plan?.serviceOffsetAt(frame.cumulativeDist, station.roadSide, includePlatform = false) ?: 0f
+                return frame.pos + frame.right * (station.roadSide * (frame.halfWidthM + offset))
+            }
+            val asphalt = ArrayList<Int>()
+            for (i in vertices.indices step (stride * 3)) {
+                if (abs(vertices[i + 11]) < 0.1f && hypot(vertices[i] - station.cx, vertices[i + 2] - station.cz) < 50f) {
+                    asphalt.add(i)
+                }
+            }
+            fun paved(point: Vec3): Boolean = asphalt.any { t ->
+                fun side(a: Int, b: Int): Float =
+                    (vertices[b] - vertices[a]) * (point.z - vertices[a + 2]) -
+                        (vertices[b + 2] - vertices[a + 2]) * (point.x - vertices[a])
+                val ab = side(t, t + stride)
+                val bc = side(t + stride, t + 2 * stride)
+                val ca = side(t + 2 * stride, t)
+                minOf(ab, bc, ca) >= -0.005f || maxOf(ab, bc, ca) <= 0.005f
+            }
+
+            for (sign in listOf(-1f, 1f)) {
+                val center = sign * ThrissurFuelStationSystem.DRIVEWAY_CENTER_X
+                val frontage = host.frames.zipWithNext().mapNotNull { (f0, f1) ->
+                    val a = edge(f0)
+                    val b = edge(f1)
+                    val x0 = station.localX(a.x, a.z)
+                    val x1 = station.localX(b.x, b.z)
+                    if (center !in minOf(x0, x1)..maxOf(x0, x1) || abs(x1 - x0) < 1e-4f) null else {
+                        val pos = a + (b - a) * ((center - x0) / (x1 - x0))
+                        station.localZ(pos.x, pos.z)
+                    }
+                }.minByOrNull { abs(it - station.roadsideLocalZ) }
+                if (frontage == null) {
+                    failures.add("${station.id} gate $sign has no roadside join")
+                    continue
+                }
+                val frontZ = ThrissurFuelStationSystem.STATION_FRONT_Z
+                val heading = atan2(-station.sinYaw, station.cosYaw)
+                for (i in 0..8) {
+                    val d = (i + 0.5f) / 9f
+                    val z = frontage + (frontZ - frontage) * d
+                    val point = station.world(center, station.baseY, z)
+                    if (!paved(point)) {
+                        failures.add("${station.id} gate $sign has an unpaved gap at local Z $z")
+                        break
+                    }
+                    val collision = ThrissurCollisionSystem.resolveBusCollision(point, heading, 0f, 0f)
+                    if (collision.hit) {
+                        failures.add("${station.id} gate $sign is blocked at local Z $z by ${collision.obstacleLabel}")
+                        break
+                    }
+                }
+
+                // Sweep a full-size coach through the turn from the roadside lane to the actual gate.
+                val startZ = frontage - 2.2f
+                val radius = frontZ + 1.4f - startZ
+                for (step in 0..16) {
+                    val angle = kotlin.math.PI.toFloat() * 0.5f * step / 16f
+                    val x = center + sign * radius * (1f - sin(angle))
+                    val z = startZ + radius * (1f - cos(angle))
+                    val position = station.world(x, station.baseY, z)
+                    val turnHeading = atan2(-sign * cos(angle), sin(angle)) - station.yawRad
+                    val collision = ThrissurCollisionSystem.resolveBusCollision(position, turnHeading, 0f, 0f)
+                    if (collision.hit) {
+                        failures.add("${station.id} gate $sign turn blocked at ($x, $z) by ${collision.obstacleLabel}")
+                        break
+                    }
+                }
+            }
         }
+        assertTrue(failures.joinToString("\n"), failures.isEmpty())
 
         // 6. Every bellmouth junction throat must be open (zero stray kerb barrier cutting across a turning bus)
         val bellmouths = ThrissurRoadRepository.getJunctionBellmouths()
@@ -587,7 +821,7 @@ class RoadNetworkValidationTest {
                 val totalW = f.halfWidthM * 2f
                 val drivableW = totalW - medianAllowanceM
                 val frameLanes = when {
-                    road.id == "ROAD_SAKTHAN_TO_SWARAJ" && f.cumulativeDist < 52.0f -> 2
+                    road.id == "ROAD_SAKTHAN_TO_SWARAJ" && f.cumulativeDist < ThrissurGeoConstants.SAKTHAN_GATE_APPROACH_M -> 2
                     road.id == "ROAD_SWARAJ_TO_VADAKKE" && f.pos.z >= 175.0f -> 1
                     else -> lanes
                 }
@@ -662,6 +896,31 @@ class RoadNetworkValidationTest {
         if (defects.isNotEmpty()) {
             fail("Platform continuity & curvature defects (${defects.size}):\n" + defects.take(25).joinToString("\n"))
         }
+    }
+
+    @Test
+    fun validate_sakthanOllurInsideFootpathKeepsUsableWidth() {
+        val vertices = builtMesh.vertexFloats
+        val stride = KeralaRoadMeshBuilder.FLOATS_PER_VERTEX
+        val inner = HashMap<Float, Vec3>()
+        val outer = HashMap<Float, Vec3>()
+        for (i in vertices.indices step stride) {
+            val x = vertices[i]
+            val z = vertices[i + 2]
+            if (x !in 37f..43f || z !in -224f..-218f) continue
+            val mat = kotlin.math.floor((vertices[i + 11] + 0.5f) / 16f).toInt()
+            if (mat != KeralaRoadMeshBuilder.MAT_FOOTPATH) continue
+            val point = Vec3(x, vertices[i + 1], z)
+            when (vertices[i + 6]) {
+                0f -> inner[vertices[i + 7]] = point
+                1f -> outer[vertices[i + 7]] = point
+            }
+        }
+        val widths = inner.mapNotNull { (distance, point) ->
+            outer[distance]?.let { (point - it).lengthXZ() }
+        }
+        assertTrue("Expected several platform sections around the marked curve", widths.size >= 12)
+        assertTrue("The marked footpath pinches to ${widths.minOrNull()}m", widths.all { it >= 1.8f })
     }
 
     @Test

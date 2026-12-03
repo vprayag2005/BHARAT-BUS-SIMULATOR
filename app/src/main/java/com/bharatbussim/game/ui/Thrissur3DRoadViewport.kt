@@ -1551,8 +1551,12 @@ internal fun captureBuiltRoadNetwork(roads: List<ThrissurOsmRoad>): KeralaRoadMe
             endCapCount = 0
         )
     }
+    return KeralaRoadMeshBuilder.build(roads, legacyPlaza8FloatVerts = captureLegacyRoadPlazas(roads))
+}
+
+internal fun captureLegacyRoadPlazas(roads: List<ThrissurOsmRoad>): FloatArray {
     // Capture ONLY preserved landmark ground plazas (Shoranur rail ballast, Shoranur station yard,
-    // riverbeds, and Paliyekkara toll PQC overlay); 100% of roads, junctions, kerbs, drains,
+    // riverbeds, and Paliyekkara toll markings); roads, junctions, kerbs, drains,
     // footpaths, shoulders, and markings are generated watertight by KeralaRoadMeshBuilder!
     val recorder = WorldGeometryRecorder(96_000)
     val dummyEye = Vec3(0f, 50f, 0f)
@@ -1589,11 +1593,7 @@ internal fun captureBuiltRoadNetwork(roads: List<ThrissurOsmRoad>): KeralaRoadMe
         Zone3Nh544SouthRenderer.run { drawPaliyekkaraTollPavementOverlay(rig, sharedPath, dummyEye) }
     }
 
-    val legacyPlazas8 = recorder.toTrimmedFloatArray()
-    return KeralaRoadMeshBuilder.build(
-        roads = roads,
-        legacyPlaza8FloatVerts = legacyPlazas8
-    )
+    return recorder.toTrimmedFloatArray()
 }
 
 internal fun captureStaticRoadAndGroundTriangles(roads: List<ThrissurOsmRoad>): FloatArray {

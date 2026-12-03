@@ -6,6 +6,7 @@ import com.bharatbussim.game.model.ImpactMaterial
 import com.bharatbussim.game.model.ObbObstacleInput
 import com.bharatbussim.game.model.RoadFrame
 import com.bharatbussim.game.model.ThrissurOsmRoad
+import com.bharatbussim.game.model.Vec3
 import java.io.BufferedInputStream
 import kotlin.math.PI
 import kotlin.math.abs
@@ -40,7 +41,11 @@ internal object ThrissurFuelStationSystem {
 
     // Native GLB extents of Indian_Fuel_Station.glb (front curb faces local -Z)
     private const val STATION_HALF_X = 24.31f
-    private const val STATION_FRONT_Z = -9.50f // road-facing curb line
+    internal const val STATION_FRONT_Z = -9.50f
+    internal const val DRIVEWAY_CENTER_X = 15.40f
+    internal const val DRIVEWAY_GATE_HALF_WIDTH = 3.60f
+    internal const val DRIVEWAY_ROAD_HALF_WIDTH = 6.25f
+    private const val DRIVEWAY_TURNING_SPACE_M = 7f
     private const val STATION_REAR_Z = 18.81f  // rear boundary wall
 
     // TWO Symmetrical Glowing Fuel Bay Parking Slots — BOTH on the right (+Z) side of their pump islands:
@@ -125,8 +130,42 @@ internal object ThrissurFuelStationSystem {
         val exitSignYawRad: Float,
         val exitSignCosYaw: Float,
         val exitSignSinYaw: Float,
-        val boundingRadius: Float
-    )
+        val boundingRadius: Float,
+        val roadsideLocalZ: Float,
+        val roadSide: Float
+    ) {
+        fun localX(x: Float, z: Float) = (x - cx) * cosYaw + (z - cz) * sinYaw
+        fun localZ(x: Float, z: Float) = -(x - cx) * sinYaw + (z - cz) * cosYaw
+        fun world(x: Float, y: Float, z: Float) =
+            Vec3(cx + x * cosYaw - z * sinYaw, y, cz + x * sinYaw + z * cosYaw)
+
+        fun isDrivewaySegment(ax: Float, az: Float, bx: Float, bz: Float): Boolean {
+            if (!nearDrivewayDepth(localZ(ax, az), localZ(bx, bz))) return false
+            val x0 = localX(ax, az)
+            val x1 = localX(bx, bz)
+            val low = minOf(x0, x1)
+            val high = maxOf(x0, x1)
+            return (low < DRIVEWAY_CENTER_X + DRIVEWAY_ROAD_HALF_WIDTH &&
+                high > DRIVEWAY_CENTER_X - DRIVEWAY_ROAD_HALF_WIDTH) ||
+                (low < -DRIVEWAY_CENTER_X + DRIVEWAY_ROAD_HALF_WIDTH &&
+                    high > -DRIVEWAY_CENTER_X - DRIVEWAY_ROAD_HALF_WIDTH)
+        }
+
+        fun drivewayRange(a: Vec3, b: Vec3, center: Float): Pair<Float, Float>? {
+            if (!nearDrivewayDepth(localZ(a.x, a.z), localZ(b.x, b.z))) return null
+            val x0 = localX(a.x, a.z)
+            val dx = localX(b.x, b.z) - x0
+            if (abs(dx) < 1e-4f) return null
+            val t0 = (center - DRIVEWAY_ROAD_HALF_WIDTH - x0) / dx
+            val t1 = (center + DRIVEWAY_ROAD_HALF_WIDTH - x0) / dx
+            val from = minOf(t0, t1).coerceAtLeast(0f)
+            val to = maxOf(t0, t1).coerceAtMost(1f)
+            return if (from < to) from to to else null
+        }
+
+        private fun nearDrivewayDepth(z0: Float, z1: Float) =
+            maxOf(z0, z1) >= roadsideLocalZ - 2.5f && minOf(z0, z1) <= STATION_FRONT_Z + 1f
+    }
 
     /**
      * 6 realistic highway fuel stations spaced ~18-35 km real-world driving distance apart
@@ -280,7 +319,8 @@ internal object ThrissurFuelStationSystem {
                 // Start at exact front curb clearance, then push outward in 0.5m steps if a gentle
                 // highway curve brings any corner of the 48.6m frontage or either rotated roadside price board
                 // closer than allowed.
-                var centerDist = frame.halfWidthM + spec.extraRoadClearanceM + abs(STATION_FRONT_Z)
+                var centerDist = frame.halfWidthM + spec.extraRoadClearanceM + abs(STATION_FRONT_Z) +
+                    DRIVEWAY_TURNING_SPACE_M
                 var finalCx = frame.pos.x + outNx * centerDist
                 var finalCz = frame.pos.z + outNz * centerDist
 
@@ -335,7 +375,9 @@ internal object ThrissurFuelStationSystem {
                         exitSignYawRad = exitSignYawRad,
                         exitSignCosYaw = exitSignCosY,
                         exitSignSinYaw = exitSignSinY,
-                        boundingRadius = 36.0f
+                        boundingRadius = maxOf(36f, hypot(28f, centerDist - frame.halfWidthM)),
+                        roadsideLocalZ = frame.halfWidthM - centerDist,
+                        roadSide = spec.side
                     )
                 )
             }
@@ -363,7 +405,11 @@ internal object ThrissurFuelStationSystem {
             val lx = dx * st.cosYaw + dz * st.sinYaw
             val lz = -dx * st.sinYaw + dz * st.cosYaw
 
-            // Main station compound + approach apron + BOTH rotated entry & exit roadside price signboard envelopes
+            if (lx in (-24f - extraMargin)..(24f + extraMargin) &&
+                lz >= st.roadsideLocalZ - extraMargin && lz < STATION_FRONT_Z
+            ) return false
+
+            // Main station compound and both roadside signboards.
             if (lx >= (EXIT_SIGN_LOCAL_X - SIGN_HALF_Z - extraMargin - 2.0f) &&
                 lx <= (ENTRY_SIGN_LOCAL_X + SIGN_HALF_Z + extraMargin + 2.0f) &&
                 lz >= (SIGN_LOCAL_Z - SIGN_HALF_X - extraMargin - 1.5f) &&
@@ -381,24 +427,9 @@ internal object ThrissurFuelStationSystem {
      * highway guardrail stays intact while the station side opens cleanly with Extruder End Terminals.
      */
     fun isGuardrailClearOfFuelStations(gx: Float, gz: Float): Boolean {
-        val list = cachedPlacements ?: return true
-        for (i in 0 until list.size) {
-            val st = list[i]
-            val dx = gx - st.cx
-            val dz = gz - st.cz
-            if (dx * dx + dz * dz > 58f * 58f) continue
-
-            val lx = dx * st.cosYaw + dz * st.sinYaw
-            val lz = -dx * st.sinYaw + dz * st.cosYaw
-
-            // Station front curb is at lz = -9.5m; highway shoulder on station side sits around
-            // lz = -10.5m..-18.5m (including NH 66 service-road width). Keep opposite-side rail
-            // (which is > 20m further out at lz < -30m) untouched!
-            if (lx in -32.0f..32.0f && lz in -20.0f..4.0f) {
-                return false
-            }
+        return cachedPlacements.orEmpty().none { station ->
+            station.isDrivewaySegment(gx, gz, gx, gz)
         }
-        return true
     }
 
     /**

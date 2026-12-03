@@ -11,12 +11,12 @@
       "outer_shoulder_m": 1.25,
       "inner_shoulder_m": 0.45,
       "median_min_m": 1.56,
-      "median_default_m": 2.30,
-      "median_open_m": 3.40,
-      "base_width_m": 28.20,
-      "bridge_half_width_m": 13.80,
-      "service_road_width_m": 6.00,
-      "service_separator_m": 1.60,
+      "median_default_m": 2.3,
+      "median_open_m": 3.4,
+      "base_width_m": 28.2,
+      "bridge_half_width_m": 13.8,
+      "service_road_width_m": 6.0,
+      "service_separator_m": 1.6,
       "speed_limit_kmph": 80
     },
     "B": {
@@ -49,15 +49,15 @@
       "median_min_m": 0.0,
       "median_default_m": 0.0,
       "median_open_m": 0.0,
-      "base_width_m": 12.00,
-      "bridge_half_width_m": 6.00,
+      "base_width_m": 12.0,
+      "bridge_half_width_m": 6.0,
       "service_road_width_m": 0.0,
       "service_separator_m": 0.0,
       "speed_limit_kmph": 50
     },
     "D": {
       "code": "D",
-      "name": "One-Way / Roundabout / Tunnel Bore / Terminal Road",
+      "name": "One-way tunnel bore",
       "lanes": 3,
       "lanes_per_direction": 3,
       "divided": false,
@@ -67,23 +67,106 @@
       "median_min_m": 0.0,
       "median_default_m": 0.0,
       "median_open_m": 0.0,
-      "base_width_m": 12.00,
-      "bridge_half_width_m": 6.00,
+      "base_width_m": 12.0,
+      "bridge_half_width_m": 6.0,
       "service_road_width_m": 0.0,
       "service_separator_m": 0.0,
       "speed_limit_kmph": 40
+    },
+    "E": {
+      "code": "E",
+      "name": "4-lane undivided arterial",
+      "lanes": 4,
+      "lanes_per_direction": 2,
+      "divided": false
+    },
+    "F": {
+      "code": "F",
+      "name": "Narrow two-way",
+      "lanes": 2,
+      "lanes_per_direction": 1,
+      "divided": false
+    },
+    "G": {
+      "code": "G",
+      "name": "One-way terminal or station access",
+      "lanes": 1,
+      "lanes_per_direction": 1,
+      "divided": false
+    },
+    "R": {
+      "code": "R",
+      "name": "4-lane undivided clockwise roundabout",
+      "lanes": 4,
+      "lanes_per_direction": 4,
+      "divided": false
+    },
+    "S": {
+      "code": "S",
+      "name": "Service road or slip road",
+      "divided": false
     }
   },
   "road_overrides": {
-    "ROAD_NH544_MANNUTHY_TO_KUTHIRAN": "A",
+    "ROAD_CHALAKUDY_TERMINAL_ENTRY": "G",
+    "ROAD_CHALAKUDY_TERMINAL_EXIT": "G",
+    "ROAD_CHAVAKKAD_TERMINAL_ENTRY": "G",
+    "ROAD_CHAVAKKAD_TERMINAL_EXIT": "G",
+    "ROAD_GURUVAYUR_TERMINAL_ENTRY": "G",
+    "ROAD_GURUVAYUR_TERMINAL_EXIT": "G",
+    "ROAD_KANJANI_TO_GURUVAYUR_CHAVAKKAD": "C",
+    "ROAD_MANNUTHY_TO_PEECHI_DAM": "C",
     "ROAD_NH544_KUTHIRAN_EAST_PALAKKAD": "A",
+    "ROAD_NH544_KUTHIRAN_LEFT_TUBE": "D",
+    "ROAD_NH544_KUTHIRAN_RIGHT_TUBE": "D",
+    "ROAD_NH544_MANNUTHY_TO_KUTHIRAN": "A",
     "ROAD_NH544_MANNUTHY_TO_PALIYEKKARA": "A",
     "ROAD_NH544_PALIYEKKARA_TO_CHALAKUDY": "A",
     "ROAD_NH66_CHAVAKKAD_TO_TRIPRAYAR": "A",
     "ROAD_NH66_TRIPRAYAR_TO_KOTTAPURAM": "A",
-    "ROAD_NH544_KUTHIRAN_LEFT_TUBE": "D",
-    "ROAD_NH544_KUTHIRAN_RIGHT_TUBE": "D",
+    "ROAD_PEECHI_DAM_ENTRY": "G",
+    "ROAD_PEECHI_DAM_EXIT": "G",
+    "ROAD_PUTHANPALLI_LINK": "C",
+    "ROAD_RAILWAY_STATION_ACCESS": "G",
+    "ROAD_RAILWAY_STATION_EXIT": "G",
+    "ROAD_SAKTHAN_STAND_ENTRY": "G",
+    "ROAD_SAKTHAN_TO_OLLUR": "C",
+    "ROAD_SAKTHAN_TO_SWARAJ": "E",
+    "ROAD_SH61_TRIPRAYAR_TO_KANJANI": "C",
+    "ROAD_SH69_THRISSUR_MUTHUVARA_GURUVAYUR": "C",
+    "ROAD_SHORANUR_STATION_ENTRY": "G",
+    "ROAD_SHORANUR_STATION_EXIT": "G",
+    "ROAD_SHORANUR_TERMINAL_ENTRY": "G",
+    "ROAD_SHORANUR_TERMINAL_EXIT": "G",
+    "ROAD_STATION_ROAD": "C",
+    "ROAD_SWARAJ_ROUND": "R",
     "ROAD_SWARAJ_TO_MANNUTHY": "B",
-    "ROAD_SWARAJ_ROUND": "D"
+    "ROAD_SWARAJ_TO_VADAKKE": "C",
+    "ROAD_SWARAJ_TO_WEST_FORT": "C",
+    "ROAD_THRISSUR_TO_SHORANUR": "C",
+    "ROAD_TRIPRAYAR_TERMINAL_ENTRY": "G",
+    "ROAD_TRIPRAYAR_TERMINAL_EXIT": "G",
+    "ROAD_VADAKKE_STAND_EXIT": "G",
+    "ROAD_WEST_FORT_TO_KANJANI": "C"
+  },
+  "auxiliary_profiles": {
+    "highway_service_road": {
+      "type": "S",
+      "source": "KeralaMedianAndServiceBuilder"
+    },
+    "coastal_service_road": {
+      "type": "S",
+      "source": "Zone5Nh66CoastalRenderer"
+    },
+    "fuel_station_access": {
+      "type": "S",
+      "source": "ThrissurFuelStationSystem"
+    }
+  },
+  "section_overrides": {
+    "ROAD_SAKTHAN_TO_SWARAJ": {
+      "portal_type": "C",
+      "source": "Existing terminal gate width taper in ThrissurRoadModels.computeBaseFrames"
+    }
   }
 }

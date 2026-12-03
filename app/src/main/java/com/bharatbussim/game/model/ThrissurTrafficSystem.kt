@@ -37,7 +37,8 @@ object ThrissurTrafficSystem {
     private class TrafficLaneTrack(
         val road: ThrissurOsmRoad,
         val direction: Int,       // +1 along frames, -1 reverse along frames
-        val lateralOffsetM: Float,// Signed offset along frame.right (LHT: -offset for +1, +offset for -1)
+        val layout: ThrissurLaneLayout,
+        val laneIndex: Int,
         val totalLenM: Float,
         val isClosedLoop: Boolean,
         val isHighway: Boolean,
@@ -102,7 +103,7 @@ object ThrissurTrafficSystem {
             val l = lanes[i]
             hash = hash * 31L + l.road.id.hashCode()
             hash = hash * 31L + l.direction
-            hash = hash * 31L + java.lang.Float.floatToRawIntBits(l.lateralOffsetM)
+            hash = hash * 31L + java.lang.Float.floatToRawIntBits(l.layout.laneCenter(l.road.frames.first(), l.direction, l.laneIndex))
             for (j in 0 until l.agents.size) {
                 val a = l.agents[j]
                 agentCount++
@@ -136,7 +137,7 @@ object ThrissurTrafficSystem {
                     }
                     a.speedMps = 0f
                     val frameDist = if (lane.direction == +1) a.sDist else (lane.totalLenM - a.sDist)
-                    sampleLanePose(lane.road.frames, frameDist, lane.direction, lane.lateralOffsetM, a)
+                    sampleLanePose(lane, frameDist, a)
                 }
             }
         }
@@ -173,52 +174,8 @@ object ThrissurTrafficSystem {
                 else -> TrafficVehicleCatalog.cityPool
             }
 
-            // Determine lane lateral offsets safely inside road half-width (keeping >= 1.4m margin from curb/median!)
-            val hw = (road.widthM * 0.5f).coerceAtLeast(4.5f)
-            val laneConfigs: List<Pair<Int, Float>> = when {
-                road.id == "ROAD_SWARAJ_ROUND" -> {
-                    // 1-Way Clockwise Swaraj Round: 2 smooth concentric lanes inside 15m carriageway
-                    listOf(+1 to -2.6f, +1 to +2.4f)
-                }
-                road.id == "ROAD_NH544_KUTHIRAN_LEFT_TUBE" -> {
-                    // 3-Lane 12.0m Eastbound Tunnel Tube (dir = +1)
-                    listOf(+1 to -3.4f, +1 to 0.0f, +1 to +3.4f)
-                }
-                road.id == "ROAD_NH544_KUTHIRAN_RIGHT_TUBE" -> {
-                    // 3-Lane 12.0m Westbound Tunnel Tube (dir = -1)
-                    listOf(-1 to +3.4f, -1 to 0.0f, -1 to -3.4f)
-                }
-                road.divided && road.lanes >= 6 -> {
-                    // 6-Lane Divided National Highway (NH 544 / NH 66): 3 strict LHT lanes per direction outside median
-                    val innerOff = 3.55f
-                    val midOff = 7.05f
-                    val outerOff = 10.55f
-                    listOf(
-                        +1 to -outerOff,
-                        +1 to -midOff,
-                        +1 to -innerOff,
-                        -1 to +innerOff,
-                        -1 to +midOff,
-                        -1 to +outerOff
-                    )
-                }
-                road.divided && road.widthM >= 17.5f -> {
-                    // 4-Lane Divided Arterial (Type B, e.g., East Fort - Mannuthy): 2 LHT lanes per direction
-                    val innerOff = 3.25f
-                    val outerOff = 6.35f
-                    listOf(
-                        +1 to -outerOff,
-                        +1 to -innerOff,
-                        -1 to +innerOff,
-                        -1 to +outerOff
-                    )
-                }
-                else -> {
-                    // Standard 2-lane undivided Kerala arterial/SH (strict Indian LHT: -off for +1, +off for -1)
-                    val off = (hw * 0.48f).coerceIn(2.15f, 3.35f)
-                    listOf(+1 to -off, -1 to +off)
-                }
-            }
+            val layout = ThrissurLaneLayout(road)
+            val directions = if (layout.oneWayDirection == 0) intArrayOf(1, -1) else intArrayOf(layout.oneWayDirection)
 
             // Detect Manikandanal Traffic Signal stop position on ROAD_SAKTHAN_TO_SWARAJ (+1 Northbound into Swaraj Round)
             val isSakthanApproach = road.id == "ROAD_SAKTHAN_TO_SWARAJ"
@@ -246,11 +203,12 @@ object ThrissurTrafficSystem {
                 else -> 135f
             }
 
-            for ((dir, latOff) in laneConfigs) {
+            for (dir in directions) for (laneIndex in 0 until layout.lanesPerDirection) {
                 val track = TrafficLaneTrack(
                     road = road,
                     direction = dir,
-                    lateralOffsetM = latOff,
+                    layout = layout,
+                    laneIndex = laneIndex,
                     totalLenM = totalLen,
                     isClosedLoop = road.closedLoop,
                     isHighway = isHighway,
@@ -265,7 +223,9 @@ object ThrissurTrafficSystem {
                     isHighway && road.divided -> 5
                     else -> 6
                 }
-                val count = ((totalLen / baseSpacingM).toInt()).coerceIn(2, maxPerLane)
+                val densityScale = if (road.closedLoop || (!road.divided && road.lanes == 4)) 2 else 1
+                val count = ((totalLen / (baseSpacingM * densityScale)).toInt())
+                    .coerceIn(2 / densityScale, maxPerLane)
                 val usableLen = if (road.closedLoop) totalLen else (totalLen - 36f).coerceAtLeast(30f)
                 val stepS = usableLen / count
 
@@ -389,8 +349,6 @@ object ThrissurTrafficSystem {
             }
 
             val signalRed = lane.isManikandanalApproach && manikandanalSignal != TrafficSignalAspect.Green
-            val frames = lane.road.frames
-
             for (i in 0 until agents.size) {
                 val a = agents[i]
                 val spec = TrafficVehicleCatalog.specFor(a.modelIndex)
@@ -484,8 +442,9 @@ object ThrissurTrafficSystem {
 
                 // Convert lane progress sDist -> exact world position, road elevation, heading & bridge slope pitch
                 val splineDist = if (lane.direction > 0) a.sDist else (lane.totalLenM - a.sDist)
-                sampleLanePose(frames, splineDist, lane.direction, lane.lateralOffsetM, a)
-                a.hiddenInBottleneck = isInsideBottleneckZone(a.wx, a.wz)
+                sampleLanePose(lane, splineDist, a)
+                a.hiddenInBottleneck = lane.layout.isGateLaneClosed(splineDist, a.wz, lane.direction) ||
+                    isInsideBottleneckZone(a.wx, a.wz)
             }
         }
 
@@ -547,12 +506,12 @@ object ThrissurTrafficSystem {
      * clamps lateral offset strictly inside the frame's road carriageway, and samples exact bridge elevation & pitch.
      */
     private fun sampleLanePose(
-        frames: List<RoadFrame>,
+        lane: TrafficLaneTrack,
         targetDist: Float,
-        direction: Int,
-        desiredLatOffset: Float,
         out: SplineAgent
     ) {
+        val frames = lane.road.frames
+        val direction = lane.direction
         val lastIdx = frames.lastIndex
         val d = targetDist.coerceIn(0f, frames[lastIdx].cumulativeDist)
 
@@ -569,21 +528,13 @@ object ThrissurTrafficSystem {
 
         val px = f0.pos.x + (f1.pos.x - f0.pos.x) * t
         val pz = f0.pos.z + (f1.pos.z - f0.pos.z) * t
-        val rx = f0.right.x + (f1.right.x - f0.right.x) * t
-        val rz = f0.right.z + (f1.right.z - f0.right.z) * t
-        val rLen = hypot(rx, rz).coerceAtLeast(1e-4f)
-        val nrX = rx / rLen
-        val nrZ = rz / rLen
-
         val tx = (f0.tangent.x + (f1.tangent.x - f0.tangent.x) * t) * direction
         val tz = (f0.tangent.z + (f1.tangent.z - f0.tangent.z) * t) * direction
 
-        val halfW = f0.halfWidthM + (f1.halfWidthM - f0.halfWidthM) * t
-        val safeMaxOff = (halfW - out.halfX - 0.55f).coerceAtLeast(1.2f)
-        val clampedOff = desiredLatOffset.coerceIn(-safeMaxOff, safeMaxOff)
-
-        val wx = px + nrX * clampedOff
-        val wz = pz + nrZ * clampedOff
+        val offset0 = lane.layout.laneCenter(f0, direction, lane.laneIndex)
+        val offset1 = lane.layout.laneCenter(f1, direction, lane.laneIndex)
+        val wx = px + (1f - t) * f0.right.x * offset0 + t * f1.right.x * offset1
+        val wz = pz + (1f - t) * f0.right.z * offset0 + t * f1.right.z * offset1
         val heading = atan2(tx, tz)
         val wy = ShoranurRailwaySystem.computeRoadSurfaceY(wx, wz)
         val slope = ShoranurRailwaySystem.computeRoadForwardSlope(wx, wz, heading)

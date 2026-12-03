@@ -20,6 +20,7 @@ import com.bharatbussim.game.ui.Zone5Nh66CoastalRenderer
 import com.bharatbussim.game.ui.getRoadSignPostColliders
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.floor
@@ -960,7 +961,10 @@ internal object KeralaTreeCorridorProvider : SceneryContentProvider {
     // SPATIAL CLEARANCE & OCCUPANCY HELPERS (STRICT ZERO ROAD INTRUSION)
     // =========================================================================
 
-    internal fun buildRoadSegmentGrid(roads: List<ThrissurOsmRoad>): HashMap<Long, ArrayList<RoadClearSeg>> {
+    internal fun buildRoadSegmentGrid(
+        roads: List<ThrissurOsmRoad>,
+        pavedOnly: Boolean = false
+    ): HashMap<Long, ArrayList<RoadClearSeg>> {
         val grid = HashMap<Long, ArrayList<RoadClearSeg>>(2048)
         for (rIdx in 0 until roads.size) {
             val road = roads[rIdx]
@@ -972,7 +976,8 @@ internal object KeralaTreeCorridorProvider : SceneryContentProvider {
                 val dz = f1.pos.z - f0.pos.z
                 val lenSq = dx * dx + dz * dz
                 if (lenSq < 0.01f) continue
-                val outerR = max(computeOuterShoulderOffsetM(road, f0), computeOuterShoulderOffsetM(road, f1))
+                val outerR = if (pavedOnly) max(f0.halfWidthM, f1.halfWidthM)
+                    else max(computeOuterShoulderOffsetM(road, f0), computeOuterShoulderOffsetM(road, f1))
                 val seg = RoadClearSeg(f0.pos.x, f0.pos.z, dx, dz, lenSq, outerR)
                 val pad = outerR + 3.0f
                 val gx0 = floor((min(f0.pos.x, f1.pos.x) - pad) * INV_SEG_CELL).toInt()
@@ -1015,6 +1020,47 @@ internal object KeralaTreeCorridorProvider : SceneryContentProvider {
             }
         }
         return true
+    }
+
+    /** Move a roadside crown away from the shoulder that penetrates it most. */
+    internal fun relocateCrownOutsideRoad(
+        x: Float,
+        z: Float,
+        crownRadiusM: Float,
+        grid: HashMap<Long, ArrayList<RoadClearSeg>>
+    ): Pair<Float, Float>? {
+        var px = x
+        var pz = z
+        repeat(4) {
+            val cellX = floor(px * INV_SEG_CELL).toInt()
+            val cellZ = floor(pz * INV_SEG_CELL).toInt()
+            val reach = max(1, ceil(crownRadiusM * INV_SEG_CELL).toInt())
+            var pushX = 0f
+            var pushZ = 0f
+            var penetration = 0f
+            for (gx in cellX - reach..cellX + reach) for (gz in cellZ - reach..cellZ + reach) {
+                for (seg in grid[packCell(gx, gz)].orEmpty()) {
+                    val t = (((px - seg.x0) * seg.dx + (pz - seg.z0) * seg.dz) / seg.lenSq).coerceIn(0f, 1f)
+                    val dx = px - (seg.x0 + seg.dx * t)
+                    val dz = pz - (seg.z0 + seg.dz * t)
+                    val distance = hypot(dx, dz)
+                    val deficit = seg.outerShoulderR + crownRadiusM - distance
+                    if (deficit > penetration && distance > 1e-4f) {
+                        penetration = deficit
+                        val step = (deficit + 0.05f) / distance
+                        pushX = dx * step
+                        pushZ = dz * step
+                    }
+                }
+            }
+            if (penetration == 0f) {
+                return if (isClearOfRoadGrid(px, pz, crownRadiusM, grid)) px to pz else null
+            }
+            px += pushX
+            pz += pushZ
+            if (hypot(px - x, pz - z) > crownRadiusM) return null
+        }
+        return if (isClearOfRoadGrid(px, pz, crownRadiusM, grid)) px to pz else null
     }
 
     /** Tests the full rectangle against road and service-lane shoulders. */

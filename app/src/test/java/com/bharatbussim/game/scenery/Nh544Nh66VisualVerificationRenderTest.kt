@@ -1,5 +1,6 @@
 package com.bharatbussim.game.scenery
 
+import com.bharatbussim.game.model.ThrissurLaneLayout
 import com.bharatbussim.game.model.RoadFrame
 import com.bharatbussim.game.model.ThrissurOsmRoad
 import com.bharatbussim.game.model.ThrissurRoadRepository
@@ -370,7 +371,7 @@ class Nh544Nh66VisualVerificationRenderTest {
 
     @Test
     fun renderAllRequiredVerificationScreenshots() {
-        val outDir = File("C:/Users/praya/.gemini/antigravity/brain/1ac72344-1aae-4c0a-8377-8fc27e05afe9/scratch/verify_shots")
+        val outDir = File("build/reports/road-captures")
         outDir.mkdirs()
 
         val jsonFile = listOf(File("src/main/assets/thrissur_osm_roads.json"), File("app/src/main/assets/thrissur_osm_roads.json"))
@@ -450,7 +451,7 @@ class Nh544Nh66VisualVerificationRenderTest {
                 f.pos.z + dir.z * 36f
             )
             return listOf(
-                CamSpec("${prefix}_driver.png", "$label — DRIVER VIEW (LHT Lane 2)", drvEye, drvTarget, fovDeg = 68f, maxDistM = 250f),
+                CamSpec("${prefix}_driver.png", "$label — DRIVER VIEW", drvEye, drvTarget, fovDeg = 68f, maxDistM = 250f),
                 CamSpec("${prefix}_chase.png", "$label — CHASE VIEW", chEye, chTarget, fovDeg = 62f, maxDistM = 280f)
             )
         }
@@ -517,6 +518,35 @@ class Nh544Nh66VisualVerificationRenderTest {
             overheadBeforeHalfW = 9.0f,
             roadIdFilter = nh66.id
         ))
+
+        val additionalRoadViews = listOf(
+            Triple("12_four_lane_divided", "Four-lane divided Mannuthy link", "ROAD_SWARAJ_TO_MANNUTHY"),
+            Triple("13_four_lane_undivided", "Four-lane Sakthan arterial", "ROAD_SAKTHAN_TO_SWARAJ"),
+            Triple("14_two_lane", "Two-way Shoranur road", "ROAD_THRISSUR_TO_SHORANUR"),
+            Triple("15_terminal_entry", "Triprayar one-way terminal entry", "ROAD_TRIPRAYAR_TERMINAL_ENTRY"),
+            Triple("16_terminal_exit", "Triprayar one-way terminal exit", "ROAD_TRIPRAYAR_TERMINAL_EXIT"),
+            Triple("17_swaraj_round", "Swaraj Round clockwise", "ROAD_SWARAJ_ROUND")
+        )
+        for ((prefix, label, id) in additionalRoadViews) {
+            val road = roadById.getValue(id)
+            val frame = road.frames[road.frames.size / 2]
+            val lane = ThrissurLaneLayout(road).laneCenter(frame, 1, 0)
+            cams.addAll(makeDriverAndChaseCams(prefix, label, frame, laneLatOffset = lane))
+        }
+        val overheadRoads = listOf(
+            "18_swaraj_radial" to "ROAD_SWARAJ_TO_WEST_FORT",
+            "19_sakthan_access" to "ROAD_SAKTHAN_STAND_ENTRY",
+            "20_triprayar_entry_junction" to "ROAD_TRIPRAYAR_TERMINAL_ENTRY"
+        )
+        for ((prefix, branchId) in overheadRoads) {
+            val joint = ThrissurRoadRepository.getJunctionBellmouths().firstOrNull { it.branchRoadId == branchId }
+                ?: continue
+            val p = joint.centerPos
+            cams.add(CamSpec(
+                "${prefix}_overhead.png", "$branchId — OVERHEAD",
+                p + Vec3(0f, 65f, -2f), p, fovDeg = 65f, maxDistM = 135f
+            ))
+        }
 
         val renderer = ZBufferRenderer(960, 540)
         for (cam in cams) {

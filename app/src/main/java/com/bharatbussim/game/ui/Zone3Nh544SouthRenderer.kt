@@ -45,6 +45,8 @@ internal object Zone3Nh544SouthRenderer {
     const val TOLL_CENTER_X = 999.5f
     const val TOLL_CENTER_Z = -1806.0f
     const val TOLL_FLARE_NORTH_START_Z = -1686.0f // 120m North of toll center (smooth 92m Cosine S-curve flare)
+    const val TOLL_CONCRETE_NORTH_Z = -1728.0f
+    const val TOLL_CONCRETE_SOUTH_Z = -1884.0f
     const val TOLL_PQC_NORTH_Z = -1778.0f         // Full 80.4m plaza width begins (28m North of booths)
     const val TOLL_PQC_SOUTH_Z = -1834.0f         // Full 80.4m plaza width ends (28m South of booths)
     const val TOLL_FLARE_SOUTH_END_Z = -1926.0f   // 120m South of toll center (smooth 92m Cosine S-curve taper)
@@ -350,27 +352,8 @@ internal object Zone3Nh544SouthRenderer {
 
         val tx = TOLL_CENTER_X
         val tz = TOLL_CENTER_Z
-        val pqcStartNorthZ = -1728.0f // Rigid PQC concrete slab begins 78m North of toll booths
-        val pqcEndSouthZ = -1884.0f   // Rigid PQC concrete slab ends 78m South of toll booths
-
-        // 1. Smooth 28-segment Sunlit PQC Concrete Toll Plaza Pavement matching exact S-curve road width!
-        val slabSteps = 28
-        for (k in 0 until slabSteps) {
-            val z0 = pqcStartNorthZ - (k.toFloat() / slabSteps) * (pqcStartNorthZ - pqcEndSouthZ)
-            val z1 = pqcStartNorthZ - ((k + 1).toFloat() / slabSteps) * (pqcStartNorthZ - pqcEndSouthZ)
-            val hw0 = paliyekkaraFlareHalfWidthAtZ(z0) - 0.04f
-            val hw1 = paliyekkaraFlareHalfWidthAtZ(z1) - 0.04f
-            val segPoly = listOf(
-                Vec3(tx - hw0, 0.060f, z0),
-                Vec3(tx + hw0, 0.060f, z0),
-                Vec3(tx + hw1, 0.060f, z1),
-                Vec3(tx - hw1, 0.060f, z1)
-            )
-            if (rig.buildWorldPolygonPath(path, segPoly)) drawPath(path, MatConcreteApron)
-        }
-
         // Crisp Transverse Dark Bituminous Expansion-Joint Header Strips at Asphalt <-> PQC Concrete transitions
-        for (jointZ in floatArrayOf(pqcStartNorthZ, pqcEndSouthZ)) {
+        for (jointZ in floatArrayOf(TOLL_CONCRETE_NORTH_Z, TOLL_CONCRETE_SOUTH_Z)) {
             val jHW = paliyekkaraFlareHalfWidthAtZ(jointZ) - 0.05f
             val jointBar = listOf(
                 Vec3(tx - jHW, 0.0615f, jointZ - 0.24f),

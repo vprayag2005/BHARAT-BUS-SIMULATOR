@@ -61,7 +61,7 @@ internal class KeralaSceneryGlSystem(
         const val CORRIDOR_PADDING_CELLS = 1
 
         // Near-camera LOD0 cap prevents dense corridor canopy over-triangle explosion while keeping foreground ultra-crisp
-        const val MAX_LOD0_TREES_ULTRA = 14
+        const val MAX_LOD0_TREES_ULTRA = 12
         const val MAX_LOD0_TREES_HIGH = 10
         const val MAX_LOD0_TREES_LOW = 7
 

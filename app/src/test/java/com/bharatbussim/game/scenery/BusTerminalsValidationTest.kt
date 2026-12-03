@@ -357,6 +357,111 @@ class BusTerminalsValidationTest {
     }
 
     @Test
+    fun validate_terminalGateThresholdsAndApronsStayClear() {
+        val junctions = ThrissurRoadRepository.getJunctionBellmouths()
+        val vertices = builtRoads.vertexFloats
+        val stride = KeralaRoadMeshBuilder.FLOATS_PER_VERTEX
+        val defects = ArrayList<String>()
+        for (terminal in terminals) {
+            for (isEntry in listOf(true, false)) {
+                val road = roadById.getValue(if (isEntry) terminal.entryRoadId else terminal.exitRoadId)
+                val gate = if (isEntry) terminal.entryPoint else terminal.exitPoint
+                val heading = if (isEntry) terminal.entryHeadingRad else terminal.exitHeadingRad
+                val gateIndex = if (isEntry) road.frames.lastIndex - 1 else 1
+                val threshold = road.frames[gateIndex]
+                assertTrue("${road.id}: threshold must match the gate", (threshold.pos - gate).lengthXZ() < 0.01f)
+                assertTrue("${road.id}: threshold must be level", abs(threshold.pos.y - gate.y) < 0.001f)
+                assertTrue("${road.id}: road must be square to the gate",
+                    threshold.tangent.dotXZ(Vec3(sin(heading), 0f, cos(heading))) > 0.999f)
+                assertTrue("${road.id}: expected 7–9m of pavement between the gate pillars",
+                    threshold.halfWidthM in 4.15f..4.25f)
+                val outside = if (isEntry) gateIndex - 1 else gateIndex + 1
+                val gateApproach = road.frames[outside]
+                assertTrue("${road.id}: the approach surface must meet the apron at grade",
+                    abs(gateApproach.pos.y - gate.y) < 0.001f)
+                val approachDirection = (threshold.pos - gateApproach.pos).normalizedXZ()
+                val nextOutside = road.frames[outside + if (isEntry) -1 else 1]
+                val beforeApproach = (gateApproach.pos - nextOutside.pos).normalizedXZ()
+                assertTrue("${road.id}: the gate approach must have a gradual change in direction",
+                    approachDirection.dotXZ(beforeApproach) > 0.94f)
+                val crossingStarts = BooleanArray(2)
+                val crossingEnds = BooleanArray(2)
+                val inward = approachDirection
+                for (i in vertices.indices step stride) {
+                    val dx = vertices[i] - gate.x
+                    val dz = vertices[i + 2] - gate.z
+                    if (dx * dx + dz * dz > 36f) continue
+                    val mat = kotlin.math.floor((vertices[i + 11] + 0.5f) / 16f).toInt()
+                    if (mat != KeralaRoadMeshBuilder.MAT_FOOTPATH || abs(vertices[i + 1] - gate.y) > 0.02f) continue
+                    val longitudinal = -(dx * inward.x + dz * inward.z)
+                    val lateral = dx * threshold.right.x + dz * threshold.right.z
+                    if (abs(lateral) < threshold.halfWidthM - 0.025f) continue
+                    val side = if (lateral < 0f) 0 else 1
+                    if (abs(longitudinal) < 0.025f && abs(lateral) <= threshold.halfWidthM + 0.025f) crossingStarts[side] = true
+                    if (abs(longitudinal - KeralaRoadMeshBuilder.TERMINAL_FOOTPATH_CROSSING_M) < 0.06f) crossingEnds[side] = true
+                }
+                assertTrue("${road.id}: the platforms must join a flush crossing at the terminal gate",
+                    crossingStarts.all { it } && crossingEnds.all { it })
+                val mouth = junctions.first { it.branchRoadId == road.id && it.isBranchStart == isEntry }
+                assertTrue("${road.id}: public junction needs a separate gate approach",
+                    abs(threshold.cumulativeDist - mouth.bThroat.cumulativeDist) >= 2.99f)
+            }
+
+            // Ignore millimetre-scale boundary error from the rotated terminal meshes.
+            val plot = terminal.plotPolygon
+            fun wellInside(x: Float, z: Float): Boolean =
+                terminal.containsPlotPoint(x, z) &&
+                    BusTerminalSpec.distanceSqToPolygonBoundary(x, z, plot) > 0.1f * 0.1f
+
+            val apronDepths = FloatArray(2)
+            for (i in vertices.indices step stride) {
+                val x = vertices[i]
+                val z = vertices[i + 2]
+                if (!wellInside(x, z)) continue
+                val mat = kotlin.math.floor((vertices[i + 11] + 0.5f) / 16f).toInt()
+                if (mat == KeralaRoadMeshBuilder.MAT_TERMINAL_THRESHOLD) {
+                    var inGateTransition = false
+                    val point = Vec3(x, vertices[i + 1], z)
+                    for (gateIndex in 0..1) {
+                        val entering = gateIndex == 0
+                        val gate = if (entering) terminal.entryPoint else terminal.exitPoint
+                        val heading = if (entering) terminal.entryHeadingRad else terminal.exitHeadingRad
+                        val inward = Vec3(sin(heading), 0f, cos(heading)) * if (entering) 1f else -1f
+                        val delta = point - gate
+                        val depth = delta.dotXZ(inward)
+                        val lateral = abs(delta.dotXZ(Vec3(inward.z, 0f, -inward.x)))
+                        if (depth in 0f..(BusTerminalRegistry.GATE_TRANSITION_DEPTH_M + 0.01f) &&
+                            lateral <= BusTerminalRegistry.GATE_TRANSITION_HALF_WIDTH_M + 0.01f &&
+                            abs(point.y - gate.y) < 0.01f
+                        ) {
+                            apronDepths[gateIndex] = max(apronDepths[gateIndex], depth)
+                            inGateTransition = true
+                            break
+                        }
+                    }
+                    if (inGateTransition) continue
+                }
+                defects.add("${terminal.id}: public road mesh enters the apron at ($x, $z)")
+                break
+            }
+            for (gateIndex in 0..1) {
+                if (apronDepths[gateIndex] < BusTerminalRegistry.GATE_TRANSITION_DEPTH_M - 0.01f) {
+                    defects.add("${terminal.id}: expected a flush run-in at gate ${gateIndex + 1}")
+                }
+            }
+            for (barrier in builtRoads.corridorBarriers) {
+                if (wellInside(barrier.x0, barrier.z0) || wellInside(barrier.x1, barrier.z1) ||
+                    wellInside((barrier.x0 + barrier.x1) * 0.5f, (barrier.z0 + barrier.z1) * 0.5f)
+                ) {
+                    defects.add("${terminal.id}: ${barrier.label} overlaps the apron at (${barrier.x0}, ${barrier.z0})")
+                    break
+                }
+            }
+        }
+        assertTrue(defects.joinToString("\n"), defects.isEmpty())
+    }
+
+    @Test
     fun profile_ultraDrawCallsTrianglesAndGpuBudgetAtAllSevenTerminals() {
         val quality = GraphicsQualityPreset.ULTRA
         val assets = bundle.assets

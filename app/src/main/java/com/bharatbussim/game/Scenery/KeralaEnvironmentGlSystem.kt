@@ -538,7 +538,7 @@ void main() {
     float specScale = 0.14;
     vec3 bump = vec3(0.0);
 
-    if (matId == 0) {
+    if (matId == 0 || matId == 11) {
         // MAT_ASPHALT (Part 3C Photorealistic Weathered Kerala Bitumen Highway):
         // Crushed basalt/granite aggregate, per-section resurfacing tone variation, dark bitumen tar repair
         // patches & longitudinal paving seams, sharp fatigue cracks, twin wheel tyre tracks, centerline oil
@@ -590,6 +590,16 @@ void main() {
             0.0,
             (nFine.g - 0.5) * 0.24 + (nMicro.g - 0.5) * 0.18
         ) * (1.0 - wetFactor * 0.78);
+        if (matId == 11) {
+            // Blend from roadway asphalt into a cooler terminal paving tone inside the gate.
+            float intoApron = smoothstep(0.08, 1.0, vRoadUv.y);
+            float blockX = abs(fract(wp.x * 1.0) - 0.5);
+            float blockZ = abs(fract(wp.y * 1.0) - 0.5);
+            float joint = smoothstep(0.46, 0.5, max(blockX, blockZ));
+            vec3 apronPavers = vec3(0.27, 0.30, 0.31) * (0.84 + nFine.r * 0.25 - joint * 0.15);
+            albedo = mix(albedo, apronPavers, intoApron);
+            bump *= 1.0 - intoApron;
+        }
     } else if (matId == 1) {
         // MAT_PAINT: Sun-faded, tyre-scuffed & chipped Kerala thermoplastic lane markings
         float chip = smoothstep(0.58, 0.86, nFine.r * 0.55 + nMicro.b * 0.45) * detailFade;
@@ -663,6 +673,14 @@ void main() {
             0.0,
             ((nFine.g - 0.5) * 0.16 - paverJoint * 0.12)
         );
+    } else if (matId == 10) {
+        highp vec2 studs = vec2(vRoadUv.x * 6.0, vRoadUv.y * 10.0);
+        vec2 cell = fract(studs) - 0.5;
+        float radius = length(cell);
+        float coverage = 1.0 - smoothstep(0.23, 0.34 + fwidth(radius), radius);
+        albedo = vec3(0.64, 0.47, 0.17) * (0.9 + 0.14 * nFine.b + 0.08 * coverage);
+        roughness = 0.85;
+        bump = 0.2 * coverage * vec3(-cell.x, 0.0, -cell.y);
     } else if (matId == 4) {
         // MAT_DRAIN_SLAB: Realistic Kerala stormwater drain trough & concrete/laterite slab covers with moss & silt
         float u = clamp(float(vRoadUv.x), 0.0, 1.0);

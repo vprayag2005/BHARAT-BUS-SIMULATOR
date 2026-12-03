@@ -124,6 +124,12 @@ data class BusTerminalSpec(
  * Works transparently both on Android (via AssetManager) and in JVM unit tests (via direct asset file resolution).
  */
 object BusTerminalRegistry {
+    internal const val GATE_APRON_OVERLAP_M = 1.2f
+    internal const val GATE_STRAIGHT_APPROACH_M = 5f
+    internal const val GATE_ROAD_HALF_WIDTH_M = 4.2f
+    internal const val GATE_TRANSITION_DEPTH_M = 6f
+    internal const val GATE_TRANSITION_HALF_WIDTH_M = 5.75f
+
     const val ID_TRIPRAYAR = "triprayar_bus_stand"
     const val ID_CHAVAKKAD = "chavakkad_bus_stand"
     const val ID_CHALAKUDY = "chalakudy_bus_stand"

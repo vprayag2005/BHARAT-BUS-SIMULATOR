@@ -139,9 +139,14 @@ internal object ThrissurPrebuiltWorldCache {
                         } else {
                             buildLandmarkFloatsAndSigns(roads)
                         }
+                    // The JVM baker has no Android Canvas for the preserved plazas.
+                    // Device-built caches include this geometry and the static landmark mesh.
+                    val roadFloats = if (context != null && baked.landmarkFloatCount == 0) {
+                        KeralaRoadMeshBuilder.convertLegacyPlazas(captureLegacyRoadPlazas(roads)) + baked.roadFloats
+                    } else baked.roadFloats
                     val data = PrebuiltStaticWorldData(
                         roadCount = baked.roadCount,
-                        roadFloats = baked.roadFloats,
+                        roadFloats = roadFloats,
                         corridorBarriers = baked.corridorBarriers,
                         landmarkFloats = landmarkFloats,
                         landmarkFloatCount = landmarkFloatCount,

@@ -102,10 +102,10 @@ class StartupEquivalenceAndCacheTest {
         return candidates.first { it.isDirectory }
     }
 
-    private fun sha256FloatArray(arr: FloatArray): String {
+    private fun sha256FloatArray(arr: FloatArray, offset: Int = 0): String {
         val md = MessageDigest.getInstance("SHA-256")
         val bb = ByteBuffer.allocate(65536).order(ByteOrder.LITTLE_ENDIAN)
-        var i = 0
+        var i = offset
         while (i < arr.size) {
             bb.clear()
             val n = minOf(arr.size - i, 16384)
@@ -171,7 +171,8 @@ class StartupEquivalenceAndCacheTest {
         assets: Map<String, SceneryModelAsset>,
         instances: List<SceneryInstance>,
         buildingObbs: List<ObbObstacleInput>,
-        circleColliders: List<CircleObstacleInput>
+        circleColliders: List<CircleObstacleInput>,
+        roadFloatOffset: Int = 0
     ): WorldSnapshot {
         var totalVerts = 0L
         var totalTris = 0L
@@ -223,8 +224,8 @@ class StartupEquivalenceAndCacheTest {
             mergeGoreCount = mergeGoreCount,
             endCapCount = endCapCount,
             terminalCount = terminalCount,
-            roadFloatCount = roadFloats.size,
-            roadFloatSha256 = sha256FloatArray(roadFloats),
+            roadFloatCount = roadFloats.size - roadFloatOffset,
+            roadFloatSha256 = sha256FloatArray(roadFloats, roadFloatOffset),
             barrierCount = barrierCount,
             waterVertCount = waterVertCount,
             waterSha256 = wMd.digest().joinToString("") { "%02x".format(it) },
@@ -462,6 +463,12 @@ class StartupEquivalenceAndCacheTest {
                 stagedGridStats.first < ThrissurCollisionSystem.getGridStatsForTests().first
             )
 
+            // A device bake prefixes Canvas-captured plazas to the same procedural carriageway mesh.
+            val roadFloatOffset = if (bakedStatic.landmarkFloatCount > 0) {
+                bakedStatic.roadFloats.size - oldSnap.roadFloatCount
+            } else 0
+            assertTrue("Invalid baked road plaza triangle prefix", roadFloatOffset >= 0 &&
+                roadFloatOffset % (3 * KeralaRoadMeshBuilder.FLOATS_PER_VERTEX) == 0)
             val newSnap = summarizeSnapshot(
                 roads = bakedRoadBundle.roads,
                 bellmouthCount = ThrissurRoadRepository.getJunctionBellmouths().size,
@@ -476,7 +483,8 @@ class StartupEquivalenceAndCacheTest {
                 assets = bakedScenery.assets,
                 instances = bakedScenery.instances,
                 buildingObbs = bakedScenery.buildingObbs,
-                circleColliders = bakedScenery.propAndTreeColliders
+                circleColliders = bakedScenery.propAndTreeColliders,
+                roadFloatOffset = roadFloatOffset
             )
 
             // =================================================================

@@ -20,6 +20,7 @@ object TerminalRoutePathfinder {
     private data class RoadGraph(
         val roadsRef: List<ThrissurOsmRoad>,
         val nodePos: List<Vec3>,
+        val nodesByRoad: Map<String, IntRange>,
         val adj: Array<ArrayList<Edge>>
     )
 
@@ -42,8 +43,10 @@ object TerminalRoutePathfinder {
             return TerminalNavRoute(target.id, listOf(fromPos, target.entryPoint), d)
         }
 
-        val startNode = findNearestNode(graph.nodePos, fromPos.x, fromPos.z)
-        val goalNode = findNearestNode(graph.nodePos, target.entryPoint.x, target.entryPoint.z)
+        val startNode = findNearestNode(graph.nodePos, fromPos, graph.nodePos.indices)
+        val goalNode = findNearestNode(
+            graph.nodePos, target.entryPoint, graph.nodesByRoad[target.entryRoadId] ?: graph.nodePos.indices
+        )
 
         val dist = FloatArray(n) { Float.POSITIVE_INFINITY }
         val prev = IntArray(n) { -1 }
@@ -97,100 +100,77 @@ object TerminalRoutePathfinder {
     fun directDistanceMeters(from: Vec3, terminal: BusTerminalSpec): Float =
         hypot(terminal.entryPoint.x - from.x, terminal.entryPoint.z - from.z)
 
-    private fun findNearestNode(nodes: List<Vec3>, x: Float, z: Float): Int {
-        var best = 0
-        var bestD2 = Float.POSITIVE_INFINITY
-        for (i in nodes.indices) {
-            val dx = nodes[i].x - x
-            val dz = nodes[i].z - z
-            val d2 = dx * dx + dz * dz
-            if (d2 < bestD2) {
-                bestD2 = d2
-                best = i
-            }
+    private fun findNearestNode(nodes: List<Vec3>, point: Vec3, candidates: IntRange): Int =
+        candidates.minBy { i ->
+            val p = nodes[i]
+            val dx = p.x - point.x
+            val dy = p.y - point.y
+            val dz = p.z - point.z
+            dx * dx + dy * dy + dz * dz
         }
-        return best
-    }
 
     private fun getOrBuildGraph(roads: List<ThrissurOsmRoad>): RoadGraph {
         cachedGraph?.let { if (it.roadsRef === roads) return it }
         synchronized(this) {
             cachedGraph?.let { if (it.roadsRef === roads) return it }
 
-            val nodes = ArrayList<Vec3>(2048)
-            val roadOfNode = ArrayList<Int>(2048)
-            val adjList = ArrayList<ArrayList<Edge>>(2048)
+            val nodes = ArrayList<Vec3>()
+            val nodesByRoad = HashMap<String, IntRange>()
+            val adjList = ArrayList<ArrayList<Edge>>()
 
-            fun addNode(p: Vec3, roadIdx: Int): Int {
-                val id = nodes.size
-                nodes.add(p)
-                roadOfNode.add(roadIdx)
-                adjList.add(ArrayList(4))
-                return id
+            fun connect(a: Int, b: Int) {
+                val delta = nodes[b] - nodes[a]
+                adjList[a].add(Edge(b, delta.lengthXZ().coerceAtLeast(0.01f)))
             }
 
-            fun connect(a: Int, b: Int, cost: Float) {
-                adjList[a].add(Edge(b, cost))
-                adjList[b].add(Edge(a, cost))
-            }
-
-            // Sample every road at ~40m intervals (preserving start & end points exactly)
-            for (rIdx in roads.indices) {
-                val road = roads[rIdx]
-                val pts = road.points
-                if (pts.size < 2) continue
-                var prevId = addNode(pts[0], rIdx)
-                var accum = 0f
-                for (i in 1 until pts.size) {
-                    val segLen = hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z)
-                    accum += segLen
-                    val isLast = (i == pts.lastIndex)
-                    if (isLast || accum >= 42f) {
-                        val curId = addNode(pts[i], rIdx)
-                        connect(prevId, curId, accum.coerceAtLeast(1f))
-                        prevId = curId
-                        accum = 0f
-                    }
+            for (road in roads) {
+                if (road.frames.size < 2) continue
+                val first = nodes.size
+                for (frame in road.frames) {
+                    nodes.add(frame.pos)
+                    adjList.add(ArrayList(3))
+                }
+                val range = first until nodes.size
+                nodesByRoad[road.id] = range
+                val direction = road.oneWayDirection
+                for (node in first until range.last) {
+                    if (direction >= 0) connect(node, node + 1)
+                    if (direction <= 0) connect(node + 1, node)
+                }
+                if (road.closedLoop) {
+                    if (direction >= 0) connect(range.last, first)
+                    if (direction <= 0) connect(first, range.last)
                 }
             }
 
-            // Spatial-hash cross-road junction links within 34m
-            val cellSize = 36f
-            val invCell = 1f / cellSize
-            val buckets = HashMap<Long, ArrayList<Int>>(nodes.size)
-            for (i in nodes.indices) {
-                val gx = kotlin.math.floor(nodes[i].x * invCell).toInt()
-                val gz = kotlin.math.floor(nodes[i].z * invCell).toInt()
-                val key = (gx.toLong() shl 32) or (gz.toLong() and 0xFFFFFFFFL)
-                buckets.getOrPut(key) { ArrayList(4) }.add(i)
+            for (junction in ThrissurRoadRepository.getJunctionBellmouths()) {
+                val branch = nodesByRoad[junction.branchRoadId] ?: continue
+                val trunk = nodesByRoad[junction.trunkRoadId] ?: continue
+                val branchTip = branch.elementAtOrNull(junction.bTipIdx) ?: continue
+                val trunkCenter = trunk.elementAtOrNull(junction.tCenterIdx) ?: continue
+                connect(branchTip, trunkCenter)
+                connect(trunkCenter, branchTip)
             }
-            val linkRadius = 34f
-            val linkRadiusSq = linkRadius * linkRadius
-            for (i in nodes.indices) {
-                val p = nodes[i]
-                val rI = roadOfNode[i]
-                val gx = kotlin.math.floor(p.x * invCell).toInt()
-                val gz = kotlin.math.floor(p.z * invCell).toInt()
-                for (dxCell in -1..1) {
-                    for (dzCell in -1..1) {
-                        val key = ((gx + dxCell).toLong() shl 32) or ((gz + dzCell).toLong() and 0xFFFFFFFFL)
-                        val list = buckets[key] ?: continue
-                        for (k in list.indices) {
-                            val j = list[k]
-                            if (j <= i || roadOfNode[j] == rI) continue
-                            val q = nodes[j]
-                            val dx = q.x - p.x
-                            val dz = q.z - p.z
-                            val d2 = dx * dx + dz * dz
-                            if (d2 <= linkRadiusSq) {
-                                connect(i, j, hypot(dx, dz).coerceAtLeast(1f))
-                            }
-                        }
-                    }
+            for ((fromId, toId) in ThrissurRoadRepository.getContinuationPairs()) {
+                val from = nodesByRoad[fromId] ?: continue
+                val to = nodesByRoad[toId] ?: continue
+                connect(from.last, to.first)
+                connect(to.first, from.last)
+            }
+            for (junction in ThrissurRoadRepository.getMergeGores()) {
+                val trunk = nodesByRoad[junction.trunkRoadId] ?: continue
+                val left = nodesByRoad[junction.leftBranchId] ?: continue
+                val right = nodesByRoad[junction.rightBranchId] ?: continue
+                if (junction.trunkAtEnd) {
+                    connect(trunk.last, left.first)
+                    connect(right.first, trunk.last)
+                } else {
+                    connect(left.last, trunk.first)
+                    connect(trunk.first, right.last)
                 }
             }
 
-            return RoadGraph(roads, nodes, adjList.toTypedArray()).also { cachedGraph = it }
+            return RoadGraph(roads, nodes, nodesByRoad, adjList.toTypedArray()).also { cachedGraph = it }
         }
     }
 }

@@ -230,13 +230,55 @@ internal object KeralaWorldSceneryProvider : SceneryContentProvider {
             }
 
             val treeLocations = HashSet<Pair<Float, Float>>()
-            for (inst in combined) {
-                if (inst.modelId.startsWith("tree_")) treeLocations.add(inst.cx to inst.cz)
+            val relocatedTrees = HashMap<Pair<Float, Float>, Pair<Float, Float>>()
+            // First identify crowns that contact the paved strip at the widened Sakthan approach.
+            val changedEdgeGrid = KeralaTreeCorridorProvider.buildRoadSegmentGrid(
+                roads.filter { it.id == "ROAD_SAKTHAN_TO_SWARAJ" },
+                pavedOnly = true
+            )
+            val roadSigns = KeralaTreeCorridorProvider.buildSignClearanceCircles(roads)
+            val junctions = ThrissurRoadRepository.getJunctionBellmouths()
+            val merges = ThrissurRoadRepository.getMergeGores()
+            val roadEnds = ThrissurRoadRepository.getRoadEndCaps()
+            for (i in combined.indices) {
+                val tree = combined[i]
+                if (!tree.modelId.startsWith("tree_")) continue
+                val original = tree.cx to tree.cz
+                val crown = crownClearance(tree)
+                val position = if (tree.baseY <= 10f &&
+                    !KeralaTreeCorridorProvider.isClearOfRoadGrid(tree.cx, tree.cz, crown, changedEdgeGrid)
+                ) {
+                    KeralaTreeCorridorProvider.relocateCrownOutsideRoad(tree.cx, tree.cz, crown, roadSegGrid)
+                } else null
+                if (position != null &&
+                    !landUse.isDevelopedStreetAt(position.first, position.second) &&
+                    isClearOfBuildingMasks(position.first, position.second, crown, maskGrid, isTree = true) &&
+                    KeralaTreeCorridorProvider.isClearOfJunctions(position.first, position.second, crown, junctions, merges, roadEnds) &&
+                    KeralaTreeCorridorProvider.isClearOfSigns(position.first, position.second, roadSigns) &&
+                    KeralaTreeCorridorProvider.isClearOfPreservedLandmarks(position.first, position.second, allowPaddyZone = false) &&
+                    !KeralaGroundHeightSampler.isOverBridgeEmbankmentOrWater(position.first, position.second, crown)
+                ) {
+                    val (x, z) = position
+                    combined[i] = tree.copy(cx = x, cz = z, baseY = KeralaGroundHeightSampler.sampleTreeBaseY(x, z))
+                    relocatedTrees[original] = position
+                    treeLocations.add(position)
+                } else {
+                    treeLocations.add(original)
+                }
             }
             val colliders = ArrayList<CircleObstacleInput>()
             for (obstacle in townPlacement.treeCircles + KeralaTreeCorridorProvider.getTreeTrunkColliders(roads)) {
-                if (obstacle.material != ImpactMaterial.TREE_WOOD ||
-                    obstacle.cx to obstacle.cz in treeLocations) colliders.add(obstacle)
+                if (obstacle.material != ImpactMaterial.TREE_WOOD) {
+                    colliders.add(obstacle)
+                    continue
+                }
+                val position = obstacle.cx to obstacle.cz
+                val moved = relocatedTrees[position]
+                if (moved != null) {
+                    colliders.add(obstacle.copy(cx = moved.first, cz = moved.second))
+                } else if (position in treeLocations) {
+                    colliders.add(obstacle)
+                }
             }
             fillRoadsideGaps(roads, maskGrid, roadSegGrid, allAssets, combined, colliders)
 
