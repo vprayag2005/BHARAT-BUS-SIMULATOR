@@ -64,6 +64,7 @@ android {
 
     testOptions {
         unitTests.all {
+            it.maxHeapSize = "2048m"
             it.systemProperty("bbs.bakeAssets", System.getProperty("bbs.bakeAssets", "false"))
         }
     }

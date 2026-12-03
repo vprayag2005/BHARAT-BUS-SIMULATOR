@@ -514,7 +514,7 @@ internal object KeralaTownProfiles {
                 WeightedChoice(KeralaPropsMeshGenerator.MODEL_WAYSIDE_SHRINE_KURISHADI, 2.4f),
                 WeightedChoice(KeralaPropsMeshGenerator.MODEL_PARKED_LORRY, 1.8f),
                 WeightedChoice(KeralaPropsMeshGenerator.MODEL_PARKED_DELIVERY_VAN, 1.8f),
-                WeightedChoice(KeralaPropsMeshGenerator.MODEL_FOOTPATH_DRAIN_SLAB, 1.5f)
+                WeightedChoice(KeralaPropsMeshGenerator.MODEL_MILESTONE_STONE, 1.5f)
             ),
             primaryBiome = KeralaTreeBiome.MIDLAND_HOMESTEAD,
             secondaryBiome = KeralaTreeBiome.TOWN_AVENUE,
@@ -579,7 +579,7 @@ internal object KeralaTownProfiles {
                 WeightedChoice(KeralaPropsMeshGenerator.MODEL_PARKED_LORRY, 3.4f),
                 WeightedChoice(KeralaPropsMeshGenerator.MODEL_STACKED_TYRES, 3.0f),
                 WeightedChoice(KeralaPropsMeshGenerator.MODEL_STREETLIGHT_SINGLE, 2.6f),
-                WeightedChoice(KeralaPropsMeshGenerator.MODEL_DRAIN_COVER_GRATE, 1.8f),
+                WeightedChoice(KeralaPropsMeshGenerator.MODEL_GARBAGE_BIN, 1.8f),
                 WeightedChoice(KeralaPropsMeshGenerator.MODEL_KSEB_TRANSFORMER, 1.4f)
             ),
             primaryBiome = KeralaTreeBiome.HIGHWAY_CORRIDOR,

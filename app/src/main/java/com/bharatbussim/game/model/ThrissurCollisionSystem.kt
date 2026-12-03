@@ -472,12 +472,35 @@ object ThrissurCollisionSystem {
         // =====================================================================
         // 9. RURAL ROADSIDE TREE-BELT EDGE BARRIERS (keeps vehicles smoothly on road)
         // =====================================================================
+        val terminals = runCatching { BusTerminalRegistry.allTerminals() }.getOrElse { emptyList() }
         for (i in 0 until barrierSegments.size) {
             val b = barrierSegments[i]
             val dx = b.x1 - b.x0
             val dz = b.z1 - b.z0
             val lenSq = dx * dx + dz * dz
             if (lenSq < 0.01f) continue
+            val mx = (b.x0 + b.x1) * 0.5f
+            val mz = (b.z0 + b.z1) * 0.5f
+            var skipNearTerminalGate = false
+            for (tIdx in 0 until terminals.size) {
+                val t = terminals[tIdx]
+                if (t.containsApronPoint(mx, mz, marginM = 2.0f) ||
+                    t.containsApronPoint(b.x0, b.z0, marginM = 1.6f) ||
+                    t.containsApronPoint(b.x1, b.z1, marginM = 1.6f)
+                ) {
+                    skipNearTerminalGate = true
+                    break
+                }
+                val dex = mx - t.entryPoint.x
+                val dez = mz - t.entryPoint.z
+                val dxx = mx - t.exitPoint.x
+                val dxz = mz - t.exitPoint.z
+                if (dex * dex + dez * dez <= 8.5f * 8.5f || dxx * dxx + dxz * dxz <= 8.5f * 8.5f) {
+                    skipNearTerminalGate = true
+                    break
+                }
+            }
+            if (skipNearTerminalGate) continue
             val seg = Collider.Segment(
                 b.x0, b.z0, b.x1, b.z1, dx, dz, lenSq,
                 b.halfThick, b.material, b.label

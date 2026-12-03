@@ -313,6 +313,50 @@ class BusTerminalsValidationTest {
     }
 
     @Test
+    fun validate_terminalEntryNeverTriggersDistrictBoundaryTurnBack() {
+        val endCaps = ThrissurRoadRepository.getRoadEndCaps()
+        for (terminal in terminals) {
+            val fwdX = sin(terminal.entryHeadingRad)
+            val fwdZ = cos(terminal.entryHeadingRad)
+            // Sample driving path from 15m before entry gate through 35m inside the apron and across every bay
+            val samplePoints = ArrayList<Vec3>()
+            var d = -15f
+            while (d <= 35f) {
+                samplePoints.add(Vec3(terminal.entryPoint.x + fwdX * d, 0.06f, terminal.entryPoint.z + fwdZ * d))
+                d += 2.0f
+            }
+            for (bay in terminal.bays) {
+                samplePoints.add(Vec3(bay.cx, 0.06f, bay.cz))
+            }
+            samplePoints.add(terminal.exitPoint)
+
+            for (pt in samplePoints) {
+                if (BusTerminalRegistry.isInsideAnyTerminalPlot(pt.x, pt.z, marginM = 14.0f)) continue
+                for (ec in endCaps) {
+                    val isTrueDistrictBoundaryEnd =
+                        !BusTerminalRegistry.isTerminalGateEndCap(ec.roadId, ec.isStart) &&
+                            ((ec.roadId == "ROAD_NH544_KUTHIRAN_EAST_PALAKKAD" && !ec.isStart) ||
+                                (ec.roadId == "ROAD_NH544_PALIYEKKARA_TO_CHALAKUDY" && !ec.isStart) ||
+                                (ec.roadId == "ROAD_NH66_CHAVAKKAD_TO_TRIPRAYAR" && ec.isStart) ||
+                                (ec.roadId == "ROAD_NH66_TRIPRAYAR_TO_KOTTAPURAM" && !ec.isStart) ||
+                                (ec.roadId == "ROAD_THRISSUR_TO_SHORANUR" && !ec.isStart) ||
+                                (ec.roadId == "ROAD_SAKTHAN_TO_OLLUR" && !ec.isStart))
+                    if (!isTrueDistrictBoundaryEnd) continue
+                    val dxEc = pt.x - ec.frame.pos.x
+                    val dzEc = pt.z - ec.frame.pos.z
+                    if (dxEc * dxEc + dzEc * dzEc > 36f * 36f) continue
+                    val alongOut = dxEc * ec.outwardDir.x + dzEc * ec.outwardDir.z
+                    val latEc = abs(dxEc * ec.frame.right.x + dzEc * ec.frame.right.z)
+                    assertFalse(
+                        "${terminal.id} point (${pt.x}, ${pt.z}) falsely triggered district boundary turn-back on ${ec.roadId}",
+                        latEc <= ec.frame.halfWidthM + 6.5f && alongOut > 11.2f
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
     fun profile_ultraDrawCallsTrianglesAndGpuBudgetAtAllSevenTerminals() {
         val quality = GraphicsQualityPreset.ULTRA
         val assets = bundle.assets

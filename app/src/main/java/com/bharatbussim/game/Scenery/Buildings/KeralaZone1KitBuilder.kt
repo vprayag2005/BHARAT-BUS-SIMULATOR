@@ -175,56 +175,57 @@ internal object KeralaZone1KitBuilder {
             return true
         }
 
+        val reservation = com.bharatbussim.game.model.RoadReservation.buildOrGet(roads)
         val cx = 3.1f
         val cz = 18.0f
-        // Place stainless-steel reflective bollards every 5 deg around inner & outer Swaraj Round footpaths,
-        // dynamically conforming to the real OSM Swaraj Round polyline so zero bollards ever intrude on lanes.
+        // Place stainless-steel reflective bollards every 5 deg strictly behind the outer rim of Swaraj Round's
+        // inner & outer tiled footpaths so ZERO bollards ever stand on kerb/drain/walkway tiles.
         for (degStep in 0 until 72) {
             val ang = Math.toRadians((degStep * 5.0).toDouble()).toFloat()
             val ca = cos(ang)
             val sa = sin(ang)
-            // Inner footpath rim: start at R=56.2m and step inward onto true Maidan footpath if OSM curves inward
-            var innerR = 56.2f
-            var placedInner = false
-            while (innerR >= 51.4f) {
+            // Inner footpath rim: step inward until completely outside CARRIAGEWAY and PLATFORM
+            var innerR = 54.0f
+            while (innerR >= 46.5f) {
                 val ix = cx + ca * innerR
                 val iz = cz + sa * innerR
-                if (isClearOfMouths(ix, iz, 13.5f) && isPointClearOfAllRoads(ix, iz, roads, 0.40f)) {
+                val sdCw = reservation.signedDistance(ix, iz, com.bharatbussim.game.model.ReservationZone.CARRIAGEWAY)
+                val sdPl = reservation.signedDistance(ix, iz, com.bharatbussim.game.model.ReservationZone.PLATFORM)
+                if (isClearOfMouths(ix, iz, 13.5f) && sdCw >= 3.15f && sdPl >= 0.25f) {
                     val iy = KeralaGroundHeightSampler.samplePropBaseY(ix, iz)
                     instances.add(
                         SceneryInstance(
                             modelId = MODEL_SWARAJ_BOLLARD,
                             cx = ix, baseY = iy, cz = iz,
                             yawRad = atan2(-ca, sa), scale = 1.0f,
-                            halfX = 0.25f, halfZ = 0.25f
+                            halfX = 0.22f, halfZ = 0.22f
                         )
                     )
-                    placedInner = true
                     break
                 }
-                innerR -= 0.7f
+                innerR -= 0.5f
             }
-            if (!placedInner) {
-                // Skip only if a radial junction mouth occupies this angle
-            }
-            // Outer footpath rim: start at R=75.6m and step outward onto outer footpath if OSM bulges outward
-            var outerR = 75.6f
-            while (outerR <= 79.8f) {
+            // Outer footpath rim: step outward until completely outside CARRIAGEWAY and PLATFORM
+            var outerR = 76.5f
+            while (outerR <= 83.5f) {
                 val ox = cx + ca * outerR
                 val oz = cz + sa * outerR
-                if (isClearOfMouths(ox, oz, 14.5f) && isPointClearOfAllRoads(ox, oz, roads, 0.40f)) {
+                val sdCw = reservation.signedDistance(ox, oz, com.bharatbussim.game.model.ReservationZone.CARRIAGEWAY)
+                val sdPl = reservation.signedDistance(ox, oz, com.bharatbussim.game.model.ReservationZone.PLATFORM)
+                val sdJunc = reservation.signedDistance(ox, oz, com.bharatbussim.game.model.ReservationZone.JUNCTION)
+                if (isClearOfMouths(ox, oz, 14.5f) && sdCw >= 3.15f && sdPl >= 0.25f && sdJunc >= 0.0f) {
                     val oy = KeralaGroundHeightSampler.samplePropBaseY(ox, oz)
                     instances.add(
                         SceneryInstance(
                             modelId = MODEL_SWARAJ_BOLLARD,
                             cx = ox, baseY = oy, cz = oz,
                             yawRad = atan2(ca, -sa), scale = 1.0f,
-                            halfX = 0.25f, halfZ = 0.25f
+                            halfX = 0.22f, halfZ = 0.22f
                         )
                     )
                     break
                 }
-                outerR += 0.7f
+                outerR += 0.5f
             }
         }
 
@@ -248,7 +249,8 @@ internal object KeralaZone1KitBuilder {
             return 0.38f + t * (1.15f - 0.38f)
         }
 
-        // A. Low Laterite Chuttumathil Heritage Parapet Segments encircling Inner Maidan (R <= 54.4m, N/S/E/W open)
+        // A. Low Laterite Chuttumathil Heritage Parapet Segments encircling Inner Maidan (strictly clear of inner footpath!)
+        val maidanRes = com.bharatbussim.game.model.RoadReservation.buildOrGet(roads)
         for (seg in 0 until 32) {
             val angDeg = seg * 11.25f + 5.625f
             val mod90 = ((angDeg % 90f) + 90f) % 90f
@@ -256,12 +258,15 @@ internal object KeralaZone1KitBuilder {
             val ang = Math.toRadians(angDeg.toDouble()).toFloat()
             val ca = cos(ang)
             val sa = sin(ang)
-            var arcR = 54.4f
-            while (arcR >= 48.0f) {
+            val yaw = atan2(ca, -sa)
+            var arcR = 52.5f
+            while (arcR >= 44.5f) {
                 val wx = tcx + ca * arcR
                 val wz = tcz + sa * arcR
-                if (isPointClearOfAllRoads(wx, wz, roads, 0.90f)) {
-                    val yaw = atan2(ca, -sa)
+                val obb = com.bharatbussim.game.model.ReservationFootprintObb(wx, wz, 4.55f, 0.45f, yaw)
+                val cwPen = maidanRes.polygonOverlap(obb, com.bharatbussim.game.model.ReservationZone.CARRIAGEWAY)
+                val plPen = maidanRes.polygonOverlap(obb, com.bharatbussim.game.model.ReservationZone.PLATFORM)
+                if (cwPen <= 0f && plPen <= 0f) {
                     instances.add(
                         SceneryInstance(
                             modelId = MODEL_MAIDAN_CHUTTUMATHIL_ARC,
@@ -272,7 +277,7 @@ internal object KeralaZone1KitBuilder {
                     )
                     break
                 }
-                arcR -= 0.8f
+                arcR -= 0.6f
             }
         }
 
@@ -362,7 +367,9 @@ internal object KeralaZone1KitBuilder {
             MaidanTreeSpec(28.5f, -6.5f, "rain_tree", 1.04f, 0)
         )
         for (t in groveTrees) {
-            if (!isPointClearOfAllRoads(t.x, t.z, roads, 1.5f)) continue
+            val sdCw = maidanRes.signedDistance(t.x, t.z, com.bharatbussim.game.model.ReservationZone.CARRIAGEWAY)
+            val sdPl = maidanRes.signedDistance(t.x, t.z, com.bharatbussim.game.model.ReservationZone.PLATFORM)
+            if (sdCw < 3.4f || sdPl < 0.55f) continue
             val gy = KeralaGroundHeightSampler.sampleTreeBaseY(t.x, t.z)
             instances.add(
                 SceneryInstance(
@@ -373,24 +380,28 @@ internal object KeralaZone1KitBuilder {
                     halfX = 7.2f, halfZ = 7.2f
                 )
             )
-            // Scatter leaf litter & laterite root rocks right beneath each Maidan tree!
+            // Scatter leaf litter & laterite root rocks right beneath each Maidan tree (strictly clear of platform!)
             val lx = t.x + 1.4f; val lz = t.z - 1.1f
-            instances.add(
-                SceneryInstance(
-                    modelId = KeralaTreeMeshGenerator.MODEL_FALLEN_LEAVES,
-                    cx = lx, baseY = KeralaGroundHeightSampler.samplePropBaseY(lx, lz), cz = lz,
-                    yawRad = t.x * 0.5f, scale = 1.35f, halfX = 2.0f, halfZ = 2.0f
-                )
-            )
-            if (t.variant % 2 == 0) {
-                val fx = t.x - 1.5f; val fz = t.z + 1.3f
+            if (maidanRes.signedDistance(lx, lz, com.bharatbussim.game.model.ReservationZone.PLATFORM) >= 0.45f) {
                 instances.add(
                     SceneryInstance(
-                        modelId = KeralaTreeMeshGenerator.MODEL_FERN_CLUSTER,
-                        cx = fx, baseY = KeralaGroundHeightSampler.samplePropBaseY(fx, fz), cz = fz,
-                        yawRad = t.z * 0.4f, scale = 1.15f, halfX = 1.6f, halfZ = 1.6f
+                        modelId = KeralaTreeMeshGenerator.MODEL_FALLEN_LEAVES,
+                        cx = lx, baseY = KeralaGroundHeightSampler.samplePropBaseY(lx, lz), cz = lz,
+                        yawRad = t.x * 0.5f, scale = 1.35f, halfX = 2.0f, halfZ = 2.0f
                     )
                 )
+            }
+            if (t.variant % 2 == 0) {
+                val fx = t.x - 1.5f; val fz = t.z + 1.3f
+                if (maidanRes.signedDistance(fx, fz, com.bharatbussim.game.model.ReservationZone.PLATFORM) >= 0.45f) {
+                    instances.add(
+                        SceneryInstance(
+                            modelId = KeralaTreeMeshGenerator.MODEL_FERN_CLUSTER,
+                            cx = fx, baseY = KeralaGroundHeightSampler.samplePropBaseY(fx, fz), cz = fz,
+                            yawRad = t.z * 0.4f, scale = 1.15f, halfX = 1.6f, halfZ = 1.6f
+                        )
+                    )
+                }
             }
         }
 
@@ -595,7 +606,9 @@ internal object KeralaZone1KitBuilder {
         registerOcc: (Float, Float, Float, Boolean) -> Unit
     ) {
         val baseY = 0.06f
-        instances.add(SceneryInstance(MODEL_RAIL_COLONIAL_STATION, -86.5f, baseY, -142.0f, 0f, 1.0f, halfX = 23.0f, halfZ = 56.0f))
+        // Main Colonial Building footprint ends at world X=-77.3 (clear of forecourt access road at X=-71.5);
+        // East forecourt compound wall at X=-64.0 has wide open drive-through portals at Entry (Z=-168) and Exit (Z=-108).
+        instances.add(SceneryInstance(MODEL_RAIL_COLONIAL_STATION, -86.5f, baseY, -142.0f, 0f, 1.0f, halfX = 9.5f, halfZ = 52.0f))
         instances.add(SceneryInstance(MODEL_RAIL_PLATFORMS, -108.0f, baseY, -156.0f, 0f, 1.0f, halfX = 17.0f, halfZ = 64.0f))
         instances.add(SceneryInstance(MODEL_RAIL_FOB, -107.0f, baseY, -146.0f, 0f, 1.0f, halfX = 16.5f, halfZ = 3.0f))
         registerOcc(-96.0f, -150.0f, 45.0f, true)
@@ -643,44 +656,44 @@ internal object KeralaZone1KitBuilder {
         buildingObbs: MutableList<ObbObstacleInput>,
         registerOcc: (Float, Float, Float, Boolean) -> Unit
     ) {
-        val eastY = KeralaGroundHeightSampler.sampleBuildingBaseY(35.5f, -62.0f, 2.9f, 2.3f, (-PI * 0.5).toFloat())
+        val eastY = KeralaGroundHeightSampler.sampleBuildingBaseY(37.0f, -62.0f, 2.9f, 2.3f, (-PI * 0.5).toFloat())
         val westY = KeralaGroundHeightSampler.sampleBuildingBaseY(5.0f, -71.5f, 4.2f, 1.8f, (PI * 0.5).toFloat())
 
-        // Milma Booth on East paved apron (facing West toward M.O. Road, clear of carriageway)
+        // Milma Booth on East paved apron (facing West toward M.O. Road, strictly behind tiled footpath)
         instances.add(
             SceneryInstance(
                 modelId = KeralaBuildingMeshGenerator.MODEL_MILMA_BOOTH,
-                cx = 35.0f, baseY = eastY, cz = -57.5f,
+                cx = 36.4f, baseY = eastY, cz = -57.5f,
                 yawRad = (-PI * 0.5).toFloat(), scale = 1.0f, halfX = 1.9f, halfZ = 1.8f
             )
         )
         instances.add(
             SceneryInstance(
                 modelId = KeralaScenerySignBaker.shopFasciaModelId(SignAtlasLayers.SHOP_MILMA_BOOTH),
-                cx = 32.92f, baseY = eastY + 2.05f, cz = -57.5f,
+                cx = 34.32f, baseY = eastY + 2.05f, cz = -57.5f,
                 yawRad = (-PI * 0.5).toFloat(), scale = 0.72f, halfX = 1.8f, halfZ = 0.25f
             )
         )
-        buildingObbs.add(ObbObstacleInput(35.0f, -57.5f, 0f, -1f, 1.8f, 1.9f, ImpactMaterial.CONCRETE_BUILDING, "Milma Kiosk"))
-        registerOcc(35.0f, -57.5f, 4.0f, true)
+        buildingObbs.add(ObbObstacleInput(36.4f, -57.5f, 0f, -1f, 1.8f, 1.9f, ImpactMaterial.CONCRETE_BUILDING, "Milma Kiosk"))
+        registerOcc(36.4f, -57.5f, 4.0f, true)
 
-        // Thattukada Night Eatery Stall on East paved apron (facing West toward M.O. Road)
+        // Thattukada Night Eatery Stall on East paved apron (facing West toward M.O. Road, strictly behind tiled footpath)
         instances.add(
             SceneryInstance(
                 modelId = KeralaBuildingMeshGenerator.MODEL_THATTUKADA_STALL,
-                cx = 35.5f, baseY = eastY, cz = -67.5f,
+                cx = 37.0f, baseY = eastY, cz = -67.5f,
                 yawRad = (-PI * 0.5).toFloat(), scale = 1.05f, halfX = 2.9f, halfZ = 2.3f
             )
         )
         instances.add(
             SceneryInstance(
                 modelId = KeralaScenerySignBaker.shopFasciaModelId(SignAtlasLayers.Z1_SIGN_MANIKANDANAL_THATTUKADA),
-                cx = 32.68f, baseY = eastY + 2.25f, cz = -67.5f,
+                cx = 34.18f, baseY = eastY + 2.25f, cz = -67.5f,
                 yawRad = (-PI * 0.5).toFloat(), scale = 0.85f, halfX = 2.2f, halfZ = 0.25f
             )
         )
-        buildingObbs.add(ObbObstacleInput(35.5f, -67.5f, 0f, -1f, 2.3f, 2.9f, ImpactMaterial.CONCRETE_BUILDING, "Manikandanal Thattukada"))
-        registerOcc(35.5f, -67.5f, 4.8f, true)
+        buildingObbs.add(ObbObstacleInput(37.0f, -67.5f, 0f, -1f, 2.3f, 2.9f, ImpactMaterial.CONCRETE_BUILDING, "Manikandanal Thattukada"))
+        registerOcc(37.0f, -67.5f, 4.8f, true)
 
         // Auto-Rickshaw Stand + 3 Parked Autos on West off-lane paved apron (facing East toward M.O. Road)
         instances.add(
@@ -1197,14 +1210,14 @@ internal object KeralaZone1KitBuilder {
         mb.addTexturedBox(-2.4f, 13.8f, -3.4f, 3.4f, 16.2f, 3.4f, dialMat)
         addPyramidalRoof(mb, 0.5f, 16.15f, 0f, 3.2f, 3.6f, 2.4f, tileMat)
 
-        // East Forecourt Compound Wall & South ENTRY (Z=-174..-162) + North EXIT (Z=-114..-102) Gate Portals at X=-64.0 (local +22.5)
-        mb.addTexturedBox(22.1f, -0.28f, -62.0f, 22.9f, 2.3f, -32.5f, stuccoMat, uScaleSide = 8f)
-        mb.addTexturedBox(22.1f, -0.28f, -19.5f, 22.9f, 2.3f, 27.5f, stuccoMat, uScaleSide = 12f)
-        mb.addTexturedBox(22.1f, -0.28f, 40.5f, 22.9f, 2.3f, 80.0f, stuccoMat, uScaleSide = 10f)
-        mb.addTexturedBox(21.9f, 5.45f, -32.5f, 23.1f, 6.45f, -19.5f, shedMat)
-        mb.addTexturedBox(21.9f, 5.45f, 27.5f, 23.1f, 6.45f, 40.5f, shedMat)
-        mb.addTexturedBox(22.1f, -0.28f, -32.6f, 22.9f, 5.5f, -31.8f, trussMat)
-        mb.addTexturedBox(22.1f, -0.28f, -20.2f, 22.9f, 5.5f, -19.4f, trussMat)
+        // East Forecourt Compound Wall & Wide Open South ENTRY (Z=-176..-160) + North EXIT (Z=-116..-100) Gate Portals at X=-64.0 (local +22.5)
+        mb.addTexturedBox(22.1f, -0.28f, -62.0f, 22.9f, 2.3f, -34.2f, stuccoMat, uScaleSide = 8f)
+        mb.addTexturedBox(22.1f, -0.28f, -17.8f, 22.9f, 2.3f, 25.8f, stuccoMat, uScaleSide = 12f)
+        mb.addTexturedBox(22.1f, -0.28f, 42.2f, 22.9f, 2.3f, 80.0f, stuccoMat, uScaleSide = 10f)
+        mb.addTexturedBox(21.9f, 5.45f, -34.2f, 23.1f, 6.45f, -17.8f, shedMat)
+        mb.addTexturedBox(21.9f, 5.45f, 25.8f, 23.1f, 6.45f, 42.2f, shedMat)
+        mb.addTexturedBox(22.1f, -0.28f, -34.3f, 22.9f, 5.5f, -33.5f, trussMat)
+        mb.addTexturedBox(22.1f, -0.28f, -18.5f, 22.9f, 5.5f, -17.7f, trussMat)
 
         val lod0 = mb.build()
         return SceneryModelAsset(MODEL_RAIL_COLONIAL_STATION, SceneryAtlasGroup.BUILDINGS_AND_PROPS, 23.5f, 80.5f, 19.0f, lod0, lod0, lod0, lod0MaxDist = 160f, lod1MaxDist = 380f, maxDrawDist = 720f)

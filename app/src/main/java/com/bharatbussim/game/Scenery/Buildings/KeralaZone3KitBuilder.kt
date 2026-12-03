@@ -215,8 +215,8 @@ internal object KeralaZone3KitBuilder {
             val endDist = ollurRd.frames.last().cumulativeDist
             for ((dBack, side) in listOf(45f to 1f, 88f to -1f, 138f to 1f)) {
                 val f = ollurRd.frames.minByOrNull { abs(it.cumulativeDist - (endDist - dBack)) } ?: continue
-                val px = f.pos.x + f.right.x * side * (f.halfWidthM + 7.2f)
-                val pz = f.pos.z + f.right.z * side * (f.halfWidthM + 7.2f)
+                val px = f.pos.x + f.right.x * side * (f.halfWidthM + 8.3f)
+                val pz = f.pos.z + f.right.z * side * (f.halfWidthM + 8.3f)
                 if (!isRoadClear(px, pz, 5.2f)) continue
                 val signYaw = atan2(-f.right.x * side, f.right.z * side)
                 val yaw = atan2(f.right.x * side, -f.right.z * side)

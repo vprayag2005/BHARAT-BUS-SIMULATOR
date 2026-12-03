@@ -34,9 +34,9 @@ internal object WorldBakeSerializer {
     const val FILE_STATIC_WORLD = "baked_static_world.bbsk"
     const val FILE_WORLD_SCENERY = "baked_world_scenery.bbsk"
 
-    const val VERSION_ROAD_NETWORK = 3
-    const val VERSION_STATIC_WORLD = 4
-    const val VERSION_WORLD_SCENERY = 4
+    const val VERSION_ROAD_NETWORK = 7
+    const val VERSION_STATIC_WORLD = 8
+    const val VERSION_WORLD_SCENERY = 8
 
     data class BakedRoadNetworkBundle(
         val roads: List<ThrissurOsmRoad>,
@@ -409,6 +409,21 @@ internal object WorldBakeSerializer {
                 )
             )
         }
+
+        if (bb.remaining() >= 4) {
+            val stopBayCount = bb.int.coerceIn(0, 4096)
+            for (i in 0 until stopBayCount) {
+                if (bb.remaining() < 24) break
+                readString(bb)
+                bb.float
+                bb.int
+                bb.float
+                bb.float
+                bb.float
+                bb.float
+            }
+        }
+        com.bharatbussim.game.model.RoadReservation.buildOrGet(roads, bellmouths, mergeGores, endCaps)
 
         return BakedRoadNetworkBundle(roads, bellmouths, mergeGores, endCaps, terminals)
     }

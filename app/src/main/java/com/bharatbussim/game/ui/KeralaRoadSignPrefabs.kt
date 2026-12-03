@@ -121,23 +121,24 @@ internal object KeralaRoadSignPrefabs {
 
         val roadMap = HashMap<String, ThrissurOsmRoad>(roads.size * 2)
         for (r in roads) roadMap[r.id] = r
+        val reservation = com.bharatbussim.game.model.RoadReservation.buildOrGet(roads)
 
         val built = ArrayList<CachedKeralaSignItem>(140)
 
         // 1. Build Type 2 Highway Gantries first (NH 544 & NH 66 only) so roadside signs keep clear of pillars
         for (cfg in KeralaRoadSignCatalog.type2HighwayGantries) {
-            buildType2HighwayGantryPrefab(cfg, roadMap, roads, built)?.let { built.add(it) }
+            buildType2HighwayGantryPrefab(cfg, roadMap, roads, reservation, built)?.let { built.add(it) }
         }
         for (cfg in terminalDirectionSigns(roadMap)) {
-            buildType1JunctionSignPrefab(cfg, roadMap, roads, built)?.let { built.add(it) }
+            buildType1JunctionSignPrefab(cfg, roadMap, roads, reservation, built)?.let { built.add(it) }
         }
         // 2. Build Type 1 Junction Boards (all 2-way, 3-way, 4-way, and roundabout junctions)
         for (cfg in KeralaRoadSignCatalog.type1JunctionSigns) {
-            buildType1JunctionSignPrefab(cfg, roadMap, roads, built)?.let { built.add(it) }
+            buildType1JunctionSignPrefab(cfg, roadMap, roads, reservation, built)?.let { built.add(it) }
         }
         // 3. Build Type 3 Landmark / Bridge / Place Name Boards (black-and-white striped pole)
         for (cfg in KeralaRoadSignCatalog.type3LandmarkSigns) {
-            buildType3LandmarkSignPrefab(cfg, roadMap, roads, built)?.let { built.add(it) }
+            buildType3LandmarkSignPrefab(cfg, roadMap, roads, reservation, built)?.let { built.add(it) }
         }
 
         cachedRoadsRef = roads
@@ -240,11 +241,17 @@ internal object KeralaRoadSignPrefabs {
         px: Float,
         pz: Float,
         roads: List<ThrissurOsmRoad>,
+        reservation: com.bharatbussim.game.model.RoadReservation,
         roadMarginM: Float,
-        bypassZoneTreeExclusion: Boolean
+        bypassZoneTreeExclusion: Boolean,
+        platformMarginM: Float = 0.45f,
+        checkJunction: Boolean = true
     ): Boolean {
-        // Priority #1 (Road Design Rules): NEVER allow any pole, pillar, or board over any driving lane!
+        // Priority #1 (Road Design Rules): NEVER allow any pole, pillar, or board over any driving lane or tiled platform!
         if (!isPointClearOfAllRoads(px, pz, roads, roadMarginM)) return false
+        if (reservation.signedDistance(px, pz, com.bharatbussim.game.model.ReservationZone.CARRIAGEWAY) < kotlin.math.max(roadMarginM, 0.55f)) return false
+        if (reservation.signedDistance(px, pz, com.bharatbussim.game.model.ReservationZone.PLATFORM) < platformMarginM) return false
+        if (checkJunction && reservation.signedDistance(px, pz, com.bharatbussim.game.model.ReservationZone.JUNCTION) < 0.0f) return false
         if (!ThrissurFuelStationSystem.isPointClearOfFuelStations(px, pz, extraMargin = 4.2f)) return false
         if (!bypassZoneTreeExclusion) {
             if (!isPointClearOfLandmarkBuildings(px, pz)) return false
@@ -313,6 +320,7 @@ internal object KeralaRoadSignPrefabs {
         cfg: Type1JunctionSignConfig,
         roadMap: Map<String, ThrissurOsmRoad>,
         roads: List<ThrissurOsmRoad>,
+        reservation: com.bharatbussim.game.model.RoadReservation,
         existing: List<CachedKeralaSignItem>
     ): CachedKeralaSignItem? {
         val road = roadMap[
@@ -334,13 +342,13 @@ internal object KeralaRoadSignPrefabs {
             else -> 3.92f
         }
 
-        // Search small longitudinal & lateral adjustments to guarantee road-clear left-verge placement
+        // Search small longitudinal & lateral adjustments to guarantee road-clear & platform-clear left-verge placement
         var chosenFrame: RoadFrame? = null
         var leftVec = Vec3(0f, 0f, 0f)
         var rightVec = Vec3(0f, 0f, 0f)
         var dirFwd = Vec3(0f, 0f, 1f)
 
-        outer@ for (extraShift in floatArrayOf(0f, 0.9f, 1.9f, 3.0f, 4.2f)) {
+        outer@ for (extraShift in floatArrayOf(0f, 0.9f, 1.9f, 3.0f, 4.4f, 6.0f)) {
             for (delta in intArrayOf(0, -1, 1, -2, 2, -3, 3, -5, 5, -7, 7)) {
                 val idx = (baseIdx + delta).coerceIn(2, frames.size - 3)
                 val f = frames[idx]
@@ -348,7 +356,13 @@ internal object KeralaRoadSignPrefabs {
                 // Left side of approaching traffic = -right
                 val leftSideSign = if (cfg.travelDir > 0) -1f else +1f
                 val svcLeft = KeralaMedianAndServiceBuilder.serviceRoadSideExtentM(road, f, leftSideSign)
-                val innerDist = f.halfWidthM + (if (svcLeft > 0.25f) svcLeft + 1.45f else 2.45f) + extraShift
+                val isUrbanHere = KeralaRoadMeshBuilder.isUrbanTownRoad(road.id, road.roadType, f.pos.x, f.pos.z)
+                val baseVerge = if (isUrbanHere) {
+                    com.bharatbussim.game.model.RoadReservation.URBAN_PLATFORM_TOTAL_WIDTH_M + 0.65f
+                } else {
+                    2.65f
+                }
+                val innerDist = f.halfWidthM + (if (svcLeft > 0.25f) svcLeft + 1.55f else baseVerge) + extraShift
                 val outerDist = innerDist + boardW
                 val lv = Vec3(f.pos.x - right.x * outerDist, f.pos.y, f.pos.z - right.z * outerDist)
                 val rv = Vec3(f.pos.x - right.x * innerDist, f.pos.y, f.pos.z - right.z * innerDist)
@@ -356,16 +370,16 @@ internal object KeralaRoadSignPrefabs {
                 val mz = (lv.z + rv.z) * 0.5f
 
                 // Pole footprint check (poles at 0.22 and 0.78 along width, slightly behind cabinet)
-                val p1x = lv.x + (rv.x - lv.x) * 0.22f + fwd.x * 0.12f
-                val p1z = lv.z + (rv.z - lv.z) * 0.22f + fwd.z * 0.12f
-                val p2x = lv.x + (rv.x - lv.x) * 0.78f + fwd.x * 0.12f
-                val p2z = lv.z + (rv.z - lv.z) * 0.78f + fwd.z * 0.12f
+                val p1x = lv.x + (rv.x - lv.x) * 0.22f + fwd.x * 0.135f
+                val p1z = lv.z + (rv.z - lv.z) * 0.22f + fwd.z * 0.135f
+                val p2x = lv.x + (rv.x - lv.x) * 0.78f + fwd.x * 0.135f
+                val p2z = lv.z + (rv.z - lv.z) * 0.78f + fwd.z * 0.135f
 
-                if (isPointClearForSign(rv.x, rv.z, roads, 2.05f, cfg.bypassZoneTreeExclusion) &&
-                    isPointClearForSign(lv.x, lv.z, roads, 2.05f, cfg.bypassZoneTreeExclusion) &&
-                    isPointClearForSign(p1x, p1z, roads, 2.25f, cfg.bypassZoneTreeExclusion) &&
-                    isPointClearForSign(p2x, p2z, roads, 2.25f, cfg.bypassZoneTreeExclusion) &&
-                    existing.none { hypot(mx - it.midX, mz - it.midZ) < 7.5f }
+                if (isPointClearForSign(rv.x, rv.z, roads, reservation, 2.05f, cfg.bypassZoneTreeExclusion, platformMarginM = 0.40f) &&
+                    isPointClearForSign(lv.x, lv.z, roads, reservation, 2.05f, cfg.bypassZoneTreeExclusion, platformMarginM = 0.40f) &&
+                    isPointClearForSign(p1x, p1z, roads, reservation, 2.25f, cfg.bypassZoneTreeExclusion, platformMarginM = 0.55f) &&
+                    isPointClearForSign(p2x, p2z, roads, reservation, 2.25f, cfg.bypassZoneTreeExclusion, platformMarginM = 0.55f) &&
+                    existing.none { hypot(mx - it.midX, mz - it.midZ) < 12.0f }
                 ) {
                     chosenFrame = f
                     leftVec = lv
@@ -605,6 +619,7 @@ internal object KeralaRoadSignPrefabs {
         cfg: Type2HighwayGantryConfig,
         roadMap: Map<String, ThrissurOsmRoad>,
         roads: List<ThrissurOsmRoad>,
+        reservation: com.bharatbussim.game.model.RoadReservation,
         existing: List<CachedKeralaSignItem>
     ): CachedKeralaSignItem? {
         val roadId = when (val a = cfg.anchor) {
@@ -623,7 +638,7 @@ internal object KeralaRoadSignPrefabs {
         var dirRight = Vec3(1f, 0f, 0f)
         var colHalfSpan = 14f
 
-        outer@ for (extraSpan in floatArrayOf(0f, 1.0f, 2.2f, 3.5f)) {
+        outer@ for (extraSpan in floatArrayOf(0f, 1.0f, 2.2f, 3.6f, 5.2f)) {
             for (delta in intArrayOf(0, -1, 1, -2, 2, -3, 3, -5, 5, -8, 8)) {
                 val idx = (baseIdx + delta).coerceIn(3, frames.size - 4)
                 val f = frames[idx]
@@ -634,12 +649,21 @@ internal object KeralaRoadSignPrefabs {
                     KeralaMedianAndServiceBuilder.serviceRoadSideExtentM(road, f, -1f),
                     KeralaMedianAndServiceBuilder.serviceRoadSideExtentM(road, f, +1f)
                 )
-                val span = f.halfWidthM + (if (maxSvc > 0.25f) maxSvc + 1.45f else 2.85f) + extraSpan
+                val baseSpan = if (maxSvc > 0.25f) {
+                    maxSvc + 1.65f
+                } else {
+                    com.bharatbussim.game.model.RoadReservation.URBAN_PLATFORM_TOTAL_WIDTH_M + 0.95f
+                }
+                val span = f.halfWidthM + baseSpan + extraSpan
                 val lc = Vec3(f.pos.x - right.x * span, f.pos.y, f.pos.z - right.z * span)
                 val rc = Vec3(f.pos.x + right.x * span, f.pos.y, f.pos.z + right.z * span)
+                val lpX = lc.x + fwd.x * 0.24f
+                val lpZ = lc.z + fwd.z * 0.24f
+                val rpX = rc.x + fwd.x * 0.24f
+                val rpZ = rc.z + fwd.z * 0.24f
 
-                if (isPointClearForSign(lc.x, lc.z, roads, 2.35f, cfg.bypassZoneTreeExclusion) &&
-                    isPointClearForSign(rc.x, rc.z, roads, 2.35f, cfg.bypassZoneTreeExclusion) &&
+                if (isPointClearForSign(lpX, lpZ, roads, reservation, 2.35f, cfg.bypassZoneTreeExclusion, platformMarginM = 0.65f, checkJunction = false) &&
+                    isPointClearForSign(rpX, rpZ, roads, reservation, 2.35f, cfg.bypassZoneTreeExclusion, platformMarginM = 0.65f, checkJunction = false) &&
                     existing.none { hypot(f.pos.x - it.midX, f.pos.z - it.midZ) < 18.0f }
                 ) {
                     chosenFrame = f
@@ -883,6 +907,7 @@ internal object KeralaRoadSignPrefabs {
         cfg: Type3LandmarkSignConfig,
         roadMap: Map<String, ThrissurOsmRoad>,
         roads: List<ThrissurOsmRoad>,
+        reservation: com.bharatbussim.game.model.RoadReservation,
         existing: List<CachedKeralaSignItem>
     ): CachedKeralaSignItem? {
         val roadId = when (val a = cfg.anchor) {
@@ -902,14 +927,20 @@ internal object KeralaRoadSignPrefabs {
         var rightVec = Vec3(0f, 0f, 0f)
         var dirFwd = Vec3(0f, 0f, 1f)
 
-        outer@ for (extraShift in floatArrayOf(0f, 0.8f, 1.8f, 3.0f, 4.2f)) {
+        outer@ for (extraShift in floatArrayOf(0f, 0.8f, 1.8f, 3.0f, 4.4f, 6.0f)) {
             for (delta in intArrayOf(0, -1, 1, -2, 2, -3, 3, -5, 5, -7, 7)) {
                 val idx = (baseIdx + delta).coerceIn(2, frames.size - 3)
                 val f = frames[idx]
                 val (fwd, right) = trafficBasis(f, cfg.travelDir)
                 val leftSideSign = if (cfg.travelDir > 0) -1f else +1f
                 val svcLeft = KeralaMedianAndServiceBuilder.serviceRoadSideExtentM(road, f, leftSideSign)
-                val innerDist = f.halfWidthM + (if (svcLeft > 0.25f) svcLeft + 1.45f else 2.15f) + extraShift
+                val isUrbanHere = KeralaRoadMeshBuilder.isUrbanTownRoad(road.id, road.roadType, f.pos.x, f.pos.z)
+                val baseVerge = if (isUrbanHere) {
+                    com.bharatbussim.game.model.RoadReservation.URBAN_PLATFORM_TOTAL_WIDTH_M + 0.60f
+                } else {
+                    2.35f
+                }
+                val innerDist = f.halfWidthM + (if (svcLeft > 0.25f) svcLeft + 1.55f else baseVerge) + extraShift
                 val outerDist = innerDist + boardW
                 val lv = Vec3(f.pos.x - right.x * outerDist, f.pos.y, f.pos.z - right.z * outerDist)
                 val rv = Vec3(f.pos.x - right.x * innerDist, f.pos.y, f.pos.z - right.z * innerDist)
@@ -918,10 +949,10 @@ internal object KeralaRoadSignPrefabs {
                 val poleX = mx + fwd.x * 0.11f
                 val poleZ = mz + fwd.z * 0.11f
 
-                if (isPointClearForSign(rv.x, rv.z, roads, 1.85f, cfg.bypassZoneTreeExclusion) &&
-                    isPointClearForSign(lv.x, lv.z, roads, 1.85f, cfg.bypassZoneTreeExclusion) &&
-                    isPointClearForSign(poleX, poleZ, roads, 2.05f, cfg.bypassZoneTreeExclusion) &&
-                    existing.none { hypot(mx - it.midX, mz - it.midZ) < 6.2f }
+                if (isPointClearForSign(rv.x, rv.z, roads, reservation, 1.85f, cfg.bypassZoneTreeExclusion, platformMarginM = 0.40f) &&
+                    isPointClearForSign(lv.x, lv.z, roads, reservation, 1.85f, cfg.bypassZoneTreeExclusion, platformMarginM = 0.40f) &&
+                    isPointClearForSign(poleX, poleZ, roads, reservation, 2.05f, cfg.bypassZoneTreeExclusion, platformMarginM = 0.50f) &&
+                    existing.none { hypot(mx - it.midX, mz - it.midZ) < 8.5f }
                 ) {
                     chosenFrame = f
                     leftVec = lv

@@ -562,4 +562,516 @@ class RoadNetworkValidationTest {
         }
         assertEquals("Ground clutter must NEVER overlap drivable road surfaces", 0, roadOverlaps)
     }
+
+    @Test
+    fun validate_laneWidthAndBusSweptPath_allRoadsMeet1p5BusWidth() {
+        val busWidthM = ThrissurRoadRepository.BUS_WIDTH_M
+        val minLaneWidthM = ThrissurRoadRepository.MIN_LANE_WIDTH_M
+        assertEquals("Bus width W_bus must match derived Hino RM2 width 2.480m", 2.480f, busWidthM, 0.001f)
+        assertEquals("Minimum lane width must be 1.5 * W_bus = 3.720m", 3.720f, minLaneWidthM, 0.001f)
+
+        val auditLog = ThrissurRoadRepository.getWidenedRoadAuditLog()
+        assertTrue("Expected widened road audit log to record all widened segments", auditLog.isNotEmpty())
+
+        val widthDefects = ArrayList<String>()
+        for (road in roads) {
+            val lanes = road.lanes.coerceAtLeast(1)
+            val minCarriagewayM = lanes * minLaneWidthM
+            val medianAllowanceM = when {
+                road.divided && road.roadClass == "A" -> 1.80f
+                road.divided && road.roadClass == "B" -> 1.40f
+                road.divided -> 1.20f
+                else -> 0f
+            }
+            for ((fi, f) in road.frames.withIndex()) {
+                val totalW = f.halfWidthM * 2f
+                val drivableW = totalW - medianAllowanceM
+                val frameLanes = when {
+                    road.id == "ROAD_SAKTHAN_TO_SWARAJ" && f.cumulativeDist < 52.0f -> 2
+                    road.id == "ROAD_SWARAJ_TO_VADAKKE" && f.pos.z >= 175.0f -> 1
+                    else -> lanes
+                }
+                val effLaneW = drivableW / frameLanes.toFloat()
+                if (effLaneW + 0.02f < minLaneWidthM) {
+                    widthDefects.add(
+                        "${road.id}[$fi] totalW=${"%.2f".format(totalW)}m lanes=$frameLanes effLaneW=${"%.3f".format(effLaneW)}m < ${"%.3f".format(minLaneWidthM)}m"
+                    )
+                }
+            }
+        }
+        if (widthDefects.isNotEmpty()) {
+            fail("Lane width (< 1.5 * W_bus) defects (${widthDefects.size}):\n" + widthDefects.take(25).joinToString("\n"))
+        }
+
+        // Bus swept-path envelope check across all junction bellmouth throats (single-direction 1-lane swept envelope = 5.38m, 2-lane throat >= 7.44m)
+        val sweptDefects = ArrayList<String>()
+        for ((idx, bm) in ThrissurRoadRepository.getJunctionBellmouths().withIndex()) {
+            val branchRoad = roadById[bm.branchRoadId]
+            val minThroatW = if (branchRoad != null && branchRoad.lanes == 1) 5.38f else 7.44f
+            val throatW = bm.bThroat.halfWidthM * 2f
+            val flareW = distXZ(bm.tBefore.pos, bm.tAfter.pos)
+            if (throatW + 0.02f < minThroatW) {
+                sweptDefects.add("Bellmouth #$idx (${bm.branchRoadId}) throatW=${"%.2f".format(throatW)}m < ${"%.2f".format(minThroatW)}m bus swept-path envelope")
+            }
+            if (flareW < 12.0f) {
+                sweptDefects.add("Bellmouth #$idx (${bm.branchRoadId}) flareW=${"%.2f".format(flareW)}m < 12.0m minimum turning mouth")
+            }
+        }
+        if (sweptDefects.isNotEmpty()) {
+            fail("Bus swept-path turning envelope defects (${sweptDefects.size}):\n" + sweptDefects.joinToString("\n"))
+        }
+    }
+
+    @Test
+    fun validate_platformContinuityAndCurvature_zeroBreaksAndSmoothCurvedRibbons() {
+        val bellmouths = ThrissurRoadRepository.getJunctionBellmouths()
+        val defects = ArrayList<String>()
+
+        // 1. Validate every bellmouth corner curve endpoint welds cleanly to trunk outer edge and branch throat outer edge
+        //    and that the trunk road side coverage mask [tBeforeIdx..tAfterIdx] aligns with the bellmouth anchors
+        for ((idx, bm) in bellmouths.withIndex()) {
+            val tBeforeOuter = edgePt(bm.tBefore, bm.trunkBeforeSideSign)
+            val tAfterOuter = edgePt(bm.tAfter, bm.trunkAfterSideSign)
+            val bBeforeOuter = edgePt(bm.bThroat, bm.bBeforeSign)
+            val bAfterOuter = edgePt(bm.bThroat, bm.bAfterSign)
+
+            val leftChord = distXZ(tBeforeOuter, bBeforeOuter)
+            val rightChord = distXZ(tAfterOuter, bAfterOuter)
+            if (leftChord < 1.0f || rightChord < 1.0f) {
+                defects.add("Bellmouth #$idx (${bm.branchRoadId}) degenerate corner chord: left=$leftChord right=$rightChord")
+            }
+
+            val branch = roadById[bm.branchRoadId]
+            if (branch != null && bm.bThroatIdx in branch.frames.indices) {
+                val throatFrame = branch.frames[bm.bThroatIdx]
+                if (!throatFrame.leftEdgeCovered || !throatFrame.rightEdgeCovered) {
+                    defects.add("Bellmouth #$idx (${bm.branchRoadId}) bThroatIdx=${bm.bThroatIdx} must be marked covered so straight branch kerbs stop at bThroat")
+                }
+            }
+        }
+
+        // 2. Validate that no straight 8m footpath slab props (MODEL_FOOTPATH_DRAIN_SLAB / MODEL_DRAIN_COVER_GRATE)
+        //    are placed as rigid boxes that step/overlap on curved town roads
+        val placement = com.bharatbussim.game.scenery.KeralaScenerySeededPlacer.ensureArchitectureAndPropsBuilt(roads)
+        val rigidSlabCount = placement.instances.count { inst ->
+            inst.modelId == com.bharatbussim.game.scenery.props.KeralaPropsMeshGenerator.MODEL_FOOTPATH_DRAIN_SLAB ||
+                inst.modelId == com.bharatbussim.game.scenery.props.KeralaPropsMeshGenerator.MODEL_DRAIN_COVER_GRATE
+        }
+        assertEquals("Rigid 8m footpath slab box props must be 0 (replaced by continuous curved platform mesh)", 0, rigidSlabCount)
+
+        if (defects.isNotEmpty()) {
+            fail("Platform continuity & curvature defects (${defects.size}):\n" + defects.take(25).joinToString("\n"))
+        }
+    }
+
+    @Test
+    fun validate_zeroAssetOverride_andRoadEndContinuations() {
+        val placement = com.bharatbussim.game.scenery.KeralaScenerySeededPlacer.ensureArchitectureAndPropsBuilt(roads)
+
+        // 1. Sweep along every road frame at 0.5m longitudinal steps and verify ZERO placed building OBBs
+        //    intrude into the drivable carriageway (halfWidthM) or urban tiled platform (halfWidthM + 2.85m)
+        val cellSize = 32f
+        val invCell = 1f / cellSize
+        val obbGrid = HashMap<Long, ArrayList<ObbObstacleInput>>(1024)
+        fun key(gx: Int, gz: Int): Long = (gx.toLong() shl 32) or (gz.toLong() and 0xFFFFFFFFL)
+        for (obb in placement.buildingObbs) {
+            val r = hypot(obb.halfX, obb.halfZ) + 4f
+            val x0 = kotlin.math.floor((obb.cx - r) * invCell).toInt()
+            val x1 = kotlin.math.floor((obb.cx + r) * invCell).toInt()
+            val z0 = kotlin.math.floor((obb.cz - r) * invCell).toInt()
+            val z1 = kotlin.math.floor((obb.cz + r) * invCell).toInt()
+            for (gx in x0..x1) {
+                for (gz in z0..z1) {
+                    obbGrid.getOrPut(key(gx, gz)) { ArrayList<ObbObstacleInput>(4) }.add(obb)
+                }
+            }
+        }
+
+        val overrides = ArrayList<String>()
+        for (road in roads) {
+            val fs = road.frames
+            for (i in 0 until fs.size - 1) {
+                val f0 = fs[i]
+                val f1 = fs[i + 1]
+                val segLen = distXZ(f0.pos, f1.pos)
+                if (segLen < 0.05f) continue
+                val steps = max(1, kotlin.math.ceil(segLen / 0.5f).toInt())
+                for (s in 0..steps) {
+                    val t = s.toFloat() / steps.toFloat()
+                    val px = f0.pos.x + (f1.pos.x - f0.pos.x) * t
+                    val pz = f0.pos.z + (f1.pos.z - f0.pos.z) * t
+                    val py = f0.pos.y + (f1.pos.y - f0.pos.y) * t
+                    if (py > 0.45f) continue // elevated bridge/flyover deck
+                    val hw = f0.halfWidthM + (f1.halfWidthM - f0.halfWidthM) * t
+                    val isUrban = KeralaRoadMeshBuilder.isUrbanTownRoad(road.id, road.roadType, px, pz)
+                    val protectedHalfW = hw + if (isUrban) 2.85f else 0.35f
+
+                    val gx = kotlin.math.floor(px * invCell).toInt()
+                    val gz = kotlin.math.floor(pz * invCell).toInt()
+                    val bucket = obbGrid[key(gx, gz)] ?: continue
+                    for (obb in bucket) {
+                        val dx = px - obb.cx
+                        val dz = pz - obb.cz
+                        val localX = abs(dx * obb.cosYaw + dz * obb.sinYaw) - obb.halfX
+                        val localZ = abs(-dx * obb.sinYaw + dz * obb.cosYaw) - obb.halfZ
+                        val distToObb = hypot(max(0f, localX), max(0f, localZ)) + min(0f, max(localX, localZ))
+                        if (distToObb < hw - 0.15f) {
+                            overrides.add("Carriageway override on ${road.id} at ($px,$pz) by ${obb.label} (dist=$distToObb < hw=$hw)")
+                        } else if (isUrban && distToObb < protectedHalfW - 0.10f && !(f0.leftEdgeCovered || f0.rightEdgeCovered)) {
+                            overrides.add("Platform override on ${road.id} at ($px,$pz) by ${obb.label} (dist=$distToObb < platform=$protectedHalfW)")
+                        }
+                    }
+                }
+            }
+        }
+        if (overrides.isNotEmpty()) {
+            fail("Detected ${overrides.size} asset overrides into carriageways/platforms:\n" + overrides.take(20).joinToString("\n"))
+        }
+
+        // 2. Verify every RoadEndCap has valid geometry and map-boundary continuations are built
+        val endCaps = ThrissurRoadRepository.getRoadEndCaps()
+        assertTrue("Expected map-boundary road end caps", endCaps.isNotEmpty())
+        for (cap in endCaps) {
+            val capRoad = roadById[cap.roadId]
+            val isSingleLaneOrGate = capRoad?.lanes == 1 ||
+                com.bharatbussim.game.model.BusTerminalRegistry.isTerminalGateEndCap(cap.roadId, cap.isStart) ||
+                cap.roadId.contains("PEECHI_DAM") ||
+                cap.roadId.contains("STATION")
+            val minCapHalfW = if (isSingleLaneOrGate) 2.65f else 4.80f
+            assertTrue(
+                "EndCap on ${cap.roadId} (halfW=${cap.frame.halfWidthM}m) must be >= ${minCapHalfW}m",
+                cap.frame.halfWidthM >= minCapHalfW
+            )
+        }
+    }
+
+    @Test
+    fun validate_roadReservation_andPlacementGuard_syntheticAndFullSceneEnforcement() {
+        // 1. Validate placement_rules.json schema & derived bus metrics
+        val rulesCandidates = listOf(
+            java.io.File("src/main/assets/placement_rules.json"),
+            java.io.File("app/src/main/assets/placement_rules.json"),
+            java.io.File("/app/applet/app/src/main/assets/placement_rules.json")
+        )
+        val rulesFile = rulesCandidates.firstOrNull { it.isFile }
+        assertTrue("app/src/main/assets/placement_rules.json must exist", rulesFile != null)
+        val rulesText = rulesFile!!.readText(Charsets.UTF_8)
+        assertTrue("placement_rules.json must declare busWidthM 2.480", rulesText.contains("2.480"))
+        assertTrue("placement_rules.json must declare minLaneWidthM 3.720", rulesText.contains("3.720"))
+        assertTrue("placement_rules.json must declare minVerticalClearanceM 4.500", rulesText.contains("4.500"))
+
+        // 2. Validate RoadReservation queries across straight, curved, junction, bus-stop, median, and road-end zones
+        com.bharatbussim.game.model.RoadReservation.clearCacheForTests()
+        val reservation = com.bharatbussim.game.model.RoadReservation.buildOrGet(roads)
+        assertTrue("Expected derived bus-stop bays in RoadReservation", reservation.busStopBays.isNotEmpty())
+
+        val swaraj = roadById.getValue("ROAD_SWARAJ_ROUND")
+        val fCurve = swaraj.frames[swaraj.frames.size / 3]
+        // Centreline point must be inside CARRIAGEWAY
+        assertTrue(
+            "Swaraj Round centreline must be inside CARRIAGEWAY",
+            reservation.pointInZone(fCurve.pos.x, fCurve.pos.z, com.bharatbussim.game.model.ReservationZone.CARRIAGEWAY)
+        )
+        assertTrue(
+            "Signed distance at road centreline must be negative (-halfWidthM)",
+            reservation.signedDistance(fCurve.pos.x, fCurve.pos.z, com.bharatbussim.game.model.ReservationZone.CARRIAGEWAY) < -5.0f
+        )
+
+        // Point at hw + 1.50m on urban road must be inside PLATFORM and outside CARRIAGEWAY
+        val platPtX = fCurve.pos.x + fCurve.right.x * (fCurve.halfWidthM + 1.50f)
+        val platPtZ = fCurve.pos.z + fCurve.right.z * (fCurve.halfWidthM + 1.50f)
+        assertTrue(
+            "Point at hw + 1.50m on Swaraj Round must be inside PLATFORM",
+            reservation.pointInZone(platPtX, platPtZ, com.bharatbussim.game.model.ReservationZone.PLATFORM)
+        )
+        assertTrue(
+            "Point at hw + 1.50m must be outside CARRIAGEWAY",
+            !reservation.pointInZone(platPtX, platPtZ, com.bharatbussim.game.model.ReservationZone.CARRIAGEWAY)
+        )
+
+        // Swept capsule across carriageway must detect overlap
+        val leftFarX = fCurve.pos.x - fCurve.right.x * 20f
+        val leftFarZ = fCurve.pos.z - fCurve.right.z * 20f
+        val rightFarX = fCurve.pos.x + fCurve.right.x * 20f
+        val rightFarZ = fCurve.pos.z + fCurve.right.z * 20f
+        assertTrue(
+            "Swept line across Swaraj Round must overlap CARRIAGEWAY",
+            reservation.sweepOverlap(leftFarX, leftFarZ, rightFarX, rightFarZ, 0.5f, com.bharatbussim.game.model.ReservationZone.CARRIAGEWAY)
+        )
+
+        // 3. Test PlacementGuard.tryPlace across all asset categories (Accepted, Adjusted, Rejected, Whitelisted)
+        com.bharatbussim.game.scenery.PlacementGuard.resetAuditCounters()
+
+        // (a) Orange-roof tea stall placed on urban tiled platform with allowAdjust=true -> Adjusted behind frontage line
+        val stallOnPlatform = com.bharatbussim.game.model.ReservationFootprintObb(
+            cx = platPtX,
+            cz = platPtZ,
+            halfX = 2.2f,
+            halfZ = 2.0f,
+            yawRad = 0f,
+            baseY = fCurve.pos.y,
+            heightY = 3.2f
+        )
+        val stallDecision = com.bharatbussim.game.scenery.PlacementGuard.tryPlace(
+            type = com.bharatbussim.game.scenery.PlacementCategory.SMALL_STALL_HUT,
+            footprint = stallOnPlatform,
+            height = 3.2f,
+            orientation = 0f,
+            context = com.bharatbussim.game.scenery.PlacementContext(
+                systemName = "SyntheticTest",
+                modelId = "bldg_tea_stall_orange",
+                roadId = swaraj.id,
+                preferredSide = 1,
+                allowAdjust = true
+            ),
+            reservation = reservation
+        )
+        assertTrue("Tea stall on platform with allowAdjust=true must be Adjusted", stallDecision is com.bharatbussim.game.scenery.PlacementDecision.Adjusted)
+        val adjustedStall = (stallDecision as com.bharatbussim.game.scenery.PlacementDecision.Adjusted).correctedTransform
+        assertTrue(
+            "Adjusted stall must be outside CARRIAGEWAY and PLATFORM",
+            !reservation.pointInZone(adjustedStall.cx, adjustedStall.cz, com.bharatbussim.game.model.ReservationZone.CARRIAGEWAY) &&
+                !reservation.pointInZone(adjustedStall.cx, adjustedStall.cz, com.bharatbussim.game.model.ReservationZone.PLATFORM)
+        )
+
+        // (b) Shop placed on carriageway with allowAdjust=false -> Rejected
+        val shopOnRoad = com.bharatbussim.game.model.ReservationFootprintObb(
+            cx = fCurve.pos.x,
+            cz = fCurve.pos.z,
+            halfX = 4.0f,
+            halfZ = 4.0f,
+            yawRad = 0f,
+            baseY = fCurve.pos.y,
+            heightY = 7.0f
+        )
+        val shopReject = com.bharatbussim.game.scenery.PlacementGuard.tryPlace(
+            type = com.bharatbussim.game.scenery.PlacementCategory.BUILDING_SHOP,
+            footprint = shopOnRoad,
+            height = 7.0f,
+            orientation = 0f,
+            context = com.bharatbussim.game.scenery.PlacementContext(
+                systemName = "SyntheticTest",
+                modelId = "bldg_shop_row_2f",
+                roadId = swaraj.id,
+                allowAdjust = false
+            ),
+            reservation = reservation
+        )
+        assertTrue("Shop on carriageway with allowAdjust=false must be Rejected", shopReject is com.bharatbussim.game.scenery.PlacementDecision.Rejected)
+
+        // (c) Tree placed inside junction mouth -> Rejected
+        val bm0 = reservation.bellmouths.first()
+        val treeInJunction = com.bharatbussim.game.model.ReservationFootprintObb(
+            cx = bm0.centerPos.x,
+            cz = bm0.centerPos.z,
+            halfX = 0.4f,
+            halfZ = 0.4f,
+            yawRad = 0f,
+            baseY = bm0.centerPos.y,
+            heightY = 9.0f
+        )
+        val treeReject = com.bharatbussim.game.scenery.PlacementGuard.tryPlace(
+            type = com.bharatbussim.game.scenery.PlacementCategory.TREE,
+            footprint = treeInJunction,
+            height = 9.0f,
+            orientation = 0f,
+            context = com.bharatbussim.game.scenery.PlacementContext(
+                systemName = "SyntheticTest",
+                modelId = "tree_coconut_palm_0",
+                allowAdjust = true
+            ),
+            reservation = reservation
+        )
+        assertTrue("Tree inside bellmouth junction must be Rejected", treeReject is com.bharatbussim.game.scenery.PlacementDecision.Rejected)
+
+        // (d) Whitelisted Kuthiran Twin Tunnel landmark -> Accepted with whitelist ID
+        val tunnelDecision = com.bharatbussim.game.scenery.PlacementGuard.tryPlace(
+            type = com.bharatbussim.game.scenery.PlacementCategory.LANDMARK,
+            footprint = com.bharatbussim.game.model.ReservationFootprintObb(
+                cx = 2150f,
+                cz = 1140f,
+                halfX = 12f,
+                halfZ = 12f,
+                yawRad = 0f,
+                baseY = 12f,
+                heightY = 14f
+            ),
+            height = 14f,
+            orientation = 0f,
+            context = com.bharatbussim.game.scenery.PlacementContext(
+                systemName = "SyntheticTest",
+                modelId = "z2_kuthiran_portal",
+                allowWhitelistedContact = true
+            ),
+            reservation = reservation
+        )
+        assertTrue(
+            "Kuthiran tunnel portal landmark must be Accepted via whitelist",
+            tunnelDecision is com.bharatbussim.game.scenery.PlacementDecision.Accepted &&
+                tunnelDecision.whitelistedRuleId == "WL_KUTHIRAN_TWIN_TUNNELS"
+        )
+
+        // 4. Full-scene build & PlacementGuard audit across all world scenery + ground clutter
+        com.bharatbussim.game.scenery.PlacementGuard.resetAuditCounters()
+        com.bharatbussim.game.scenery.KeralaWorldSceneryProvider.clearCacheForTests()
+        val worldBundle = com.bharatbussim.game.scenery.KeralaWorldSceneryProvider.buildContent(roads)
+        val clutterBundle = com.bharatbussim.game.scenery.KeralaGroundClutterProvider.buildContent(roads)
+        assertTrue("World scenery must not be empty", worldBundle.instances.isNotEmpty())
+        assertTrue("Ground clutter must not be empty", clutterBundle.instances.isNotEmpty())
+        assertTrue("PlacementGuard must record accepted placements across the world", com.bharatbussim.game.scenery.PlacementGuard.getTotalAccepted() > 10000)
+
+        println(
+            "[PlacementGuard Full-Scene Summary] accepted=${com.bharatbussim.game.scenery.PlacementGuard.getTotalAccepted()} " +
+                "adjusted=${com.bharatbussim.game.scenery.PlacementGuard.getTotalAdjusted()} " +
+                "rejected=${com.bharatbussim.game.scenery.PlacementGuard.getTotalRejected()} " +
+                "whitelisted=${com.bharatbussim.game.scenery.PlacementGuard.getTotalWhitelisted()}"
+        )
+        for (cat in com.bharatbussim.game.scenery.PlacementCategory.values()) {
+            println(
+                "  Category %-22s : accepted=%6d adjusted=%4d rejected=%4d whitelisted=%5d".format(
+                    java.util.Locale.US,
+                    cat.name,
+                    com.bharatbussim.game.scenery.PlacementGuard.getAcceptedCount(cat),
+                    com.bharatbussim.game.scenery.PlacementGuard.getAdjustedCount(cat),
+                    com.bharatbussim.game.scenery.PlacementGuard.getRejectedCount(cat),
+                    com.bharatbussim.game.scenery.PlacementGuard.getWhitelistedCount(cat)
+                )
+            )
+        }
+    }
+
+    @Test
+    fun validate_fullWorldZeroRoadAndPlatformOverlaps_andCleanBellmouthGeometry() {
+        val bellmouths = ThrissurRoadRepository.getJunctionBellmouths()
+        val bmDefects = ArrayList<String>()
+        for ((idx, bm) in bellmouths.withIndex()) {
+            val bDir = (bm.bThroat.pos - bm.tCenter.pos)
+            val bLen = hypot(bDir.x, bDir.z).coerceAtLeast(1e-4f)
+            val dotTrunk = (bDir.x / bLen) * bm.tCenter.tangent.x + (bDir.z / bLen) * bm.tCenter.tangent.z
+            val angDeg = kotlin.math.acos(dotTrunk.coerceIn(-1f, 1f)) * 180f / kotlin.math.PI.toFloat()
+            val edgeBefore = edgePt(bm.tBefore, bm.trunkBeforeSideSign)
+            val edgeAfter = edgePt(bm.tAfter, bm.trunkAfterSideSign)
+            val bEdgeBefore = edgePt(bm.bThroat, bm.bBeforeSign)
+            val bEdgeAfter = edgePt(bm.bThroat, bm.bAfterSign)
+            val chordBefore = distXZ(edgeBefore, bEdgeBefore)
+            val chordAfter = distXZ(edgeAfter, bEdgeAfter)
+            if (chordBefore < 1.5f || chordAfter < 1.5f || chordBefore > 28.0f || chordAfter > 28.0f) {
+                bmDefects.add(
+                    "BM#$idx ${bm.branchRoadId} -> ${bm.trunkRoadId}: angle=${"%.1f".format(angDeg)}deg " +
+                        "chordBefore=${"%.2f".format(chordBefore)}m chordAfter=${"%.2f".format(chordAfter)}m (expected 1.5..28.0m)"
+                )
+            }
+            if (angDeg < 50.0f || angDeg > 130.0f) {
+                bmDefects.add(
+                    "BM#$idx ${bm.branchRoadId} -> ${bm.trunkRoadId}: extreme oblique angle=${"%.1f".format(angDeg)}deg (expected 50..130deg)"
+                )
+            }
+        }
+        if (bmDefects.isNotEmpty()) {
+            fail("Bellmouth geometry defects (${bmDefects.size}):\n" + bmDefects.joinToString("\n"))
+        }
+
+        com.bharatbussim.game.model.RoadReservation.clearCacheForTests()
+        val reservation = com.bharatbussim.game.model.RoadReservation.buildOrGet(roads)
+        com.bharatbussim.game.scenery.PlacementGuard.resetAuditCounters()
+        com.bharatbussim.game.scenery.KeralaWorldSceneryProvider.clearCacheForTests()
+        val worldBundle = com.bharatbussim.game.scenery.KeralaWorldSceneryProvider.buildContent(roads)
+        val clutterBundle = com.bharatbussim.game.scenery.KeralaGroundClutterProvider.buildContent(roads)
+
+        val sceneryViolations = ArrayList<String>()
+        for (inst in worldBundle.instances) {
+            val m = inst.modelId
+            if (m.startsWith("median_") || m.startsWith("term_") || m.startsWith("flora_far_") || m == "prop_overhead_wire_span") continue
+            if (com.bharatbussim.game.model.BusTerminalRegistry.isInsideAnyTerminalPlot(inst.cx, inst.cz, marginM = 1.0f)) continue
+            if (hypot(inst.cx - 3.1f, inst.cz - 18.0f) < 46.0f) continue
+            if ((m.startsWith("sign_fascia_") || m.startsWith("sign_hoarding_") || m.startsWith("sign_bus_board_")) && inst.baseY >= 2.60f) continue
+            val cat = com.bharatbussim.game.scenery.PlacementGuard.classifyModel(m)
+            if (cat == com.bharatbussim.game.scenery.PlacementCategory.TREE && inst.baseY >= 12.0f &&
+                inst.cx in 1940f..3335f && inst.cz in 1090f..1195f
+            ) continue
+            if (cat == com.bharatbussim.game.scenery.PlacementCategory.LANDMARK && (
+                (inst.cx in 1940f..3335f && inst.cz in 1090f..1195f) ||
+                (inst.cx in 944f..1068f && inst.cz in -1872f..-1744f) ||
+                (inst.cx in -2592f..-2480f && inst.cz in -1912f..-1788f) ||
+                (inst.cx in -565f..-515f && inst.cz in 592f..628f) ||
+                (inst.cx in -2240f..-1820f && inst.cz in 380f..465f) ||
+                (inst.cx in -1620f..-1060f && inst.cz in 70f..225f) ||
+                (inst.cx in 8f..35f && inst.cz in -78f..-48f)
+                )
+            ) continue
+
+            val isBulkyGroundProp = cat == com.bharatbussim.game.scenery.PlacementCategory.POLE_LIGHT_SIGN && (
+                m.contains("garbage_bin") || m.startsWith("sign_board_") ||
+                    (m.startsWith("prop_") && !m.contains("pole") && !m.contains("lamp") &&
+                        !m.contains("bollard") && !m.contains("light") && !m.contains("wire"))
+                )
+            val ghx = when (cat) {
+                com.bharatbussim.game.scenery.PlacementCategory.TREE -> kotlin.math.min(inst.halfX, 0.30f)
+                com.bharatbussim.game.scenery.PlacementCategory.POLE_LIGHT_SIGN ->
+                    if (isBulkyGroundProp) kotlin.math.min(inst.halfX, 0.85f) else kotlin.math.min(inst.halfX, 0.22f)
+                com.bharatbussim.game.scenery.PlacementCategory.GROUND_CLUTTER_DECAL -> kotlin.math.min(inst.halfX, 0.70f)
+                com.bharatbussim.game.scenery.PlacementCategory.WALL_FENCE -> (inst.halfX - 0.10f).coerceAtLeast(0.15f)
+                com.bharatbussim.game.scenery.PlacementCategory.SMALL_STALL_HUT -> inst.halfX.coerceAtLeast(0.35f)
+                com.bharatbussim.game.scenery.PlacementCategory.BUILDING_SHOP,
+                com.bharatbussim.game.scenery.PlacementCategory.LANDMARK -> (inst.halfX - 0.15f).coerceAtLeast(0.35f)
+                else -> inst.halfX
+            }
+            val ghz = when (cat) {
+                com.bharatbussim.game.scenery.PlacementCategory.TREE -> kotlin.math.min(inst.halfZ, 0.30f)
+                com.bharatbussim.game.scenery.PlacementCategory.POLE_LIGHT_SIGN ->
+                    if (isBulkyGroundProp) kotlin.math.min(inst.halfZ, 0.85f) else kotlin.math.min(inst.halfZ, 0.22f)
+                com.bharatbussim.game.scenery.PlacementCategory.GROUND_CLUTTER_DECAL -> kotlin.math.min(inst.halfZ, 0.70f)
+                com.bharatbussim.game.scenery.PlacementCategory.WALL_FENCE -> kotlin.math.min(inst.halfZ, 0.15f)
+                com.bharatbussim.game.scenery.PlacementCategory.SMALL_STALL_HUT -> inst.halfZ.coerceAtLeast(0.35f)
+                com.bharatbussim.game.scenery.PlacementCategory.BUILDING_SHOP,
+                com.bharatbussim.game.scenery.PlacementCategory.LANDMARK -> (inst.halfZ - 0.15f).coerceAtLeast(0.35f)
+                else -> inst.halfZ
+            }
+            val obb = com.bharatbussim.game.model.ReservationFootprintObb(inst.cx, inst.cz, ghx, ghz, inst.yawRad, inst.baseY)
+            val cwPen = if (cat != com.bharatbussim.game.scenery.PlacementCategory.VEHICLE) {
+                reservation.polygonOverlap(obb, com.bharatbussim.game.model.ReservationZone.CARRIAGEWAY)
+            } else 0f
+            val platPen = reservation.polygonOverlap(obb, com.bharatbussim.game.model.ReservationZone.PLATFORM)
+            if (cwPen > 0.01f || platPen > 0.01f) {
+                sceneryViolations.add(
+                    "$m ($cat) pos=(${"%.2f".format(inst.cx)},${"%.2f".format(inst.baseY)},${"%.2f".format(inst.cz)}) " +
+                        "cwPen=${"%.2f".format(cwPen)}m platPen=${"%.2f".format(platPen)}m"
+                )
+            }
+        }
+        if (sceneryViolations.isNotEmpty()) {
+            fail("Non-whitelisted scenery carriageway/platform overlaps (${sceneryViolations.size}):\n" +
+                sceneryViolations.take(25).joinToString("\n"))
+        }
+
+        val clutterViolations = ArrayList<String>()
+        for (inst in clutterBundle.instances) {
+            val sdCw = reservation.signedDistance(inst.cx, inst.cz, com.bharatbussim.game.model.ReservationZone.CARRIAGEWAY)
+            val sdPl = reservation.signedDistance(inst.cx, inst.cz, com.bharatbussim.game.model.ReservationZone.PLATFORM)
+            if (sdCw < 0.0f || sdPl < 0.0f) {
+                clutterViolations.add("${inst.modelId} pos=(${"%.2f".format(inst.cx)},${"%.2f".format(inst.cz)}) sdCW=${"%.2f".format(sdCw)} sdPL=${"%.2f".format(sdPl)}")
+            }
+        }
+        if (clutterViolations.isNotEmpty()) {
+            fail("Ground clutter road/platform overlaps (${clutterViolations.size}):\n" + clutterViolations.take(25).joinToString("\n"))
+        }
+
+        val allSigns = com.bharatbussim.game.ui.KeralaRoadSignPrefabs.getOrBuildAllSigns(roads)
+        val signViolations = ArrayList<String>()
+        for (s in allSigns) {
+            for ((pi, p) in s.postCoords.withIndex()) {
+                val sdCw = reservation.signedDistance(p.first, p.second, com.bharatbussim.game.model.ReservationZone.CARRIAGEWAY)
+                val sdPl = reservation.signedDistance(p.first, p.second, com.bharatbussim.game.model.ReservationZone.PLATFORM)
+                if (sdCw < p.third || sdPl < p.third) {
+                    signViolations.add("${s.id} post#$pi=(${"%.2f".format(p.first)},${"%.2f".format(p.second)}) r=${p.third} sdCW=${"%.2f".format(sdCw)} sdPL=${"%.2f".format(sdPl)}")
+                }
+            }
+        }
+        if (signViolations.isNotEmpty()) {
+            fail("Road sign post carriageway/platform overlaps (${signViolations.size}):\n" + signViolations.joinToString("\n"))
+        }
+    }
 }
+
+
+

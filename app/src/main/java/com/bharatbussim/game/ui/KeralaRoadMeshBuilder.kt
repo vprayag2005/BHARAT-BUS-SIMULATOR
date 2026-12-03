@@ -170,8 +170,54 @@ internal object KeralaRoadMeshBuilder {
         val z: Float,
         val outX: Float,
         val outZ: Float,
-        val distM: Float
+        val distM: Float,
+        val maxOutRadiusM: Float = 999f
     )
+
+    private fun effOffset(d: Float, maxR: Float): Float {
+        val safeR = maxR.coerceAtLeast(0.45f)
+        val knee = safeR * 0.70f
+        if (d <= knee) return d
+        return (knee + (d - knee) * 0.14f).coerceAtMost(safeR * 0.86f)
+    }
+
+    private fun computeSegmentFocalRadius(
+        x0: Float, z0: Float, ox0: Float, oz0: Float,
+        x1: Float, z1: Float, ox1: Float, oz1: Float
+    ): Float {
+        val dx = x1 - x0
+        val dz = z1 - z0
+        val segLen = hypot(dx, dz)
+        if (segLen < 1e-4f) return 999f
+        val tx = dx / segLen
+        val tz = dz / segLen
+        val dOutDotT = (ox1 - ox0) * tx + (oz1 - oz0) * tz
+        if (dOutDotT >= -1e-4f) return 999f
+        return (-segLen / dOutDotT).coerceIn(0.45f, 999f)
+    }
+
+    private fun attachNonCrossingRadii(raw: List<EdgeSample>): List<EdgeSample> {
+        val n = raw.size
+        if (n < 2) return raw
+        val segR = FloatArray(n - 1) { i ->
+            val a = raw[i]
+            val b = raw[i + 1]
+            computeSegmentFocalRadius(a.x, a.z, a.outX, a.outZ, b.x, b.z, b.outX, b.outZ)
+        }
+        val baseR = FloatArray(n) { i ->
+            val rPrev = if (i > 0) segR[i - 1] else segR[0]
+            val rNext = if (i < n - 1) segR[i] else segR[n - 2]
+            min(raw[i].maxOutRadiusM, min(rPrev, rNext))
+        }
+        return List(n) { i ->
+            val rL = if (i > 0) baseR[i - 1] else baseR[i]
+            val rC = baseR[i]
+            val rR = if (i < n - 1) baseR[i + 1] else baseR[i]
+            // Smooth sudden focal-radius drops while remaining bounded by the local non-crossing limit
+            val smoothR = min(rC, rL * 0.25f + rC * 0.50f + rR * 0.25f)
+            raw[i].copy(maxOutRadiusM = smoothR)
+        }
+    }
 
     // Colors (sRGB-consistent base tints consumed by ROAD_PBR_FS)
     private const val ASPHALT_R = 0.215f
@@ -259,6 +305,31 @@ internal object KeralaRoadMeshBuilder {
         // 0. Preserved landmark ground plazas (railway ballast, Shoranur station yard, riverbeds, Paliyekkara PQC overlay)
         appendConvertedLegacyPlazas(buf, legacyPlaza8FloatVerts)
 
+        // Precompute zebra crossing + stop-line longitudinal exclusion spans per road so yellow centerlines
+        // and dashed lane dividers NEVER cut across white pedestrian zebra stripes!
+        val zebraSpansByRoad = HashMap<String, MutableList<Pair<Float, Float>>>(bellmouths.size)
+        for (bm in bellmouths) {
+            val branch = roadById[bm.branchRoadId] ?: continue
+            val frames = branch.frames
+            if (BusTerminalRegistry.isTerminalAccessRoad(branch.id)) {
+                if (BusTerminalRegistry.isTerminalExitRoad(branch.id) && !bm.isBranchStart && frames.isNotEmpty()) {
+                    val zf = frames[bm.bThroatIdx.coerceIn(0, frames.lastIndex)]
+                    zebraSpansByRoad.getOrPut(branch.id) { ArrayList() }
+                        .add((zf.cumulativeDist - 3.6f) to (zf.cumulativeDist + 3.6f))
+                }
+                continue
+            }
+            if (frames.size < 8 || bm.bThroatIdx < 0) continue
+            val dir = if (bm.isBranchStart) +1 else -1
+            val zebraFrameIdx = stepFramesByDist(frames, bm.bThroatIdx, dir, 4.5f)
+            val zf = frames[zebraFrameIdx]
+            if (zf.halfWidthM >= 4.4f && zf.pos.y < 0.40f) {
+                val lo = zf.cumulativeDist - if (bm.isBranchStart) 2.2f else 3.6f
+                val hi = zf.cumulativeDist + if (bm.isBranchStart) 3.6f else 2.2f
+                zebraSpansByRoad.getOrPut(branch.id) { ArrayList() }.add(lo to hi)
+            }
+        }
+
         // 1. Continuous Watertight Road Carriageways, Mixed Medians, Service Roads, 3D Kerbs, Drains, Footpaths, Laterite Shoulders & Markings
         val westTrunkDistance = roadById["ROAD_NH544_MANNUTHY_TO_KUTHIRAN"]?.frames?.lastOrNull()?.cumulativeDist ?: 0f
         val tubeDistance = roadById["ROAD_NH544_KUTHIRAN_LEFT_TUBE"]?.frames?.lastOrNull()?.cumulativeDist ?: 0f
@@ -274,7 +345,7 @@ internal object KeralaRoadMeshBuilder {
                 road.id == "ROAD_NH544_KUTHIRAN_EAST_PALAKKAD" -> westTrunkDistance + tubeDistance
                 else -> 0f
             }
-            emitRoadCarriagewayAndMarkings(buf, road, iStart, iEnd, bellmouths, plan, stripeOffset)
+            emitRoadCarriagewayAndMarkings(buf, road, iStart, iEnd, bellmouths, plan, stripeOffset, zebraSpansByRoad[road.id].orEmpty())
             if (plan != null) {
                 KeralaMedianAndServiceBuilder.emitDividedMediansAndOpenings(
                     emitQuad = { x0, y0, z0, u0, v0, x1, y1, z1, u1, v1, x2, y2, z2, u2, v2, x3, y3, z3, u3, v3, nx, ny, nz, r, g, b, matBias, autoNorm ->
@@ -312,7 +383,7 @@ internal object KeralaRoadMeshBuilder {
                     isInsideFuelApron = ::isInsideFuelStationApron
                 )
             }
-            emitRoadContinuousEdgesAndBarriers(buf, barriers, road, iStart, iEnd, fuelPlacements, plan)
+            emitRoadContinuousEdgesAndBarriers(buf, barriers, road, iStart, iEnd, fuelPlacements, plan, roads)
         }
 
         // 2. Watertight Shared-Vertex Junction Bellmouths (Asphalt + Curved Markings + Continuous Kerbs/Drains/Footpaths/Shoulders + Barriers)
@@ -343,7 +414,7 @@ internal object KeralaRoadMeshBuilder {
         )
     }
 
-    private fun isUrbanTownRoad(roadId: String, roadType: String, x: Float, z: Float): Boolean {
+    internal fun isUrbanTownRoad(roadId: String, roadType: String, x: Float, z: Float): Boolean {
         if (roadId == "ROAD_SWARAJ_ROUND" ||
             roadId == "ROAD_SAKTHAN_TO_SWARAJ" ||
             roadId == "ROAD_SAKTHAN_STAND_ENTRY" ||
@@ -368,11 +439,19 @@ internal object KeralaRoadMeshBuilder {
             roadId == "ROAD_GURUVAYUR_TERMINAL_EXIT"
         ) return true
         if (roadType == "city_arterial" || roadType == "urban_roundabout") return true
-        // Urban town zones around Thrissur core, Mannuthy, Ollur, Wadakkanchery, Shoranur, Guruvayur, Triprayar, Chalakudy
+        // Urban town zones around Thrissur core, Mannuthy, Ollur, Wadakkanchery, Shoranur, Guruvayur, Triprayar, Chalakudy, Kunnamkulam, etc.
         if (hypot(x, z) < 520f) return true
         if (hypot(x - 1050f, z - 198f) < 160f) return true // Mannuthy town
         if (hypot(x - 100f, z - 3230f) < 220f) return true // Shoranur town
         if (hypot(x - (-2666f), z - 1196f) < 180f) return true // Guruvayur town
+        val townMatch = com.bharatbussim.game.scenery.KeralaTownProfiles.matchTown(x, z)
+        if (townMatch != null &&
+            townMatch.zone == com.bharatbussim.game.scenery.RoadsideZoneKind.TOWN_CORE &&
+            townMatch.profile.id != com.bharatbussim.game.scenery.KeralaTownId.KUTHIRAN &&
+            townMatch.profile.id != com.bharatbussim.game.scenery.KeralaTownId.PALIYEKKARA
+        ) {
+            return true
+        }
         return false
     }
 
@@ -461,7 +540,8 @@ internal object KeralaRoadMeshBuilder {
         iEnd: Int,
         bellmouths: List<RoadJunctionBellmouth>,
         plan: KeralaMedianAndServiceBuilder.DividedMedianPlan?,
-        stripeOffset: Float
+        stripeOffset: Float,
+        zebraSpans: List<Pair<Float, Float>> = emptyList()
     ) {
         val frames = road.frames
         val asphaltMat = packMatBias(MAT_ASPHALT, 0f)
@@ -593,7 +673,7 @@ internal object KeralaRoadMeshBuilder {
                 return if (inner) 0.36f * (kuthiranDistanceToJoin(x) / 15f).coerceIn(0f, 1f) else outer
             }
             val lineHalfW = 0.085f
-            if (!f0.leftEdgeCovered && !f1.leftEdgeCovered) {
+            if (!(f0.leftEdgeCovered && f1.leftEdgeCovered)) {
                 emitRoadStripe(
                     buf, f0, f1, y0, y1, c0, c1,
                     -(hw0 - edgeInset(edgeIn0, f0.pos.x, -1f)) - lineHalfW, -(hw0 - edgeInset(edgeIn0, f0.pos.x, -1f)) + lineHalfW,
@@ -601,7 +681,7 @@ internal object KeralaRoadMeshBuilder {
                     PAINT_WHITE_R, PAINT_WHITE_G, PAINT_WHITE_B, paintMat
                 )
             }
-            if (!f0.rightEdgeCovered && !f1.rightEdgeCovered) {
+            if (!(f0.rightEdgeCovered && f1.rightEdgeCovered)) {
                 emitRoadStripe(
                     buf, f0, f1, y0, y1, c0, c1,
                     (hw0 - edgeInset(edgeIn0, f0.pos.x, 1f)) - lineHalfW, (hw0 - edgeInset(edgeIn0, f0.pos.x, 1f)) + lineHalfW,
@@ -627,6 +707,17 @@ internal object KeralaRoadMeshBuilder {
             }
 
             if (inToll) continue // Toll plaza fan-out lines handled by toll pavement markings
+
+            // Suppress interior centerlines & dashed lane dividers cleanly across pedestrian zebra crossings + stop lines
+            var inZebraSpan = false
+            for (zIdx in 0 until zebraSpans.size) {
+                val span = zebraSpans[zIdx]
+                if (v1 >= span.first && v0 <= span.second) {
+                    inZebraSpan = true
+                    break
+                }
+            }
+            if (inZebraSpan) continue
 
             // 2. Centerlines & Lane Dividers
             val centerOk = !f0.centerCovered && !f1.centerCovered
@@ -737,46 +828,64 @@ internal object KeralaRoadMeshBuilder {
                         3f, 7.5f, PAINT_WHITE_R, PAINT_WHITE_G, PAINT_WHITE_B, paintMat, stripeOffset
                     )
                 }
-            } else if (road.lanes >= 4 && centerOk) {
-                // 4-lane undivided urban arterial (e.g., Sakthan -> Swaraj): double solid yellow centerline + 2 dashed white lane dividers
-                emitRoadStripe(
-                    buf, f0, f1, y0, y1, c0, c1,
-                    -0.21f, -0.07f, -0.21f, -0.07f,
-                    PAINT_YELLOW_R, PAINT_YELLOW_G, PAINT_YELLOW_B, paintMat
-                )
-                emitRoadStripe(
-                    buf, f0, f1, y0, y1, c0, c1,
-                    0.07f, 0.21f, 0.07f, 0.21f,
-                    PAINT_YELLOW_R, PAINT_YELLOW_G, PAINT_YELLOW_B, paintMat
-                )
-                val midLane0 = hw0 * 0.50f
-                val midLane1 = hw1 * 0.50f
-                emitDashedStripeVar(
-                    buf, f0, f1, y0, y1, c0, c1,
-                    -midLane0, -midLane1, 0.07f, 3.0f, 4.5f,
-                    PAINT_WHITE_R, PAINT_WHITE_G, PAINT_WHITE_B, paintMat
-                )
-                emitDashedStripeVar(
-                    buf, f0, f1, y0, y1, c0, c1,
-                    midLane0, midLane1, 0.07f, 3.0f, 4.5f,
-                    PAINT_WHITE_R, PAINT_WHITE_G, PAINT_WHITE_B, paintMat
-                )
-            } else if (centerOk) {
-                // 2-lane Kerala State Highway / Urban Arterial: solid yellow on curves/bridges, dashed yellow on straight stretches
-                val turnDot = f0.tangent.dotXZ(f1.tangent).coerceIn(-1f, 1f)
-                val isTightCurveOrBridge = turnDot < 0.9965f || y0 > 0.35f || road.roadType == "state_highway" && (i < iStart + 5 || i > iEnd - 5)
-                if (isTightCurveOrBridge) {
-                    emitRoadStripe(
-                        buf, f0, f1, y0, y1, c0, c1,
-                        -0.085f, 0.085f, -0.085f, 0.085f,
-                        PAINT_YELLOW_R, PAINT_YELLOW_G, PAINT_YELLOW_B, paintMat
-                    )
-                } else {
+            } else {
+                val isOneLaneOneWay = road.lanes == 1 ||
+                    (road.id == "ROAD_SWARAJ_TO_VADAKKE" && f0.pos.z >= 178.0f)
+                val isSakthanOllurBend = road.id == "ROAD_SAKTHAN_TO_SWARAJ" &&
+                    f0.cumulativeDist in 30.0f..56.0f && (f0.leftEdgeCovered || f0.rightEdgeCovered)
+                val isTwoLaneOneWay = (road.lanes == 2 && (BusTerminalRegistry.isTerminalAccessRoad(road.id) || road.id == "ROAD_SAKTHAN_STAND_ENTRY")) ||
+                    (road.id == "ROAD_SAKTHAN_TO_SWARAJ" && (f0.halfWidthM < 6.2f || f0.cumulativeDist < 36.0f))
+
+                if (isOneLaneOneWay || isSakthanOllurBend) {
+                    // 1-lane one-way bus stand / station entry or exit road (or Ollur bend junction mouth): outer white edge lines only
+                } else if (isTwoLaneOneWay && centerOk) {
+                    // 2-lane one-way bus stand entry or exit road (connecting to a 4-lane/6-lane arterial): single dashed white lane divider
                     emitDashedStripe(
                         buf, f0, f1, y0, y1, c0, c1,
-                        0f, 0.085f, dashLenM = 3.2f, gapLenM = 4.2f,
+                        0f, 0.075f, dashLenM = 3.0f, gapLenM = 4.5f,
+                        PAINT_WHITE_R, PAINT_WHITE_G, PAINT_WHITE_B, paintMat
+                    )
+                } else if (road.lanes >= 4 && centerOk) {
+                    // 4-lane undivided urban arterial (e.g., Sakthan -> Swaraj main section): double solid yellow centerline + 2 dashed white lane dividers
+                    emitRoadStripe(
+                        buf, f0, f1, y0, y1, c0, c1,
+                        -0.21f, -0.07f, -0.21f, -0.07f,
                         PAINT_YELLOW_R, PAINT_YELLOW_G, PAINT_YELLOW_B, paintMat
                     )
+                    emitRoadStripe(
+                        buf, f0, f1, y0, y1, c0, c1,
+                        0.07f, 0.21f, 0.07f, 0.21f,
+                        PAINT_YELLOW_R, PAINT_YELLOW_G, PAINT_YELLOW_B, paintMat
+                    )
+                    val midLane0 = hw0 * 0.50f
+                    val midLane1 = hw1 * 0.50f
+                    emitDashedStripeVar(
+                        buf, f0, f1, y0, y1, c0, c1,
+                        -midLane0, -midLane1, 0.07f, 3.0f, 4.5f,
+                        PAINT_WHITE_R, PAINT_WHITE_G, PAINT_WHITE_B, paintMat
+                    )
+                    emitDashedStripeVar(
+                        buf, f0, f1, y0, y1, c0, c1,
+                        midLane0, midLane1, 0.07f, 3.0f, 4.5f,
+                        PAINT_WHITE_R, PAINT_WHITE_G, PAINT_WHITE_B, paintMat
+                    )
+                } else if (centerOk) {
+                    // 2-lane 2-way Kerala State Highway / Urban Arterial: solid yellow on curves/bridges, dashed yellow on straight stretches
+                    val turnDot = f0.tangent.dotXZ(f1.tangent).coerceIn(-1f, 1f)
+                    val isTightCurveOrBridge = turnDot < 0.9965f || y0 > 0.35f || road.roadType == "state_highway" && (i < iStart + 5 || i > iEnd - 5)
+                    if (isTightCurveOrBridge) {
+                        emitRoadStripe(
+                            buf, f0, f1, y0, y1, c0, c1,
+                            -0.085f, 0.085f, -0.085f, 0.085f,
+                            PAINT_YELLOW_R, PAINT_YELLOW_G, PAINT_YELLOW_B, paintMat
+                        )
+                    } else {
+                        emitDashedStripe(
+                            buf, f0, f1, y0, y1, c0, c1,
+                            0f, 0.085f, dashLenM = 3.2f, gapLenM = 4.2f,
+                            PAINT_YELLOW_R, PAINT_YELLOW_G, PAINT_YELLOW_B, paintMat
+                        )
+                    }
                 }
             }
         }
@@ -863,7 +972,8 @@ internal object KeralaRoadMeshBuilder {
         iStart: Int,
         iEnd: Int,
         fuelPlacements: List<ThrissurFuelStationSystem.FuelStationPlacement>,
-        plan: KeralaMedianAndServiceBuilder.DividedMedianPlan?
+        plan: KeralaMedianAndServiceBuilder.DividedMedianPlan?,
+        allRoads: List<ThrissurOsmRoad> = emptyList()
     ) {
         val frames = road.frames
         val kuthiranTube = isKuthiranTube(road.id)
@@ -874,9 +984,45 @@ internal object KeralaRoadMeshBuilder {
         val footpathMat = packMatBias(MAT_FOOTPATH, -0.001f)
         val lateriteMat = packMatBias(MAT_LATERITE_SHOULDER, 0.002f)
 
+        val nearbyOtherRoads = if (allRoads.isEmpty()) emptyList() else allRoads.filter { other ->
+            other.id != road.id && !isKuthiranTube(other.id)
+        }
+
+        fun maxSafeRoadsideRadiusAt(px: Float, pz: Float, ox: Float, oz: Float): Float {
+            var limit = 999f
+            for (other in nearbyOtherRoads) {
+                for (of in other.frames) {
+                    val dx = of.pos.x - px
+                    val dz = of.pos.z - pz
+                    if (dx * dx + dz * dz > 26f * 26f) continue
+                    val proj = dx * ox + dz * oz
+                    if (proj <= 0.15f) continue
+                    val dist = hypot(dx, dz)
+                    val clear = (dist - of.halfWidthM - 0.18f).coerceAtLeast(0.45f)
+                    if (clear < limit) limit = clear
+                }
+            }
+            return limit
+        }
+
         for (sideSign in floatArrayOf(-1f, 1f)) {
             val isInnerTubeEdge = kuthiranTube && ((sideSign > 0f) ==
                 (road.id == "ROAD_NH544_KUTHIRAN_LEFT_TUBE"))
+
+            // Precompute continuous per-frame EdgeSamples along the entire road side so adjacent
+            // segments share identical maxOutRadiusM at frame i (zero radial steps on curved roads!)
+            val rawSideSamples = ArrayList<EdgeSample>(frames.size)
+            for (idx in frames.indices) {
+                val f = frames[idx]
+                val ex = f.pos.x + f.right.x * sideSign * f.halfWidthM
+                val ez = f.pos.z + f.right.z * sideSign * f.halfWidthM
+                val ox = f.right.x * sideSign
+                val oz = f.right.z * sideSign
+                val clearR = maxSafeRoadsideRadiusAt(ex, ez, ox, oz)
+                rawSideSamples.add(EdgeSample(ex, f.pos.y, ez, ox, oz, f.cumulativeDist, clearR))
+            }
+            val sideSamples = attachNonCrossingRadii(rawSideSamples)
+
             for (i in iStart until iEnd) {
                 val f0 = frames[i]
                 val f1 = frames[i + 1]
@@ -886,17 +1032,19 @@ internal object KeralaRoadMeshBuilder {
                 val covered0 = if (sideSign < 0f) f0.leftEdgeCovered else f0.rightEdgeCovered
                 val covered1 = if (sideSign < 0f) f1.leftEdgeCovered else f1.rightEdgeCovered
                 if (covered0 && covered1) continue
-                if (plan != null && (plan.serviceOffsetAt(f0.cumulativeDist, sideSign) > 0.35f ||
+                if (plan != null && (plan.serviceOffsetAt(f0.cumulativeDist, sideSign) > 0.35f &&
                         plan.serviceOffsetAt(f1.cumulativeDist, sideSign) > 0.35f)
                 ) {
                     // Parallel service road + separator kerb + slip ramp owns this edge
                     continue
                 }
 
-                val e0x = f0.pos.x + f0.right.x * sideSign * f0.halfWidthM
-                val e0z = f0.pos.z + f0.right.z * sideSign * f0.halfWidthM
-                val e1x = f1.pos.x + f1.right.x * sideSign * f1.halfWidthM
-                val e1z = f1.pos.z + f1.right.z * sideSign * f1.halfWidthM
+                val s0 = sideSamples[i]
+                val s1 = sideSamples[i + 1]
+                val e0x = s0.x; val e0z = s0.z
+                val e1x = s1.x; val e1z = s1.z
+                val out0x = s0.outX; val out0z = s0.outZ
+                val out1x = s1.outX; val out1z = s1.outZ
                 val midX = (e0x + e1x) * 0.5f
                 val midZ = (e0z + e1z) * 0.5f
                 val midY = (f0.pos.y + f1.pos.y) * 0.5f
@@ -907,8 +1055,6 @@ internal object KeralaRoadMeshBuilder {
                     isInsideFuelStationApron(e1x, e1z, fuelPlacements)
                 ) {
                     // Emit flush paved apron transition into fuel station forecourt
-                    val out0x = f0.right.x * sideSign; val out0z = f0.right.z * sideSign
-                    val out1x = f1.right.x * sideSign; val out1z = f1.right.z * sideSign
                     buf.emitAutoNormalQuad(
                         e0x, f0.pos.y, e0z, 0f, f0.cumulativeDist,
                         e0x + out0x * 2.4f, f0.pos.y - 0.01f, e0z + out0z * 2.4f, 1f, f0.cumulativeDist,
@@ -919,19 +1065,29 @@ internal object KeralaRoadMeshBuilder {
                     continue
                 }
                 if (isShoranurStationYardPortal(road.id, midX, midZ)) continue
-                if (BusTerminalRegistry.isTerminalAccessRoad(road.id) &&
-                    BusTerminalRegistry.isInsideAnyTerminalApron(midX, midZ, marginM = -0.5f)
-                ) continue
-
-                val out0x = f0.right.x * sideSign; val out0z = f0.right.z * sideSign
-                val out1x = f1.right.x * sideSign; val out1z = f1.right.z * sideSign
+                val isNearTerminalGateEnd =
+                    (BusTerminalRegistry.isTerminalExitRoad(road.id) && i <= 4) ||
+                        (BusTerminalRegistry.isTerminalEntryRoad(road.id) && i >= frames.size - 5)
+                if (isNearTerminalGateEnd &&
+                    (BusTerminalRegistry.isInsideAnyTerminalApron(e0x, e0z, marginM = 1.6f) ||
+                        BusTerminalRegistry.isInsideAnyTerminalApron(midX, midZ, marginM = 1.6f) ||
+                        BusTerminalRegistry.isInsideAnyTerminalApron(e1x, e1z, marginM = 1.6f))
+                ) {
+                    if (!BusTerminalRegistry.isInsideAnyTerminalApron(midX, midZ, marginM = -0.1f)) {
+                        buf.emitAutoNormalQuad(
+                            e0x, f0.pos.y, e0z, 0f, f0.cumulativeDist,
+                            e0x + out0x * 2.2f, f0.pos.y - 0.004f, e0z + out0z * 2.2f, 1f, f0.cumulativeDist,
+                            e1x + out1x * 2.2f, f1.pos.y - 0.004f, e1z + out1z * 2.2f, 1f, f1.cumulativeDist,
+                            e1x, f1.pos.y, e1z, 0f, f1.cumulativeDist,
+                            FOOTPATH_R, FOOTPATH_G, FOOTPATH_B, footpathMat
+                        )
+                    }
+                    continue
+                }
 
                 val elevatedOrTunnel = isInsideElevatedBridgeOrTunnel(road.id, midX, midY, midZ)
                 val urban = isUrbanTownRoad(road.id, road.roadType, midX, midZ)
                 val inToll = isInsideTollPlazaFlare(road.id, midZ)
-
-                val s0 = EdgeSample(e0x, f0.pos.y, e0z, out0x, out0z, f0.cumulativeDist)
-                val s1 = EdgeSample(e1x, f1.pos.y, e1z, out1x, out1z, f1.cumulativeDist)
 
                 if (elevatedOrTunnel) {
                     // Elevated bridge/ROB/tunnel: flush concrete deck curb only (bridge parapets/tunnel walkways sit right outside)
@@ -1002,21 +1158,45 @@ internal object KeralaRoadMeshBuilder {
         val kerbChamferX = 0.05f
         val kerbWidth = 0.24f
 
-        // Subdivide painted kerbs into roughly 2 m blocks.
-        val steps = if (highwayBlackYellow || whiteGrey) max(1, ceil(segLen / 2.1f).toInt()).coerceAtMost(8) else 1
+        // Compute angular curvature between s0 and s1 outward normals so curved platforms, drains,
+        // and kerbs are subdivided along a smooth cubic Hermite arc (zero angular steps or tile fan distortion!)
+        val outDot = (s0.outX * s1.outX + s0.outZ * s1.outZ).coerceIn(-1f, 1f)
+        val turnRad = kotlin.math.acos(outDot)
+        val curveSubSteps = if (turnRad > 0.015f) ceil(turnRad / 0.05f).toInt().coerceIn(2, 10) else 1
+        val paintSubSteps = if (highwayBlackYellow || whiteGrey) max(1, ceil(segLen / 1.85f).toInt()).coerceAtMost(10) else 1
+        val steps = max(curveSubSteps, paintSubSteps)
+
+        val drainStart = kerbWidth
+        val drainEnd = kerbWidth + 0.62f
+        val fpStart = drainEnd
+        val fpEnd = drainEnd + 2.05f
+        val skirtEnd = fpEnd + 0.90f
+
         for (k in 0 until steps) {
             val t0 = k.toFloat() / steps
             val t1 = (k + 1).toFloat() / steps
             val d0 = s0.distM + (s1.distM - s0.distM) * t0
             val d1 = s0.distM + (s1.distM - s0.distM) * t1
 
-            val x0 = s0.x + (s1.x - s0.x) * t0; val y0 = s0.y + (s1.y - s0.y) * t0; val z0 = s0.z + (s1.z - s0.z) * t0
-            val x1 = s0.x + (s1.x - s0.x) * t1; val y1 = s0.y + (s1.y - s0.y) * t1; val z1 = s0.z + (s1.z - s0.z) * t1
+            // Linear base interpolation keeps kerb inner edge 100% welded (0.000m seam) to carriageway quad edge
+            val x0 = s0.x + (s1.x - s0.x) * t0
+            val z0 = s0.z + (s1.z - s0.z) * t0
+            val y0 = s0.y + (s1.y - s0.y) * t0
+
+            val x1 = s0.x + (s1.x - s0.x) * t1
+            val z1 = s0.z + (s1.z - s0.z) * t1
+            val y1 = s0.y + (s1.y - s0.y) * t1
 
             val ox0r = s0.outX + (s1.outX - s0.outX) * t0; val oz0r = s0.outZ + (s1.outZ - s0.outZ) * t0
             val ol0 = hypot(ox0r, oz0r).coerceAtLeast(1e-4f); val ox0 = ox0r / ol0; val oz0 = oz0r / ol0
             val ox1r = s0.outX + (s1.outX - s0.outX) * t1; val oz1r = s0.outZ + (s1.outZ - s0.outZ) * t1
             val ol1 = hypot(ox1r, oz1r).coerceAtLeast(1e-4f); val ox1 = ox1r / ol1; val oz1 = oz1r / ol1
+
+            val maxR0 = s0.maxOutRadiusM + (s1.maxOutRadiusM - s0.maxOutRadiusM) * t0
+            val maxR1 = s0.maxOutRadiusM + (s1.maxOutRadiusM - s0.maxOutRadiusM) * t1
+
+            val kc0 = effOffset(kerbChamferX, maxR0); val kc1 = effOffset(kerbChamferX, maxR1)
+            val kw0 = effOffset(kerbWidth, maxR0); val kw1 = effOffset(kerbWidth, maxR1)
 
             val kr: Float; val kg: Float; val kb: Float
             val paintedBlock = (kotlin.math.floor((d0 + d1) * 0.25f).toInt() and 1) == 0
@@ -1035,66 +1215,78 @@ internal object KeralaRoadMeshBuilder {
             // 1. Kerb inner vertical/chamfered riser facing road
             buf.emitAutoNormalQuad(
                 x0, y0, z0, 0f, d0,
-                x0 + ox0 * kerbChamferX, y0 + kerbH, z0 + oz0 * kerbChamferX, 0.35f, d0,
-                x1 + ox1 * kerbChamferX, y1 + kerbH, z1 + oz1 * kerbChamferX, 0.35f, d1,
+                x0 + ox0 * kc0, y0 + kerbH, z0 + oz0 * kc0, 0.35f, d0,
+                x1 + ox1 * kc1, y1 + kerbH, z1 + oz1 * kc1, 0.35f, d1,
                 x1, y1, z1, 0f, d1,
                 kr, kg, kb, kerbMat, preferUpY = false
             )
             // 2. Kerb top horizontal cap
             buf.emitQuad(
-                x0 + ox0 * kerbChamferX, y0 + kerbH, z0 + oz0 * kerbChamferX, 0.35f, d0,
-                x0 + ox0 * kerbWidth, y0 + kerbH, z0 + oz0 * kerbWidth, 1.0f, d0,
-                x1 + ox1 * kerbWidth, y1 + kerbH, z1 + oz1 * kerbWidth, 1.0f, d1,
-                x1 + ox1 * kerbChamferX, y1 + kerbH, z1 + oz1 * kerbChamferX, 0.35f, d1,
+                x0 + ox0 * kc0, y0 + kerbH, z0 + oz0 * kc0, 0.35f, d0,
+                x0 + ox0 * kw0, y0 + kerbH, z0 + oz0 * kw0, 1.0f, d0,
+                x1 + ox1 * kw1, y1 + kerbH, z1 + oz1 * kw1, 1.0f, d1,
+                x1 + ox1 * kc1, y1 + kerbH, z1 + oz1 * kc1, 0.35f, d1,
                 0f, 1f, 0f, kr, kg, kb, kerbMat
             )
+
+            // 3. Urban Town Concrete Storm Drain with Slab Covers + Concrete Footpath + Ground Skirt
+            //    Clamped by effOffset(d, maxR) so converging inner corner normals never self-intersect into a bowtie (><)!
+            if (emitDrainAndFootpath) {
+                val ds0 = effOffset(drainStart, maxR0); val ds1 = effOffset(drainStart, maxR1)
+                val de0 = effOffset(drainEnd, maxR0); val de1 = effOffset(drainEnd, maxR1)
+                val fs0 = effOffset(fpStart, maxR0); val fs1 = effOffset(fpStart, maxR1)
+                val fe0 = effOffset(fpEnd, maxR0); val fe1 = effOffset(fpEnd, maxR1)
+                val se0 = effOffset(skirtEnd, maxR0); val se1 = effOffset(skirtEnd, maxR1)
+
+                val drainY0 = y0 + kerbH - 0.025f
+                val drainY1 = y1 + kerbH - 0.025f
+                buf.emitQuad(
+                    x0 + ox0 * ds0, drainY0, z0 + oz0 * ds0, 0f, d0,
+                    x0 + ox0 * de0, drainY0, z0 + oz0 * de0, 1f, d0,
+                    x1 + ox1 * de1, drainY1, z1 + oz1 * de1, 1f, d1,
+                    x1 + ox1 * ds1, drainY1, z1 + oz1 * ds1, 0f, d1,
+                    0f, 1f, 0f, DRAIN_SLAB_R, DRAIN_SLAB_G, DRAIN_SLAB_B, drainMat
+                )
+
+                val fpY0 = y0 + kerbH + 0.01f
+                val fpY1 = y1 + kerbH + 0.01f
+                buf.emitQuad(
+                    x0 + ox0 * fs0, fpY0, z0 + oz0 * fs0, 0f, d0,
+                    x0 + ox0 * fe0, fpY0, z0 + oz0 * fe0, 1f, d0,
+                    x1 + ox1 * fe1, fpY1, z1 + oz1 * fe1, 1f, d1,
+                    x1 + ox1 * fs1, fpY1, z1 + oz1 * fs1, 0f, d1,
+                    0f, 1f, 0f, FOOTPATH_R, FOOTPATH_G, FOOTPATH_B, footpathMat
+                )
+
+                val groundY0 = min(y0 - 0.18f, -0.14f)
+                val groundY1 = min(y1 - 0.18f, -0.14f)
+                // Omit downward brown laterite skirt inside tight urban junction gores where two platforms meet,
+                // keeping the tiled surface clean with zero sunken brown dirt trenches!
+                if (min(maxR0, maxR1) >= fpEnd + 0.55f) {
+                    buf.emitAutoNormalQuad(
+                        x0 + ox0 * fe0, fpY0, z0 + oz0 * fe0, 0f, d0,
+                        x0 + ox0 * se0, groundY0, z0 + oz0 * se0, 1f, d0,
+                        x1 + ox1 * se1, groundY1, z1 + oz1 * se1, 1f, d1,
+                        x1 + ox1 * fe1, fpY1, z1 + oz1 * fe1, 0f, d1,
+                        LATERITE_R, LATERITE_G, LATERITE_B, lateriteMat
+                    )
+                }
+            }
         }
 
-        // 3. Urban Town Concrete Storm Drain with Slab Covers + Concrete Footpath + Ground Skirt
-        if (emitDrainAndFootpath) {
-            val drainStart = kerbWidth
-            val drainEnd = kerbWidth + 0.62f
-            val drainY0 = s0.y + kerbH - 0.025f
-            val drainY1 = s1.y + kerbH - 0.025f
-            // Storm drain slab covers (shader adds crisp concrete slab seams & dark inlet grating slots!)
-            buf.emitQuad(
-                s0.x + s0.outX * drainStart, drainY0, s0.z + s0.outZ * drainStart, 0f, s0.distM,
-                s0.x + s0.outX * drainEnd, drainY0, s0.z + s0.outZ * drainEnd, 1f, s0.distM,
-                s1.x + s1.outX * drainEnd, drainY1, s1.z + s1.outZ * drainEnd, 1f, s1.distM,
-                s1.x + s1.outX * drainStart, drainY1, s1.z + s1.outZ * drainStart, 0f, s1.distM,
-                0f, 1f, 0f, DRAIN_SLAB_R, DRAIN_SLAB_G, DRAIN_SLAB_B, drainMat
-            )
-
-            // Raised Concrete Footpath (2.05m wide)
-            val fpStart = drainEnd
-            val fpEnd = drainEnd + 2.05f
-            val fpY0 = s0.y + kerbH + 0.01f
-            val fpY1 = s1.y + kerbH + 0.01f
-            buf.emitQuad(
-                s0.x + s0.outX * fpStart, fpY0, s0.z + s0.outZ * fpStart, 0f, s0.distM,
-                s0.x + s0.outX * fpEnd, fpY0, s0.z + s0.outZ * fpEnd, 1f, s0.distM,
-                s1.x + s1.outX * fpEnd, fpY1, s1.z + s1.outZ * fpEnd, 1f, s1.distM,
-                s1.x + s1.outX * fpStart, fpY1, s1.z + s1.outZ * fpStart, 0f, s1.distM,
-                0f, 1f, 0f, FOOTPATH_R, FOOTPATH_G, FOOTPATH_B, footpathMat
-            )
-
-            // Outer earth/laterite feather skirt dropping cleanly into terrain (-0.14m) so zero floating gap
-            val skirtEnd = fpEnd + 0.90f
-            val groundY0 = min(s0.y - 0.18f, -0.14f)
-            val groundY1 = min(s1.y - 0.18f, -0.14f)
-            buf.emitAutoNormalQuad(
-                s0.x + s0.outX * fpEnd, fpY0, s0.z + s0.outZ * fpEnd, 0f, s0.distM,
-                s0.x + s0.outX * skirtEnd, groundY0, s0.z + s0.outZ * skirtEnd, 1f, s0.distM,
-                s1.x + s1.outX * skirtEnd, groundY1, s1.z + s1.outZ * skirtEnd, 1f, s1.distM,
-                s1.x + s1.outX * fpEnd, fpY1, s1.z + s1.outZ * fpEnd, 0f, s1.distM,
-                LATERITE_R, LATERITE_G, LATERITE_B, lateriteMat
-            )
-        } else if (emitLateriteShoulder) {
+        if (emitLateriteShoulder) {
             // Rural / Highway: back drop of kerb + contoured recessed stormwater drain trough +
             // natural graded Kerala laterite/mud/gravel shoulder tapering into grassy verge
-            val gutterStart = kerbWidth
-            val gutterMid = kerbWidth + 0.24f
-            val gutterEnd = kerbWidth + 0.48f
+            val segFocalR = computeSegmentFocalRadius(s0.x, s0.z, s0.outX, s0.outZ, s1.x, s1.z, s1.outX, s1.outZ)
+            val maxR0 = min(s0.maxOutRadiusM, segFocalR)
+            val maxR1 = min(s1.maxOutRadiusM, segFocalR)
+
+            val gs0 = effOffset(kerbWidth, maxR0); val gs1 = effOffset(kerbWidth, maxR1)
+            val gm0 = effOffset(kerbWidth + 0.24f, maxR0); val gm1 = effOffset(kerbWidth + 0.24f, maxR1)
+            val ge0 = effOffset(kerbWidth + 0.48f, maxR0); val ge1 = effOffset(kerbWidth + 0.48f, maxR1)
+            val sm0 = effOffset(kerbWidth + 1.80f, maxR0); val sm1 = effOffset(kerbWidth + 1.80f, maxR1)
+            val so0 = effOffset(kerbWidth + 3.23f, maxR0); val so1 = effOffset(kerbWidth + 3.23f, maxR1)
+
             val gutterBotY0 = s0.y - 0.055f
             val gutterBotY1 = s1.y - 0.055f
             val gutterLipY0 = s0.y + 0.015f
@@ -1102,40 +1294,38 @@ internal object KeralaRoadMeshBuilder {
 
             // Kerb back face sloping down into recessed stormwater drain invert
             buf.emitAutoNormalQuad(
-                s0.x + s0.outX * gutterStart, s0.y + kerbH, s0.z + s0.outZ * gutterStart, 0f, s0.distM,
-                s0.x + s0.outX * gutterMid, gutterBotY0, s0.z + s0.outZ * gutterMid, 0.50f, s0.distM,
-                s1.x + s1.outX * gutterMid, gutterBotY1, s1.z + s1.outZ * gutterMid, 0.50f, s1.distM,
-                s1.x + s1.outX * gutterStart, s1.y + kerbH, s1.z + s1.outZ * gutterStart, 0f, s1.distM,
+                s0.x + s0.outX * gs0, s0.y + kerbH, s0.z + s0.outZ * gs0, 0f, s0.distM,
+                s0.x + s0.outX * gm0, gutterBotY0, s0.z + s0.outZ * gm0, 0.50f, s0.distM,
+                s1.x + s1.outX * gm1, gutterBotY1, s1.z + s1.outZ * gm1, 0.50f, s1.distM,
+                s1.x + s1.outX * gs1, s1.y + kerbH, s1.z + s1.outZ * gs1, 0f, s1.distM,
                 DRAIN_SLAB_R * 0.88f, DRAIN_SLAB_G * 0.88f, DRAIN_SLAB_B * 0.88f, drainMat, preferUpY = true
             )
             // Outer drain wall rising gently to compacted laterite shoulder lip
             buf.emitAutoNormalQuad(
-                s0.x + s0.outX * gutterMid, gutterBotY0, s0.z + s0.outZ * gutterMid, 0.50f, s0.distM,
-                s0.x + s0.outX * gutterEnd, gutterLipY0, s0.z + s0.outZ * gutterEnd, 1.0f, s0.distM,
-                s1.x + s1.outX * gutterEnd, gutterLipY1, s1.z + s1.outZ * gutterEnd, 1.0f, s1.distM,
-                s1.x + s1.outX * gutterMid, gutterBotY1, s1.z + s1.outZ * gutterMid, 0.50f, s1.distM,
+                s0.x + s0.outX * gm0, gutterBotY0, s0.z + s0.outZ * gm0, 0.50f, s0.distM,
+                s0.x + s0.outX * ge0, gutterLipY0, s0.z + s0.outZ * ge0, 1.0f, s0.distM,
+                s1.x + s1.outX * ge1, gutterLipY1, s1.z + s1.outZ * ge1, 1.0f, s1.distM,
+                s1.x + s1.outX * gm1, gutterBotY1, s1.z + s1.outZ * gm1, 0.50f, s1.distM,
                 DRAIN_SLAB_R * 0.94f, DRAIN_SLAB_G * 0.94f, DRAIN_SLAB_B * 0.94f, drainMat, preferUpY = true
             )
             // Graded Kerala Red-Laterite & Mud Shoulder with organic micro-crown and feathered grassy verge
-            val shMid = gutterEnd + 1.32f
-            val shOuter = gutterEnd + 2.75f
             val shMidY0 = s0.y - 0.035f
             val shMidY1 = s1.y - 0.035f
             val groundY0 = min(s0.y - 0.19f, -0.14f)
             val groundY1 = min(s1.y - 0.19f, -0.14f)
 
             buf.emitAutoNormalQuad(
-                s0.x + s0.outX * gutterEnd, gutterLipY0, s0.z + s0.outZ * gutterEnd, 0f, s0.distM,
-                s0.x + s0.outX * shMid, shMidY0, s0.z + s0.outZ * shMid, 0.52f, s0.distM,
-                s1.x + s1.outX * shMid, shMidY1, s1.z + s1.outZ * shMid, 0.52f, s1.distM,
-                s1.x + s1.outX * gutterEnd, gutterLipY1, s1.z + s1.outZ * gutterEnd, 0f, s1.distM,
+                s0.x + s0.outX * ge0, gutterLipY0, s0.z + s0.outZ * ge0, 0f, s0.distM,
+                s0.x + s0.outX * sm0, shMidY0, s0.z + s0.outZ * sm0, 0.52f, s0.distM,
+                s1.x + s1.outX * sm1, shMidY1, s1.z + s1.outZ * sm1, 0.52f, s1.distM,
+                s1.x + s1.outX * ge1, gutterLipY1, s1.z + s1.outZ * ge1, 0f, s1.distM,
                 LATERITE_R * 0.94f, LATERITE_G * 0.92f, LATERITE_B * 0.90f, lateriteMat
             )
             buf.emitAutoNormalQuad(
-                s0.x + s0.outX * shMid, shMidY0, s0.z + s0.outZ * shMid, 0.52f, s0.distM,
-                s0.x + s0.outX * shOuter, groundY0, s0.z + s0.outZ * shOuter, 1.0f, s0.distM,
-                s1.x + s1.outX * shOuter, groundY1, s1.z + s1.outZ * shOuter, 1.0f, s1.distM,
-                s1.x + s1.outX * shMid, shMidY1, s1.z + s1.outZ * shMid, 0.52f, s1.distM,
+                s0.x + s0.outX * sm0, shMidY0, s0.z + s0.outZ * sm0, 0.52f, s0.distM,
+                s0.x + s0.outX * so0, groundY0, s0.z + s0.outZ * so0, 1.0f, s0.distM,
+                s1.x + s1.outX * so1, groundY1, s1.z + s1.outZ * so1, 1.0f, s1.distM,
+                s1.x + s1.outX * sm1, shMidY1, s1.z + s1.outZ * sm1, 0.52f, s1.distM,
                 LATERITE_R * 0.78f, LATERITE_G * 0.80f, LATERITE_B * 0.76f, lateriteMat
             )
         }
@@ -1249,28 +1439,34 @@ internal object KeralaRoadMeshBuilder {
         val tBeforeEdge = trunkEdgePts.first()
         val tAfterEdge = trunkEdgePts.last()
 
-        // Smooth Quadratic Bezier control points for the two bellmouth corner fillets
+        // Smooth C1-tangent-aligned corner fillets:
+        //  - At tBeforeEdge, the curve departs along the trunk toward the junction (+tBefore.tangent, or reversed if tAfterIdx < tBeforeIdx)
+        //  - At tAfterEdge, the curve departs backward along the trunk toward the junction (-tAfter.tangent)
+        //  - At bBeforePt / bAfterPt, the curve departs from the branch throat toward the trunk junction
+        val trunkDirSign = if (bm.trunkRoadId == bm.trunkRoadIdAfter && !trunkRoad?.closedLoop.orFalse() && bm.tAfterIdx < bm.tBeforeIdx) -1f else 1f
+        val dirTBefore = Vec3(bm.tBefore.tangent.x * trunkDirSign, 0f, bm.tBefore.tangent.z * trunkDirSign)
+        val dirTAfter = Vec3(-bm.tAfter.tangent.x * trunkDirSign, 0f, -bm.tAfter.tangent.z * trunkDirSign)
+        val branchToJunctionSign = if (bm.isBranchStart) -1f else 1f
+        val dirBranchIntoJunction = Vec3(bThroat.tangent.x * branchToJunctionSign, 0f, bThroat.tangent.z * branchToJunctionSign)
+
         val cBefore = computeCornerControlPoint(
             pTrunk = tBeforeEdge,
-            tTrunk = bm.tBefore.tangent,
+            tTrunk = dirTBefore,
             pBranch = bBeforePt,
-            tBranch = bThroat.tangent,
+            tBranch = dirBranchIntoJunction,
             fallbackMid = edgePoint(bm.tCenter, bm.trunkCenterSideSign)
         )
         val cAfter = computeCornerControlPoint(
             pTrunk = tAfterEdge,
-            tTrunk = bm.tAfter.tangent,
+            tTrunk = dirTAfter,
             pBranch = bAfterPt,
-            tBranch = bThroat.tangent,
+            tBranch = dirBranchIntoJunction,
             fallbackMid = edgePoint(bm.tCenter, bm.trunkCenterSideSign)
         )
 
-        val terminalAccess = BusTerminalRegistry.isTerminalAccessRoad(branchRoad.id)
-        val steps = if (terminalAccess) 18 else 8
-        val curveBefore = if (terminalAccess) sampleTerminalFillet(tBeforeEdge, cBefore, bBeforePt, steps)
-            else sampleQuadBezier(tBeforeEdge, cBefore, bBeforePt, steps)
-        val curveAfter = if (terminalAccess) sampleTerminalFillet(tAfterEdge, cAfter, bAfterPt, steps)
-            else sampleQuadBezier(tAfterEdge, cAfter, bAfterPt, steps)
+        val steps = 16
+        val curveBefore = sampleTerminalFillet(tBeforeEdge, cBefore, bBeforePt, steps, dirTBefore, dirBranchIntoJunction)
+        val curveAfter = sampleTerminalFillet(tAfterEdge, cAfter, bAfterPt, steps, dirTAfter, dirBranchIntoJunction)
 
         // 2. Watertight Asphalt Bellmouth Polygon Fan from exact interior centroid (zero cracks along EVERY boundary edge!)
         val polyRing = ArrayList<Vec3>(trunkEdgePts.size + steps * 2 + 2)
@@ -1292,10 +1488,11 @@ internal object KeralaRoadMeshBuilder {
             val b = polyRing[(i + 1) % polyRing.size]
             val dA = hypot(a.x - midPt.x, a.z - midPt.z)
             val dB = hypot(b.x - midPt.x, b.z - midPt.z)
+            // Keep interior bellmouth u in [0..0.32] so outer edge dust never creates orange-brown radial fan smears on junctions!
             buf.emitTri(
                 midPt.x, midPt.y, midPt.z, 0f, 0f,
-                a.x, a.y, a.z, 0.85f, dA,
-                b.x, b.y, b.z, 0.85f, dB,
+                a.x, a.y, a.z, 0.32f, dA,
+                b.x, b.y, b.z, 0.32f, dB,
                 0f, 1f, 0f, ASPHALT_R, ASPHALT_G, ASPHALT_B, asphaltMat
             )
         }
@@ -1325,94 +1522,148 @@ internal object KeralaRoadMeshBuilder {
             other !== bm &&
                 hypot(other.centerPos.x - cxBm, other.centerPos.z - czBm) < 42f
         }
-        val ownAx = bm.bThroat.pos.x
-        val ownAz = bm.bThroat.pos.z
-        val ownBx = bm.tCenter.pos.x
-        val ownBz = bm.tCenter.pos.z
-        val ownDx = ownBx - ownAx
-        val ownDz = ownBz - ownAz
-        val ownLenSq = (ownDx * ownDx + ownDz * ownDz).coerceAtLeast(1e-4f)
-        val ownClearR = (bm.bThroat.halfWidthM - 0.85f).coerceAtLeast(1.8f)
 
-        fun isCornerPointObstructingLane(px: Float, pz: Float): Boolean {
+        fun isCornerPointObstructingLane(px: Float, pz: Float, extraMarginM: Float = 0f): Boolean {
             // 1. Check against any adjacent third road's carriageway
             for (other in nearbyOtherRoads) {
                 for (of in other.frames) {
                     val dx = px - of.pos.x
                     val dz = pz - of.pos.z
-                    val clearR = of.halfWidthM + 1.4f
+                    val clearR = of.halfWidthM + 0.15f + extraMarginM
                     if (dx * dx + dz * dz < clearR * clearR) return true
                 }
             }
-            // 2. Check against any neighboring bellmouth mouth (e.g. Y-fork twin branch)
+            // 2. Check against any neighboring bellmouth mouth (e.g. Y-fork twin branch at Peechi Dam)
             for (ob in nearbyOtherBellmouths) {
                 val mx = (ob.bThroat.pos.x + ob.tCenter.pos.x) * 0.5f
                 val mz = (ob.bThroat.pos.z + ob.tCenter.pos.z) * 0.5f
                 val dx = px - mx
                 val dz = pz - mz
-                val clearR = ob.bThroat.halfWidthM + 2.2f
+                val clearR = ob.bThroat.halfWidthM + 0.35f + extraMarginM
                 if (dx * dx + dz * dz < clearR * clearR) return true
             }
-            // 3. Guard against degenerate corner folding across its own throat centerline or downstream branch lanes
-            val t = (((px - ownAx) * ownDx + (pz - ownAz) * ownDz) / ownLenSq).coerceIn(0.08f, 0.92f)
-            val projX = ownAx + ownDx * t
-            val projZ = ownAz + ownDz * t
-            val dOwnX = px - projX
-            val dOwnZ = pz - projZ
-            if (dOwnX * dOwnX + dOwnZ * dOwnZ < ownClearR * ownClearR) return true
-            val bFramesList = branchRoad.frames
-            for (bf in bFramesList) {
-                val bdx = px - bf.pos.x
-                val bdz = pz - bf.pos.z
-                val br = (bf.halfWidthM + 0.85f).coerceAtLeast(1.8f)
-                if (bdx * bdx + bdz * bdz < br * br) return true
-            }
-            for (tr in arrayOf(trunkRoad, trunkRoadAfter)) {
-                if (tr == null) continue
-                for (tf in tr.frames) {
-                    val tdx = px - tf.pos.x
-                    val tdz = pz - tf.pos.z
-                    val trR = (tf.halfWidthM + 0.85f).coerceAtLeast(1.8f)
-                    if (tdx * tdx + tdz * tdz < trR * trR) return true
+            if (BusTerminalRegistry.isInsideAnyTerminalApron(px, pz, marginM = 1.6f)) return true
+            return false
+        }
+
+        // Compute maximum safe outward platform/kerb width at a corner sample so diverging footpaths
+        // smoothly taper instead of ever crossing another road's carriageway or another corner kerb!
+        fun maxSafeOutwardRadiusAt(px: Float, pz: Float, ox: Float, oz: Float): Float {
+            var limit = 999f
+            for (other in nearbyOtherRoads) {
+                for (of in other.frames) {
+                    val dx = of.pos.x - px
+                    val dz = of.pos.z - pz
+                    val proj = dx * ox + dz * oz
+                    if (proj <= 0f) continue
+                    val dist = hypot(dx, dz)
+                    val clear = (dist - of.halfWidthM - 0.18f).coerceAtLeast(0.45f)
+                    if (clear < limit) limit = clear
                 }
             }
-            if (BusTerminalRegistry.isInsideAnyTerminalApron(px, pz, marginM = 2.0f)) return true
-            return false
+            return limit
         }
 
         for (isBeforeCorner in booleanArrayOf(true, false)) {
             val curve = if (isBeforeCorner) curveBefore else curveAfter
             val nPts = curve.size
-            val samples = ArrayList<EdgeSample>(nPts)
-            var distAcc = 0f
+            val tf = if (isBeforeCorner) bm.tBefore else bm.tAfter
+            val trunkSgn = if (isBeforeCorner) bm.trunkBeforeSideSign else bm.trunkAfterSideSign
+            val branchSgn = if (isBeforeCorner) bm.bBeforeSign else bm.bAfterSign
+            val nStartX = tf.right.x * trunkSgn
+            val nStartZ = tf.right.z * trunkSgn
+            val nEndX = bThroat.right.x * branchSgn
+            val nEndZ = bThroat.right.z * branchSgn
+
+            // Match exact focal radius of the adjoining trunk segment at k=0 and branch segment at k=nPts-1
+            // so the bellmouth platform welds with 0.000m width step to both connecting road platforms!
+            val tOwner = if (isBeforeCorner) trunkRoad else (trunkRoadAfter ?: trunkRoad)
+            val tAnchorIdx = if (isBeforeCorner) bm.tBeforeIdx else bm.tAfterIdx
+            val tAdjStep = if (isBeforeCorner) -1 else 1
+            val startFocalLimit = if (tOwner != null && tAnchorIdx in tOwner.frames.indices) {
+                val adjIdx = if (tOwner.closedLoop) {
+                    (tAnchorIdx + tAdjStep + tOwner.frames.size) % tOwner.frames.size
+                } else {
+                    (tAnchorIdx + tAdjStep).coerceIn(0, tOwner.frames.lastIndex)
+                }
+                if (adjIdx != tAnchorIdx) {
+                    val fA = tOwner.frames[min(tAnchorIdx, adjIdx)]
+                    val fB = tOwner.frames[max(tAnchorIdx, adjIdx)]
+                    computeSegmentFocalRadius(
+                        fA.pos.x + fA.right.x * trunkSgn * fA.halfWidthM,
+                        fA.pos.z + fA.right.z * trunkSgn * fA.halfWidthM,
+                        fA.right.x * trunkSgn,
+                        fA.right.z * trunkSgn,
+                        fB.pos.x + fB.right.x * trunkSgn * fB.halfWidthM,
+                        fB.pos.z + fB.right.z * trunkSgn * fB.halfWidthM,
+                        fB.right.x * trunkSgn,
+                        fB.right.z * trunkSgn
+                    )
+                } else 999f
+            } else 999f
+
+            val bAnchorIdx = bm.bThroatIdx
+            val bAdjIdx = (bAnchorIdx + if (bm.isBranchStart) 1 else -1).coerceIn(0, branchRoad.frames.lastIndex)
+            val endFocalLimit = if (bAnchorIdx in branchRoad.frames.indices && bAdjIdx != bAnchorIdx) {
+                val fA = branchRoad.frames[min(bAnchorIdx, bAdjIdx)]
+                val fB = branchRoad.frames[max(bAnchorIdx, bAdjIdx)]
+                computeSegmentFocalRadius(
+                    fA.pos.x + fA.right.x * branchSgn * fA.halfWidthM,
+                    fA.pos.z + fA.right.z * branchSgn * fA.halfWidthM,
+                    fA.right.x * branchSgn,
+                    fA.right.z * branchSgn,
+                    fB.pos.x + fB.right.x * branchSgn * fB.halfWidthM,
+                    fB.pos.z + fB.right.z * branchSgn * fB.halfWidthM,
+                    fB.right.x * branchSgn,
+                    fB.right.z * branchSgn
+                )
+            } else 999f
+
+            val rawSamples = ArrayList<EdgeSample>(nPts)
+            var distAcc = tf.cumulativeDist
             for (k in 0 until nPts) {
                 val p = curve[k]
                 if (k > 0) distAcc += hypot(p.x - curve[k - 1].x, p.z - curve[k - 1].z)
-                // Tangent along curve; pick outward normal pointing AWAY from bellmouth interior midPt!
-                val pPrev = curve[(k - 1).coerceAtLeast(0)]
-                val pNext = curve[(k + 1).coerceAtMost(nPts - 1)]
-                val tx = pNext.x - pPrev.x
-                val tz = pNext.z - pPrev.z
-                val tLen = hypot(tx, tz).coerceAtLeast(1e-4f)
-                var ox = tz / tLen
-                var oz = -tx / tLen
-                // Ensure (ox, oz) points outward (dot with p - midPt > 0)
-                if (ox * (p.x - midPt.x) + oz * (p.z - midPt.z) < 0f) {
-                    ox = -ox; oz = -oz
-                }
-                // Snap exact outward directions at the two curve endpoints so they match trunk & branch frames seamlessly!
+                val u = k.toFloat() / (nPts - 1).coerceAtLeast(1)
+                val rx = nStartX * (1f - u) + nEndX * u
+                val rz = nStartZ * (1f - u) + nEndZ * u
+                val rLen = hypot(rx, rz).coerceAtLeast(1e-4f)
+                val refOutX = rx / rLen
+                val refOutZ = rz / rLen
+
+                val ox: Float
+                val oz: Float
                 if (k == 0) {
-                    val tf = if (isBeforeCorner) bm.tBefore else bm.tAfter
-                    val sgn = if (isBeforeCorner) bm.trunkBeforeSideSign else bm.trunkAfterSideSign
-                    ox = tf.right.x * sgn
-                    oz = tf.right.z * sgn
+                    ox = nStartX
+                    oz = nStartZ
                 } else if (k == nPts - 1) {
-                    val sgn = if (isBeforeCorner) bm.bBeforeSign else bm.bAfterSign
-                    ox = bThroat.right.x * sgn
-                    oz = bThroat.right.z * sgn
+                    ox = nEndX
+                    oz = nEndZ
+                } else {
+                    val pPrev = curve[k - 1]
+                    val pNext = curve[k + 1]
+                    val tx = pNext.x - pPrev.x
+                    val tz = pNext.z - pPrev.z
+                    val tLen = hypot(tx, tz).coerceAtLeast(1e-4f)
+                    var gx = tz / tLen
+                    var gz = -tx / tLen
+                    // Orient normal strictly along the monotonic outward reference (nStart -> nEnd), never using p - midPt!
+                    if (gx * refOutX + gz * refOutZ < 0f) {
+                        gx = -gx
+                        gz = -gz
+                    }
+                    val bx = gx * 0.72f + refOutX * 0.28f
+                    val bz = gz * 0.72f + refOutZ * 0.28f
+                    val bLen = hypot(bx, bz).coerceAtLeast(1e-4f)
+                    ox = bx / bLen
+                    oz = bz / bLen
                 }
-                samples.add(EdgeSample(p.x, p.y, p.z, ox, oz, distAcc))
+                var roadLimit = maxSafeOutwardRadiusAt(p.x, p.z, ox, oz)
+                if (k == 0) roadLimit = min(roadLimit, startFocalLimit)
+                if (k == nPts - 1) roadLimit = min(roadLimit, endFocalLimit)
+                rawSamples.add(EdgeSample(p.x, p.y, p.z, ox, oz, distAcc, roadLimit))
             }
+            val samples = attachNonCrossingRadii(rawSamples)
 
             // Emit continuous curved 3D kerb + drain/footpath/shoulder + curved white edge line + barrier segments
             for (k in 0 until nPts - 1) {
@@ -1424,6 +1675,7 @@ internal object KeralaRoadMeshBuilder {
                     isCornerPointObstructingLane(midX, midZ) ||
                     isCornerPointObstructingLane(s1.x, s1.z)
                 ) {
+                    // Never emit a kerb, footpath slab, or white edge line inside any driving lane
                     continue
                 }
 
@@ -1452,9 +1704,9 @@ internal object KeralaRoadMeshBuilder {
                 val bz0 = s0.z + s0.outZ * bOut
                 val bx1 = s1.x + s1.outX * bOut
                 val bz1 = s1.z + s1.outZ * bOut
-                if (!isCornerPointObstructingLane(bx0, bz0) &&
-                    !isCornerPointObstructingLane((bx0 + bx1) * 0.5f, (bz0 + bz1) * 0.5f) &&
-                    !isCornerPointObstructingLane(bx1, bz1)
+                if (!isCornerPointObstructingLane(bx0, bz0, extraMarginM = 0.55f) &&
+                    !isCornerPointObstructingLane((bx0 + bx1) * 0.5f, (bz0 + bz1) * 0.5f, extraMarginM = 0.55f) &&
+                    !isCornerPointObstructingLane(bx1, bz1, extraMarginM = 0.55f)
                 ) {
                     barriers.add(
                         RoadsideBarrierInput(
@@ -1563,10 +1815,11 @@ internal object KeralaRoadMeshBuilder {
         for (k in 0 until segs) {
             val a = arcPts[k]
             val b = arcPts[k + 1]
+            // Use clean interior asphalt UV u = 0.32f (no orange-brown radial smear)
             buf.emitTri(
                 cx, cy, cz, 0f, f.cumulativeDist,
-                a.x, a.y, a.z, 1f, a.distM,
-                b.x, b.y, b.z, 1f, b.distM,
+                a.x, a.y, a.z, 0.32f, a.distM,
+                b.x, b.y, b.z, 0.32f, b.distM,
                 0f, 1f, 0f, ASPHALT_R, ASPHALT_G, ASPHALT_B, asphaltMat
             )
 
@@ -1611,6 +1864,137 @@ internal object KeralaRoadMeshBuilder {
                 )
             )
         }
+
+        // 5. Raised kerbed central traffic island with lush green grass interior inside wide turnaround loops
+        if (hw >= 7.5f && nearbyRoads.isEmpty()) {
+            val islR = (hw - 4.4f).coerceIn(1.4f, 4.8f)
+            val islCx = cx + out.x * (depth * 0.38f)
+            val islCz = cz + out.z * (depth * 0.38f)
+            val islY = cy + 0.16f
+            val plazaGrassMat = packMatBias(MAT_PLAZA, -0.004f)
+            val islSegs = 12
+            for (k in 0 until islSegs) {
+                val a0 = (k.toFloat() / islSegs) * 2f * PI.toFloat()
+                val a1 = ((k + 1).toFloat() / islSegs) * 2f * PI.toFloat()
+                val x0 = islCx + cos(a0) * islR; val z0 = islCz + sin(a0) * islR
+                val x1 = islCx + cos(a1) * islR; val z1 = islCz + sin(a1) * islR
+                val isYellow = (k and 1) == 0
+                val kr = if (isYellow) KERB_YELLOW_R else KERB_BLACK_R
+                val kg = if (isYellow) KERB_YELLOW_G else KERB_BLACK_G
+                val kb = if (isYellow) KERB_YELLOW_B else KERB_BLACK_B
+                // Kerb ring
+                buf.emitAutoNormalQuad(
+                    x0, cy, z0, 0f, 0f,
+                    x1, cy, z1, 1f, 0f,
+                    x1, islY, z1, 1f, 1f,
+                    x0, islY, z0, 0f, 1f,
+                    kr, kg, kb, kerbMat, preferUpY = false
+                )
+                // Lush Bermuda grass planted interior (never flat brown!)
+                buf.emitTri(
+                    islCx, islY, islCz, 0.5f, 0.5f,
+                    x0, islY, z0, 0f, 1f,
+                    x1, islY, z1, 1f, 1f,
+                    0f, 1f, 0f, 0.22f, 0.44f, 0.14f, plazaGrassMat
+                )
+            }
+        }
+
+        // 6. Low-LOD 2.2 km Outskirts Highway Continuation beyond map-boundary terminations so roads never look closed or cut off!
+        val isMapBoundaryEnd =
+            (cap.roadId == "ROAD_NH544_KUTHIRAN_EAST_PALAKKAD" && !cap.isStart) ||
+                (cap.roadId == "ROAD_NH544_PALIYEKKARA_TO_CHALAKUDY" && !cap.isStart) ||
+                (cap.roadId == "ROAD_NH66_CHAVAKKAD_TO_TRIPRAYAR" && cap.isStart) ||
+                (cap.roadId == "ROAD_NH66_TRIPRAYAR_TO_KOTTAPURAM" && !cap.isStart) ||
+                (cap.roadId == "ROAD_THRISSUR_TO_SHORANUR" && !cap.isStart) ||
+                (cap.roadId == "ROAD_MANNUTHY_TO_PEECHI_DAM" && !cap.isStart) ||
+                (cap.roadId == "ROAD_SAKTHAN_TO_OLLUR" && !cap.isStart)
+        if (isMapBoundaryEnd) {
+            // Road-work / check-post diversion chevron barricade boards across the outbound throat
+            val bY0 = cy + 0.15f
+            val bY1 = cy + 1.15f
+            val barZ = depth + 0.45f
+            val barHalfW = (hw * 0.72f).coerceIn(3.5f, 9.5f)
+            val barSegs = 6
+            for (bIdx in 0 until barSegs) {
+                val u0 = -1f + (2f * bIdx) / barSegs
+                val u1 = -1f + (2f * (bIdx + 1)) / barSegs
+                val bx0 = cx + out.x * barZ + perpX * (u0 * barHalfW)
+                val bz0 = cz + out.z * barZ + perpZ * (u0 * barHalfW)
+                val bx1 = cx + out.x * barZ + perpX * (u1 * barHalfW)
+                val bz1 = cz + out.z * barZ + perpZ * (u1 * barHalfW)
+                val isYellow = (bIdx and 1) == 0
+                val br = if (isYellow) KERB_YELLOW_R else KERB_BLACK_R
+                val bg = if (isYellow) KERB_YELLOW_G else KERB_BLACK_G
+                val bb = if (isYellow) KERB_YELLOW_B else KERB_BLACK_B
+                buf.emitQuad(
+                    bx0, bY0, bz0, 0f, 0f,
+                    bx1, bY0, bz1, 1f, 0f,
+                    bx1, bY1, bz1, 1f, 1f,
+                    bx0, bY1, bz0, 0f, 1f,
+                    -out.x, 0f, -out.z, br, bg, bb, kerbMat
+                )
+            }
+
+            // Simplified 2,200m low-LOD outskirts road strip curving gently into distant hills/fog (18 segments = minimal GPU cost)
+            val extLenM = 2200.0f
+            val extSteps = 18
+            val curveLateralM = 165.0f * (if ((cap.roadId.hashCode() and 1) == 0) 1f else -1f)
+            var prevEx = cx + out.x * (depth + 0.30f)
+            var prevEz = cz + out.z * (depth + 0.30f)
+            var prevEy = cy
+            var prevRx = perpX
+            var prevRz = perpZ
+            var prevDist = f.cumulativeDist + depth
+            for (s in 1..extSteps) {
+                val t = s.toFloat() / extSteps
+                val along = (depth + 0.30f) + extLenM * t
+                val latShift = curveLateralM * (t * t)
+                val curEx = cx + out.x * along + perpX * latShift
+                val curEz = cz + out.z * along + perpZ * latShift
+                val curEy = cy - 0.02f * t
+                val dEx = curEx - prevEx
+                val dEz = curEz - prevEz
+                val segL = hypot(dEx, dEz).coerceAtLeast(1e-3f)
+                val curRx = dEz / segL
+                val curRz = -dEx / segL
+                val curDist = prevDist + segL
+
+                // Low-LOD asphalt strip
+                buf.emitQuad(
+                    prevEx - prevRx * hw, prevEy, prevEz - prevRz * hw, -0.35f, prevDist,
+                    prevEx + prevRx * hw, prevEy, prevEz + prevRz * hw, 0.35f, prevDist,
+                    curEx + curRx * hw, curEy, curEz + curRz * hw, 0.35f, curDist,
+                    curEx - curRx * hw, curEy, curEz - curRz * hw, -0.35f, curDist,
+                    0f, 1f, 0f, ASPHALT_R, ASPHALT_G, ASPHALT_B, asphaltMat
+                )
+                // Solid white outer edge lines
+                val eIn = (hw - 0.45f).coerceAtLeast(2.0f)
+                for (side in floatArrayOf(-1f, 1f)) {
+                    val l0 = side * (eIn - 0.08f); val l1 = side * (eIn + 0.08f)
+                    buf.emitQuad(
+                        prevEx + prevRx * l0, prevEy + 0.010f, prevEz + prevRz * l0, 0f, prevDist,
+                        prevEx + prevRx * l1, prevEy + 0.010f, prevEz + prevRz * l1, 1f, prevDist,
+                        curEx + curRx * l1, curEy + 0.010f, curEz + curRz * l1, 1f, curDist,
+                        curEx + curRx * l0, curEy + 0.010f, curEz + curRz * l0, 0f, curDist,
+                        0f, 1f, 0f, PAINT_WHITE_R, PAINT_WHITE_G, PAINT_WHITE_B, paintMat
+                    )
+                    // Graded shoulder verge
+                    val sh0 = side * hw
+                    val sh1 = side * (hw + 2.4f)
+                    buf.emitAutoNormalQuad(
+                        prevEx + prevRx * min(sh0, sh1), prevEy, prevEz + prevRz * min(sh0, sh1), 0f, prevDist,
+                        prevEx + prevRx * max(sh0, sh1), prevEy - 0.12f, prevEz + prevRz * max(sh0, sh1), 1f, prevDist,
+                        curEx + curRx * max(sh0, sh1), curEy - 0.12f, curEz + curRz * max(sh0, sh1), 1f, curDist,
+                        curEx + curRx * min(sh0, sh1), curEy, curEz + curRz * min(sh0, sh1), 0f, curDist,
+                        LATERITE_R * 0.85f, LATERITE_G * 0.85f, LATERITE_B * 0.85f, lateriteMat
+                    )
+                }
+
+                prevEx = curEx; prevEz = curEz; prevEy = curEy
+                prevRx = curRx; prevRz = curRz; prevDist = curDist
+            }
+        }
     }
 
     /**
@@ -1631,18 +2015,20 @@ internal object KeralaRoadMeshBuilder {
             if (BusTerminalRegistry.isTerminalAccessRoad(branch.id)) {
                 if (BusTerminalRegistry.isTerminalExitRoad(branch.id) && !bm.isBranchStart) {
                     val approach = frames[bm.bThroatIdx.coerceIn(0, frames.lastIndex)]
-                    emitZebraCrossingAtFrame(buf, approach, paintMat)
+                    emitZebraCrossingAtFrame(buf, approach, paintMat, intoJunctionSign = +1f, isOneWay = true)
                 }
                 continue
             }
             if (frames.size < 8 || bm.bThroatIdx < 0) continue
 
             val dir = if (bm.isBranchStart) +1 else -1
+            val intoJunctionSign = if (bm.isBranchStart) -1f else +1f
+            val isOneWayBranch = branch.lanes == 1 || branch.id == "ROAD_SAKTHAN_STAND_ENTRY"
             // Place zebra crossing ~4.5m back from throat on every major urban/roundabout branch
             val zebraFrameIdx = stepFramesByDist(frames, bm.bThroatIdx, dir, 4.5f)
             val zf = frames[zebraFrameIdx]
             if (zf.halfWidthM >= 4.4f && zf.pos.y < 0.40f) {
-                emitZebraCrossingAtFrame(buf, zf, paintMat)
+                emitZebraCrossingAtFrame(buf, zf, paintMat, intoJunctionSign = intoJunctionSign, isOneWay = isOneWayBranch)
             }
 
             // Place crisp white directional lane arrows ~16m and ~28m back from throat on major roads
@@ -1665,7 +2051,13 @@ internal object KeralaRoadMeshBuilder {
         }
     }
 
-    private fun emitZebraCrossingAtFrame(buf: DynamicFloatBuffer, f: RoadFrame, paintMat: Float) {
+    private fun emitZebraCrossingAtFrame(
+        buf: DynamicFloatBuffer,
+        f: RoadFrame,
+        paintMat: Float,
+        intoJunctionSign: Float = +1f,
+        isOneWay: Boolean = false
+    ) {
         val stripeLen = 3.2f
         val halfLen = stripeLen * 0.5f
         val stripeW = 0.48f
@@ -1698,17 +2090,34 @@ internal object KeralaRoadMeshBuilder {
             lat += pitch
         }
 
-        // Stop line bar 1.1m ahead of zebra on approach side
+        // Stop line bar 1.0m back from zebra on the APPROACHING side (Indian LHT: left approaching half for 2-way roads)
         val stopOff = halfLen + 0.95f
         val sw = 0.34f
-        val sx0 = f.pos.x - f.tangent.x * (stopOff + sw) - f.right.x * usableHalfW
-        val sz0 = f.pos.z - f.tangent.z * (stopOff + sw) - f.right.z * usableHalfW
-        val sx1 = f.pos.x - f.tangent.x * (stopOff + sw) + f.right.x * usableHalfW
-        val sz1 = f.pos.z - f.tangent.z * (stopOff + sw) + f.right.z * usableHalfW
-        val sx2 = f.pos.x - f.tangent.x * stopOff + f.right.x * usableHalfW
-        val sz2 = f.pos.z - f.tangent.z * stopOff + f.right.z * usableHalfW
-        val sx3 = f.pos.x - f.tangent.x * stopOff - f.right.x * usableHalfW
-        val sz3 = f.pos.z - f.tangent.z * stopOff - f.right.z * usableHalfW
+        val backTx = -f.tangent.x * intoJunctionSign
+        val backTz = -f.tangent.z * intoJunctionSign
+        // For intoJunctionSign == +1, driver's left is -f.right (lat in [-usableHalfW, -median]);
+        // for intoJunctionSign == -1, driver's left is +f.right (lat in [+median, +usableHalfW]).
+        val medClear = if (f.medianHalfWidthM > 0.25f) f.medianHalfWidthM + 0.30f else 0.15f
+        val latStart: Float
+        val latEnd: Float
+        if (isOneWay) {
+            latStart = -usableHalfW
+            latEnd = usableHalfW
+        } else if (intoJunctionSign >= 0f) {
+            latStart = -usableHalfW
+            latEnd = -medClear
+        } else {
+            latStart = medClear
+            latEnd = usableHalfW
+        }
+        val sx0 = f.pos.x + backTx * (stopOff + sw) + f.right.x * latStart
+        val sz0 = f.pos.z + backTz * (stopOff + sw) + f.right.z * latStart
+        val sx1 = f.pos.x + backTx * (stopOff + sw) + f.right.x * latEnd
+        val sz1 = f.pos.z + backTz * (stopOff + sw) + f.right.z * latEnd
+        val sx2 = f.pos.x + backTx * stopOff + f.right.x * latEnd
+        val sz2 = f.pos.z + backTz * stopOff + f.right.z * latEnd
+        val sx3 = f.pos.x + backTx * stopOff + f.right.x * latStart
+        val sz3 = f.pos.z + backTz * stopOff + f.right.z * latStart
         val y = f.pos.y + 0.014f
         buf.emitQuad(
             sx0, y, sz0, 0f, 0f,
@@ -1986,20 +2395,32 @@ internal object KeralaRoadMeshBuilder {
         tBranch: Vec3,
         fallbackMid: Vec3
     ): Vec3 {
-        val det = tTrunk.x * tBranch.z - tTrunk.z * tBranch.x
         val dx = pBranch.x - pTrunk.x
         val dz = pBranch.z - pTrunk.z
-        if (abs(det) > 0.08f) {
-            val s = (dx * tBranch.z - dz * tBranch.x) / det
-            val chord = hypot(dx, dz)
-            if (abs(s) <= chord * 1.15f + 6.0f) {
-                val ix = pTrunk.x + tTrunk.x * s
-                val iz = pTrunk.z + tTrunk.z * s
+        val chordSq = dx * dx + dz * dz
+        val chord = sqrt(chordSq).coerceAtLeast(1e-3f)
+        // Orient both tangent rays strictly inward toward the opposite endpoint so the corner handle
+        // is guaranteed C1-smooth and convex without backward loops or sharp V-kinks!
+        val dirT = if (tTrunk.x * dx + tTrunk.z * dz >= 0f) tTrunk else Vec3(-tTrunk.x, 0f, -tTrunk.z)
+        val dirB = if (tBranch.x * (-dx) + tBranch.z * (-dz) >= 0f) tBranch else Vec3(-tBranch.x, 0f, -tBranch.z)
+        val det = dirT.x * dirB.z - dirT.z * dirB.x
+        if (abs(det) > 0.14f) {
+            // Solve pTrunk + s * dirT = pBranch + r * dirB  =>  s * dirT - r * dirB = pBranch - pTrunk
+            val s = (dx * (-dirB.z) - dz * (-dirB.x)) / (-det)
+            val r = (dirT.x * dz - dirT.z * dx) / (-det)
+            if (s > 0.12f * chord && r > 0.12f * chord && s <= 0.85f * chord && r <= 0.85f * chord) {
+                val ix = pTrunk.x + dirT.x * s
+                val iz = pTrunk.z + dirT.z * s
                 return Vec3(ix, ShoranurRailwaySystem.computeRoadSurfaceY(ix, iz), iz)
             }
         }
-        val mx = (pTrunk.x + pBranch.x + fallbackMid.x) / 3f
-        val mz = (pTrunk.z + pBranch.z + fallbackMid.z) / 3f
+        val armLen = (chord * 0.36f).coerceIn(1.2f, 9.0f)
+        val ax = pTrunk.x + dirT.x * armLen
+        val az = pTrunk.z + dirT.z * armLen
+        val bx = pBranch.x + dirB.x * armLen
+        val bz = pBranch.z + dirB.z * armLen
+        val mx = (ax + bx) * 0.42f + fallbackMid.x * 0.16f
+        val mz = (az + bz) * 0.42f + fallbackMid.z * 0.16f
         return Vec3(mx, ShoranurRailwaySystem.computeRoadSurfaceY(mx, mz), mz)
     }
 
@@ -2018,13 +2439,42 @@ internal object KeralaRoadMeshBuilder {
         return out
     }
 
-    private fun sampleTerminalFillet(start: Vec3, corner: Vec3, end: Vec3, steps: Int): List<Vec3> {
-        val startArm = corner - start
-        val endArm = corner - end
-        // A circular quarter-turn uses a 0.552-radius tangent handle. Each handle follows
-        // its actual approach tangent so non-perpendicular OSM junctions still meet cleanly.
-        val a = start + startArm * 0.5522848f
-        val b = end + endArm * 0.5522848f
+    private fun Boolean?.orFalse(): Boolean = this == true
+
+    private fun sampleTerminalFillet(
+        start: Vec3,
+        corner: Vec3,
+        end: Vec3,
+        steps: Int,
+        dirStart: Vec3? = null,
+        dirEnd: Vec3? = null
+    ): List<Vec3> {
+        val chord = hypot(end.x - start.x, end.z - start.z).coerceAtLeast(1e-3f)
+        val a: Vec3
+        val b: Vec3
+        if (dirStart != null && dirEnd != null) {
+            val sLen = hypot(dirStart.x, dirStart.z).coerceAtLeast(1e-4f)
+            val eLen = hypot(dirEnd.x, dirEnd.z).coerceAtLeast(1e-4f)
+            val sx = dirStart.x / sLen; val sz = dirStart.z / sLen
+            val ex = dirEnd.x / eLen; val ez = dirEnd.z / eLen
+            val dx = end.x - start.x; val dz = end.z - start.z
+            val det = sx * ez - sz * ex
+            val sRay = if (abs(det) > 0.12f) (dx * (-ez) - dz * (-ex)) / (-det) else -1f
+            val rRay = if (abs(det) > 0.12f) (sx * dz - sz * dx) / (-det) else -1f
+            if (sRay > 0.08f * chord && rRay > 0.08f * chord && sRay <= 0.95f * chord && rRay <= 0.95f * chord) {
+                a = Vec3(start.x + sx * (sRay * 0.5522848f), start.y, start.z + sz * (sRay * 0.5522848f))
+                b = Vec3(end.x + ex * (rRay * 0.5522848f), end.y, end.z + ez * (rRay * 0.5522848f))
+            } else {
+                val handleLen = (chord * 0.35f).coerceIn(0.6f, 8.5f)
+                a = Vec3(start.x + sx * handleLen, start.y, start.z + sz * handleLen)
+                b = Vec3(end.x + ex * handleLen, end.y, end.z + ez * handleLen)
+            }
+        } else {
+            val startArm = corner - start
+            val endArm = corner - end
+            a = start + startArm * 0.5522848f
+            b = end + endArm * 0.5522848f
+        }
         return List(steps + 1) { step ->
             if (step == 0) start else if (step == steps) end else {
                 val t = step.toFloat() / steps

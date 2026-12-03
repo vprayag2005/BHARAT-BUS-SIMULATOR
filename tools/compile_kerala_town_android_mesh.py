@@ -28,6 +28,31 @@ BUILDINGS = [
     ("kerala_mosque_facade", 13.0, 15.0, 14.0),
 ]
 
+# Per-archetype 2D ground footprint & overhang envelope (eaves, awnings, signboards, steps, plinths) across LOD0..LOD2
+BUILDING_FOOTPRINT_ENVELOPES = {
+    "kerala_shop_row_2f": {"ground_w": 10.0, "ground_d": 8.5, "overhang_front_m": 0.85, "overhang_side_m": 0.45, "plinth_margin_m": 0.30, "min_awning_clear_y": 2.85},
+    "kerala_commercial_3f": {"ground_w": 12.0, "ground_d": 10.0, "overhang_front_m": 0.90, "overhang_side_m": 0.50, "plinth_margin_m": 0.35, "min_awning_clear_y": 3.10},
+    "kerala_textile_showroom_4f": {"ground_w": 16.0, "ground_d": 12.0, "overhang_front_m": 1.10, "overhang_side_m": 0.60, "plinth_margin_m": 0.40, "min_awning_clear_y": 3.40},
+    "kerala_mall_complex_5f": {"ground_w": 18.0, "ground_d": 13.0, "overhang_front_m": 1.20, "overhang_side_m": 0.65, "plinth_margin_m": 0.45, "min_awning_clear_y": 3.60},
+    "kerala_bakery_medical_2f": {"ground_w": 9.0, "ground_d": 8.0, "overhang_front_m": 0.80, "overhang_side_m": 0.40, "plinth_margin_m": 0.28, "min_awning_clear_y": 2.80},
+    "kerala_workshop_tyre_1f": {"ground_w": 10.5, "ground_d": 9.0, "overhang_front_m": 0.95, "overhang_side_m": 0.45, "plinth_margin_m": 0.30, "min_awning_clear_y": 2.75},
+    "kerala_homestead_tiled_2f": {"ground_w": 11.0, "ground_d": 9.5, "overhang_front_m": 0.75, "overhang_side_m": 0.65, "plinth_margin_m": 0.35, "min_awning_clear_y": 2.90},
+    "kerala_temple_gopuram": {"ground_w": 9.5, "ground_d": 9.5, "overhang_front_m": 0.70, "overhang_side_m": 0.70, "plinth_margin_m": 0.40, "min_awning_clear_y": 3.20},
+    "kerala_church_facade": {"ground_w": 14.0, "ground_d": 18.0, "overhang_front_m": 0.65, "overhang_side_m": 0.55, "plinth_margin_m": 0.40, "min_awning_clear_y": 3.50},
+    "kerala_mosque_facade": {"ground_w": 13.0, "ground_d": 15.0, "overhang_front_m": 0.70, "overhang_side_m": 0.55, "plinth_margin_m": 0.40, "min_awning_clear_y": 3.40},
+}
+
+
+def compute_max_lod_footprint(bid, w, d):
+    env = BUILDING_FOOTPRINT_ENVELOPES.get(
+        bid,
+        {"ground_w": w, "ground_d": d, "overhang_front_m": 0.80, "overhang_side_m": 0.45, "plinth_margin_m": 0.30, "min_awning_clear_y": 2.85},
+    )
+    full_w = env["ground_w"] + 2.0 * max(env["overhang_side_m"], env["plinth_margin_m"])
+    full_d = env["ground_d"] + env["overhang_front_m"] + env["plinth_margin_m"]
+    return full_w, full_d, env
+
+
 
 def write_png_rgba(path, width, height, rgba_bytes):
     def chunk(tag, data):

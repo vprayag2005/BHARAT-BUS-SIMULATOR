@@ -600,12 +600,12 @@ internal object KeralaRoadsideGapFiller {
 
                 val hw = (arch?.widthM?.times(0.5f) ?: asset.halfX) * scale
                 val hd = (arch?.depthM?.times(0.5f) ?: asset.halfZ) * scale
-                val projection = (arch?.frontageProjectionM ?: 0f) * scale
-                val rear = (arch?.rearProjectionM ?: 0f) * scale
-                val footprintShift = if (isStreetArch) (projection - rear) * 0.5f else 0f
+                val projection = (arch?.frontageProjectionM ?: 0.85f) * scale
+                val rear = (arch?.rearProjectionM ?: 0.35f) * scale
+                val footprintShift = (projection - rear) * 0.5f
                 val footprintX = x + s * footprintShift
                 val footprintZ = z - c * footprintShift
-                val footprintD = if (isStreetArch) (arch!!.depthM * scale + projection + rear) * 0.5f else hd
+                val footprintD = hd + (projection + rear) * 0.5f
 
                 // Check rural rule at center & shifted footprint
                 val luFp = landUse.queryWorldPoint(footprintX, footprintZ)
@@ -655,7 +655,7 @@ internal object KeralaRoadsideGapFiller {
                         tintG = tG,
                         tintB = tB,
                         halfX = hw,
-                        halfZ = hd + if (isStreetArch) max(projection, rear) else 0.5f
+                        halfZ = hd + max(projection, rear)
                     )
                 )
 
@@ -804,7 +804,7 @@ internal object KeralaRoadsideGapFiller {
                                 val remLen = endLimit - cursor
                                 var placedBuildingW = 0f
                                 if (pass == 1 && remLen >= 5.2f) {
-                                    for (depth in floatArrayOf(6.2f, 7.8f, 9.5f)) {
+                                    for (depth in floatArrayOf(7.2f, 8.8f, 10.5f)) {
                                         placedBuildingW = tryPlaceTownBuilding(
                                             profile = profile,
                                             x = edgeX + nx * depth,

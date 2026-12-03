@@ -577,7 +577,15 @@ class ThrissurSimViewModel : ViewModel() {
                 } else {
                     min(nearestIdx + 5, frames.lastIndex)
                 }
-                val target = frames[lookAheadIdx].pos
+                val insideTerminalForSteer = BusTerminalRegistry.findTerminalContainingPlot(s.busPos.x, s.busPos.z, marginM = 2.0f)
+                val target = if (insideTerminalForSteer != null &&
+                    activeRoad.id == insideTerminalForSteer.entryRoadId &&
+                    nearestIdx >= frames.size - 3
+                ) {
+                    insideTerminalForSteer.exitPoint
+                } else {
+                    frames[lookAheadIdx].pos
+                }
                 val dx = target.x - s.busPos.x
                 val dz = target.z - s.busPos.z
                 val desiredYaw = atan2(dx, dz)
@@ -865,10 +873,18 @@ class ThrissurSimViewModel : ViewModel() {
         var otherRoadIdx = s.activeRoadIndex
         var otherRoadFrameIdx = curRoadBestFrameIdx
         var otherMinDistSq = Float.MAX_VALUE
+        val insideTerminalForRoadScan = BusTerminalRegistry.findTerminalContainingPlot(s.busPos.x, s.busPos.z, marginM = 2.0f)
         if (curRoadMinDistSq > 16.0f * 16.0f) {
             for (rIdx in s.roads.indices) {
                 if (rIdx == s.activeRoadIndex) continue
-                val frames = s.roads[rIdx].frames
+                val candidateRoad = s.roads[rIdx]
+                if (insideTerminalForRoadScan != null &&
+                    candidateRoad.id != insideTerminalForRoadScan.entryRoadId &&
+                    candidateRoad.id != insideTerminalForRoadScan.exitRoadId
+                ) {
+                    continue
+                }
+                val frames = candidateRoad.frames
                 for (fIdx in frames.indices step 2) {
                     val fx = frames[fIdx].pos.x - s.busPos.x
                     val fz = frames[fIdx].pos.z - s.busPos.z
@@ -973,6 +989,48 @@ class ThrissurSimViewModel : ViewModel() {
                     triggerCollisionImpactSound(colRes.material, colRes.impactSpeedMps)
                     val label = colRes.obstacleLabel.ifBlank { colRes.material.displayLabel }
                     newBanner = if (isKerb) "Stay on Road • Brushed $label" else "Impact! Hit $label"
+                }
+            }
+        }
+
+        // 3C. Soft District-Boundary Turn-Back at Map-Boundary Road Ends (Step 9)
+        // Gently turns the coach back onto the inbound carriageway with a navigation prompt
+        // before entering the 2.2 km low-LOD outskirts horizon continuation.
+        // Only apply to true outer district map-boundary road termini (never terminal gates,
+        // railway station gates, or Peechi Dam bus stand gates).
+        if (!BusTerminalRegistry.isInsideAnyTerminalPlot(newPos.x, newPos.z, marginM = 14.0f)) {
+            val endCaps = ThrissurRoadRepository.getRoadEndCaps()
+            for (ecIdx in 0 until endCaps.size) {
+                val ec = endCaps[ecIdx]
+                val isTrueDistrictBoundaryEnd =
+                    !BusTerminalRegistry.isTerminalGateEndCap(ec.roadId, ec.isStart) &&
+                        ((ec.roadId == "ROAD_NH544_KUTHIRAN_EAST_PALAKKAD" && !ec.isStart) ||
+                            (ec.roadId == "ROAD_NH544_PALIYEKKARA_TO_CHALAKUDY" && !ec.isStart) ||
+                            (ec.roadId == "ROAD_NH66_CHAVAKKAD_TO_TRIPRAYAR" && ec.isStart) ||
+                            (ec.roadId == "ROAD_NH66_TRIPRAYAR_TO_KOTTAPURAM" && !ec.isStart) ||
+                            (ec.roadId == "ROAD_THRISSUR_TO_SHORANUR" && !ec.isStart) ||
+                            (ec.roadId == "ROAD_SAKTHAN_TO_OLLUR" && !ec.isStart))
+                if (!isTrueDistrictBoundaryEnd) continue
+                val dxEc = newPos.x - ec.frame.pos.x
+                val dzEc = newPos.z - ec.frame.pos.z
+                if (dxEc * dxEc + dzEc * dzEc > 36f * 36f) continue
+                val alongOut = dxEc * ec.outwardDir.x + dzEc * ec.outwardDir.z
+                val latEc = abs(dxEc * ec.frame.right.x + dzEc * ec.frame.right.z)
+                if (latEc <= ec.frame.halfWidthM + 6.5f && alongOut in 4.0f..11.2f) {
+                    if (collisionBannerHoldSec <= 0f) {
+                        newBanner = "District Boundary Turnaround Ahead • Loop Around Planted Island to Return"
+                    }
+                } else if (latEc <= ec.frame.halfWidthM + 6.5f && alongOut > 11.2f) {
+                    val inboundLaneShift = -(ec.frame.halfWidthM * 0.42f).coerceIn(1.8f, 3.8f)
+                    val turnBackX = ec.frame.pos.x - ec.outwardDir.x * 8.5f + ec.frame.right.x * inboundLaneShift
+                    val turnBackZ = ec.frame.pos.z - ec.outwardDir.z * 8.5f + ec.frame.right.z * inboundLaneShift
+                    newPos = Vec3(turnBackX, ShoranurRailwaySystem.computeRoadSurfaceY(turnBackX, turnBackZ), turnBackZ)
+                    newHeading = atan2(-ec.outwardDir.x, -ec.outwardDir.z)
+                    speedMps = (speedMps * 0.45f).coerceIn(0f, 4.2f)
+                    smoothedYawRate = 0f
+                    collisionBannerHoldSec = 2.5f
+                    newBanner = "District Boundary Reached • Turned Back Onto ${curRoad.name}"
+                    break
                 }
             }
         }
@@ -3932,13 +3990,16 @@ class ThrissurSimViewModel : ViewModel() {
                 streetLabel = "Guruvayur Sree Krishna Temple • East Nada Square",
                 banner = "Zone 4 • Guruvayur East Nada Gopuram, 33m Golden Dwajasthambham, Twin Deepastambhams & Temple Elephants"
             )
-            "GURUVAYUR_STAND" -> LandmarkSpawn(
-                roadId = "ROAD_KANJANI_TO_GURUVAYUR_CHAVAKKAD",
-                pos = Vec3(-2713.0f, 0.06f, 1325.5f),
-                headingRad = PI.toFloat(),
-                streetLabel = "Guruvayur Bus Stand • Bay 1 (10 Bays)",
-                banner = "Zone 4 • Guruvayur Bus Stand (10 Bays, Pitched Gable Canopy, 6 Shops & Compound Wall)"
-            )
+            "GURUVAYUR_STAND" -> {
+                val (pos, heading, bayNum) = createTerminalBaySpawn(BusTerminalRegistry.ID_GURUVAYUR, 3)
+                LandmarkSpawn(
+                    roadId = "ROAD_GURUVAYUR_TERMINAL_EXIT",
+                    pos = pos,
+                    headingRad = heading,
+                    streetLabel = "Guruvayur Bus Stand • Bay $bayNum (10 Bays)",
+                    banner = "Zone 4 • Guruvayur Bus Stand (10 Bays, Pitched Gable Canopy, 6 Shops & Compound Wall)"
+                )
+            }
             "BHARATHAPPUZHA_BRIDGES" -> LandmarkSpawn(
                 roadId = "ROAD_THRISSUR_TO_SHORANUR",
                 pos = Vec3(
@@ -4143,6 +4204,7 @@ class ThrissurSimViewModel : ViewModel() {
                     "SAKTHAN_STAND" -> sakthanBay.third
                     "VADAKKE_STAND" -> vadakkeBay.third
                     "THRISSUR_RAILWAY_TCR" -> stationBay.third
+                    "GURUVAYUR_STAND" -> 3
                     "SHORANUR_TERMINAL" -> 3
                     "SHORANUR_STATION" -> 2
                     else -> current.parkedBayNumber

@@ -154,7 +154,15 @@ internal object KeralaZone4KitBuilder {
             val r = road ?: return false
             val f = r.frames.minByOrNull { abs(it.pos.z - targetZ) } ?: return false
             if (abs(f.pos.z - targetZ) > 36f || f.pos.y > 0.40f) return false
-            val off = f.halfWidthM + halfZ * scale + extraOffset
+            val frontExt = when (modelId) {
+                MODEL_WKY_MARKET_ARCADE -> 5.15f
+                MODEL_WKY_BAKERY_COOLBAR -> 5.05f
+                MODEL_WKY_THATTUKADA -> 2.95f
+                MODEL_WKY_MILMA_BOOTH -> 2.40f
+                MODEL_SRR_JUNCTION_LODGE -> 4.95f
+                else -> halfZ
+            } * scale
+            val off = f.halfWidthM + frontExt + maxOf(extraOffset, 3.45f)
             val px = f.pos.x + f.right.x * side * off
             val pz = f.pos.z + f.right.z * side * off
             val depthClear = (halfZ * scale + 1.4f).coerceAtLeast(2.6f)

@@ -571,18 +571,18 @@ void main() {
         float doil = (uAbs - 0.50) * 8.5;
         float oilStain = exp(-(doil * doil)) * smoothstep(0.58, 0.84, nMacro.a);
 
-        // Crumbled dusty Kerala red-laterite & fine gravel grit bleeding onto outer road edges
-        float edgeCrumble = smoothstep(0.84, 1.00, uAbs + (nFine.r - 0.5) * 0.14);
-        float edgeDust = smoothstep(0.72, 1.00, uAbs) * (0.42 + 0.58 * nFine.b);
+        // Subtle warm-grey dust at the very outermost shoulder margin only (no orange-brown smears on carriageway!)
+        float edgeCrumble = smoothstep(0.94, 1.00, uAbs + (nFine.r - 0.5) * 0.04);
+        float edgeDust = smoothstep(0.90, 1.00, uAbs) * (0.35 + 0.65 * nFine.b);
 
         albedo = vColor * sectionTint * (0.92 + aggregate * detailFade);
         albedo = mix(albedo, albedo * 0.64, clamp(tarPatch * 0.62 + tarSeam * 0.75, 0.0, 0.85));
         albedo = mix(albedo, vec3(0.038, 0.038, 0.044), crackMask * 0.78);
         albedo *= (1.0 - tyreRuts * 0.22 - oilStain * 0.34);
-        albedo = mix(albedo, vec3(0.42, 0.245, 0.145), clamp(edgeDust * 0.48 + edgeCrumble * 0.38, 0.0, 0.74));
+        albedo = mix(albedo, vec3(0.28, 0.26, 0.24), clamp(edgeDust * 0.16 + edgeCrumble * 0.12, 0.0, 0.22));
 
         float puddleMask = smoothstep(0.56, 0.80, nMacro.a) * (0.45 + 0.55 * tyreRuts);
-        wetFactor = uWetSheen * puddleMask * (1.0 - edgeDust * 0.72);
+        wetFactor = uWetSheen * puddleMask * (1.0 - edgeDust * 0.45);
         roughness = mix(0.86, 0.22, clamp(tarPatch * 0.34 + tarSeam * 0.40 + tyreRuts * 0.28 + wetFactor * 0.85, 0.0, 1.0));
         specScale = mix(0.18, 0.56, wetFactor);
         bump = vec3(
@@ -717,17 +717,18 @@ void main() {
         albedo = vColor * (0.93 + (nFine.b - 0.5) * 0.14) * (1.0 - max(jx, jz) * 0.32 * detailFade);
         roughness = 0.76;
     } else {
-        // MAT_PLAZA: Photorealistic non-striped Thekkinkadu Maidan laterite + leaf litter OR granite/paver plaza
-        float isLateriteEarth = smoothstep(0.04, 0.16, vColor.r - vColor.b);
-        float leafLitter = smoothstep(0.62, 0.86, nFine.r * 0.55 + nMicro.b * 0.45);
-        float dryDust = smoothstep(0.42, 0.78, nMacro.b);
-        vec3 earthCol = vColor * mix(0.86, 1.14, dryDust) * (0.88 + (nFine.b - 0.5) * 0.24);
-        earthCol = mix(earthCol, vec3(0.28, 0.18, 0.09), leafLitter * 0.45 * detailFade);
+        // MAT_PLAZA: Lush planted traffic-island & Maidan grass lawns OR granite/paver plaza
+        float isGrassLawn = smoothstep(0.01, 0.10, vColor.g - max(vColor.r * 0.82, vColor.b));
+        float isLateriteEarth = smoothstep(0.04, 0.16, vColor.r - vColor.b) * (1.0 - isGrassLawn);
+        vec3 grassBase = mix(vec3(0.16, 0.34, 0.10), vec3(0.28, 0.46, 0.15), clamp(nMacro.g * 0.55 + nFine.g * 0.45, 0.0, 1.0));
+        float cloverPatch = smoothstep(0.54, 0.82, nFine.r * 0.50 + nMicro.g * 0.50);
+        vec3 grassCol = mix(grassBase, vec3(0.22, 0.39, 0.12), cloverPatch * 0.45) * (0.88 + (nMicro.b - 0.5) * 0.24 * detailFade);
+        vec3 earthCol = mix(grassBase, vColor * (0.88 + (nFine.b - 0.5) * 0.20), 0.35);
         float stoneJx = 1.0 - smoothstep(0.0, 0.035, abs(fract(wp.x * 0.55) - 0.5));
         float stoneJz = 1.0 - smoothstep(0.0, 0.035, abs(fract(wp.y * 0.55) - 0.5));
         vec3 stoneCol = vColor * (0.90 + (nFine.b - 0.5) * 0.18 * detailFade) * (1.0 - max(stoneJx, stoneJz) * 0.28 * detailFade);
-        albedo = mix(stoneCol, earthCol, isLateriteEarth);
-        roughness = mix(0.82, 0.94, isLateriteEarth);
+        albedo = mix(mix(stoneCol, earthCol, isLateriteEarth), grassCol, isGrassLawn);
+        roughness = mix(0.82, 0.92, max(isLateriteEarth, isGrassLawn));
         bump = vec3((nFine.r - 0.5) * 0.22, 0.0, (nFine.g - 0.5) * 0.22);
     }
 

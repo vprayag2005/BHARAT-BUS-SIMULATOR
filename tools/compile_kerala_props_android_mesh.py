@@ -23,6 +23,17 @@ PROPS = [
     ("kseb_transformer_post", 2.20, 1.20, 6.40),
 ]
 
+# Per-prop 2D ground footprint & overhang envelope across LOD0..LOD2 (cross-arms, umbrellas, shelter roof eaves)
+PROP_FOOTPRINT_ENVELOPES = {
+    "kseb_concrete_pole": {"ground_w": 0.42, "ground_d": 0.42, "overhang_w": 1.45, "overhang_d": 0.45, "overhang_min_y": 5.80},
+    "concrete_footpath_slab": {"ground_w": 4.00, "ground_d": 2.20, "overhang_w": 4.00, "overhang_d": 2.20, "overhang_min_y": 0.00},
+    "parked_kerala_auto": {"ground_w": 1.38, "ground_d": 2.65, "overhang_w": 1.42, "overhang_d": 2.70, "overhang_min_y": 0.25},
+    "roadside_vendor_umbrella": {"ground_w": 1.60, "ground_d": 1.60, "overhang_w": 2.55, "overhang_d": 2.55, "overhang_min_y": 1.85},
+    "kerala_bus_shelter": {"ground_w": 4.50, "ground_d": 1.45, "overhang_w": 4.85, "overhang_d": 1.75, "overhang_min_y": 2.45},
+    "kseb_transformer_post": {"ground_w": 2.10, "ground_d": 1.10, "overhang_w": 2.35, "overhang_d": 1.30, "overhang_min_y": 2.60},
+}
+
+
 
 def write_png_rgba(path, width, height, rgba_bytes):
     def chunk(tag, data):

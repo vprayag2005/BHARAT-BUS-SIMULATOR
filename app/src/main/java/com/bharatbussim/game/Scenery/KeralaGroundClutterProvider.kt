@@ -210,12 +210,36 @@ internal object KeralaGroundClutterProvider : SceneryContentProvider {
                             MODEL_LATERITE_STONES -> rng.range(0.65f, 1.35f)
                             else -> rng.range(0.85f, 1.55f)
                         }
+                        val yaw1 = rng.range(0f, (2.0 * PI).toFloat())
+                        val py = KeralaGroundHeightSampler.sampleGroundY(px, pz)
+                        val guardDecision = PlacementGuard.tryPlace(
+                            type = PlacementCategory.GROUND_CLUTTER_DECAL,
+                            footprint = com.bharatbussim.game.model.ReservationFootprintObb(
+                                cx = px,
+                                cz = pz,
+                                halfX = 0.55f * scale,
+                                halfZ = 0.55f * scale,
+                                yawRad = yaw1,
+                                baseY = py,
+                                heightY = 0.55f * scale
+                            ),
+                            height = 0.55f * scale,
+                            orientation = yaw1,
+                            context = PlacementContext(
+                                systemName = "KeralaGroundClutterProvider",
+                                modelId = modelId,
+                                roadId = road.id,
+                                preferredSide = side,
+                                allowAdjust = false
+                            )
+                        )
+                        if (guardDecision is PlacementDecision.Rejected) continue
+
                         val tintVar = rng.range(0.84f, 1.12f)
                         val warmShift = rng.range(-0.06f, 0.06f)
                         val tintR = (tintVar + warmShift).coerceIn(0.72f, 1.15f)
                         val tintG = (tintVar + (if (isKole) 0.06f else 0f)).coerceIn(0.75f, 1.18f)
                         val tintB = (tintVar - warmShift * 0.6f).coerceIn(0.70f, 1.10f)
-                        val py = KeralaGroundHeightSampler.sampleGroundY(px, pz)
 
                         instances.add(
                             SceneryInstance(
@@ -223,7 +247,7 @@ internal object KeralaGroundClutterProvider : SceneryContentProvider {
                                 cx = px,
                                 baseY = py,
                                 cz = pz,
-                                yawRad = rng.range(0f, (2.0 * PI).toFloat()),
+                                yawRad = yaw1,
                                 scale = scale,
                                 tintR = tintR,
                                 tintG = tintG,
@@ -244,22 +268,46 @@ internal object KeralaGroundClutterProvider : SceneryContentProvider {
                                     else -> MODEL_GRASS_TUFT_B
                                 }
                                 val cScale = rng.range(0.62f, 1.05f)
+                                val yaw2 = rng.range(0f, (2.0 * PI).toFloat())
                                 val cy2 = KeralaGroundHeightSampler.sampleGroundY(cx2, cz2)
-                                instances.add(
-                                    SceneryInstance(
-                                        modelId = compId,
+                                val compGuard = PlacementGuard.tryPlace(
+                                    type = PlacementCategory.GROUND_CLUTTER_DECAL,
+                                    footprint = com.bharatbussim.game.model.ReservationFootprintObb(
                                         cx = cx2,
-                                        baseY = cy2,
                                         cz = cz2,
-                                        yawRad = rng.range(0f, (2.0 * PI).toFloat()),
-                                        scale = cScale,
-                                        tintR = (tintR * 0.96f).coerceIn(0.70f, 1.15f),
-                                        tintG = (tintG * 0.98f).coerceIn(0.72f, 1.15f),
-                                        tintB = (tintB * 0.95f).coerceIn(0.68f, 1.10f),
-                                        halfX = 0.55f * cScale,
-                                        halfZ = 0.55f * cScale
+                                        halfX = 0.45f * cScale,
+                                        halfZ = 0.45f * cScale,
+                                        yawRad = yaw2,
+                                        baseY = cy2,
+                                        heightY = 0.45f * cScale
+                                    ),
+                                    height = 0.45f * cScale,
+                                    orientation = yaw2,
+                                    context = PlacementContext(
+                                        systemName = "KeralaGroundClutterProvider",
+                                        modelId = compId,
+                                        roadId = road.id,
+                                        preferredSide = side,
+                                        allowAdjust = false
                                     )
                                 )
+                                if (compGuard !is PlacementDecision.Rejected) {
+                                    instances.add(
+                                        SceneryInstance(
+                                            modelId = compId,
+                                            cx = cx2,
+                                            baseY = cy2,
+                                            cz = cz2,
+                                            yawRad = yaw2,
+                                            scale = cScale,
+                                            tintR = (tintR * 0.96f).coerceIn(0.70f, 1.15f),
+                                            tintG = (tintG * 0.98f).coerceIn(0.72f, 1.15f),
+                                            tintB = (tintB * 0.95f).coerceIn(0.68f, 1.10f),
+                                            halfX = 0.55f * cScale,
+                                            halfZ = 0.55f * cScale
+                                        )
+                                    )
+                                }
                             }
                         }
                     }

@@ -435,9 +435,9 @@ internal object KeralaScenerySeededPlacer {
             val hw = ((arch?.widthM?.times(0.5f)) ?: specMeta?.halfX ?: 4.0f) * overrideScale
             val hd = ((arch?.depthM?.times(0.5f)) ?: specMeta?.halfZ ?: 4.0f) * overrideScale
             val frontage = arch?.streetFrontage == true
-            val projection = if (frontage) arch.frontageProjectionM * overrideScale else 0f
+            val projection = (arch?.frontageProjectionM ?: 0.85f) * overrideScale
             val collisionHw = hw + if (frontage) 0f else 0.15f
-            val rear = if (frontage) arch.rearProjectionM * overrideScale else 0f
+            val rear = (arch?.rearProjectionM ?: 0.35f) * overrideScale
             val footR = hypot(hw, hd) * 0.78f
             val roadClearMargin = if (allowTightSetback) 0.05f else 1.05f
 
@@ -453,20 +453,16 @@ internal object KeralaScenerySeededPlacer {
             val frontShift = (projection - rear) * 0.5f
             val footprintX = cx + s * frontShift
             val footprintZ = cz - c * frontShift
-            val footprintD = if (frontage) hd + (projection + rear) * 0.5f else hd + 0.35f
+            val footprintD = hd + (projection + rear) * 0.5f
             if (!isObbClear(footprintX, footprintZ, collisionHw, footprintD, c, s, marginM = 0.025f)) return false to 0f
             // Exact OBB & road/sign checks protect tight plots without punching circular sign/pole voids
             if (!frontage && !allowTightSetback && !isOccClear(cx, cz, footR * 0.72f, checkBuildings = true)) return false to 0f
-            if (frontage) {
-                if (!isBoxClearOfRoadsAndWorld(footprintX, footprintZ, collisionHw, footprintD, yawRad, roadClearMargin)) {
-                    return false to 0f
-                }
-                if (!KeralaTreeCorridorProvider.isFootprintClearOfRoadGrid(
-                        footprintX, footprintZ, collisionHw, footprintD, c, s, 0.12f, segGrid
-                    )) return false to 0f
-            } else if (!isBoxClearOfRoadsAndWorld(cx, cz, hw + 0.12f, hd + 0.12f, yawRad, roadClearMargin)) {
+            if (!isBoxClearOfRoadsAndWorld(footprintX, footprintZ, collisionHw, footprintD, yawRad, roadClearMargin)) {
                 return false to 0f
             }
+            if (!KeralaTreeCorridorProvider.isFootprintClearOfRoadGrid(
+                    footprintX, footprintZ, collisionHw, footprintD, c, s, 0.12f, segGrid
+                )) return false to 0f
 
             val baseY = KeralaGroundHeightSampler.sampleBuildingBaseY(cx, cz, hw, hd, yawRad)
             val (tR, tG, tB) = if (profile != null) {
@@ -483,7 +479,7 @@ internal object KeralaScenerySeededPlacer {
                     yawRad = yawRad, scale = overrideScale,
                     tintR = tR, tintG = tG, tintB = tB,
                     halfX = hw,
-                    halfZ = hd + if (frontage) max(projection, rear) else 0.5f
+                    halfZ = hd + max(projection, rear)
                 )
             )
             registerOcc(cx, cz, footR, isBuilding = true)
@@ -651,7 +647,8 @@ internal object KeralaScenerySeededPlacer {
                 if (plotSegment != null && (centerArc - halfW < plotSegment.startDistM + 0.2f ||
                         centerArc + halfW > plotSegment.endDistM - 0.2f)) continue
 
-                val bOff = outerEdgeM + setbackM + (rawD * candScale) * 0.5f
+                val candFrontProj = (COMMERCIAL_BY_ID[candModel]?.frontageProjectionM ?: 0.85f) * candScale
+                val bOff = outerEdgeM + setbackM + (rawD * candScale) * 0.5f + candFrontProj
                 val bx = rx + nx * bOff + tx * shift
                 val bz = rz + nz * bOff + tz * shift
                 val (ok, actualW) = emitBuildingByModelId(
@@ -747,6 +744,7 @@ internal object KeralaScenerySeededPlacer {
             clearOfPaliyekkaraFlare &&
                 clearOfNattikaFlare &&
                 isPointClearOfAllRoads(x, z, roads, r) &&
+                (segGrid.isEmpty() || KeralaTreeCorridorProvider.isClearOfRoadGrid(x, z, (r - 3.25f).coerceAtLeast(0.15f), segGrid)) &&
                 KeralaTreeCorridorProvider.isClearOfJunctions(
                     x, z, (r * 0.45f).coerceAtLeast(1.0f), bellmouths, mergeGores, endCaps
                 ) &&
@@ -886,14 +884,29 @@ internal object KeralaScenerySeededPlacer {
 
                     // Outer shoulder edge for this segment (respects NH66/NH544 service roads & footpaths!)
                     val outerEdgeM = if (frames.isNotEmpty()) {
-                        val f0 = frames[segIdx.coerceAtMost(frames.lastIndex)]
-                        val f1 = frames[(segIdx + 1).coerceAtMost(frames.lastIndex)]
+                        var near0 = frames[0]
+                        var near1 = frames[0]
+                        var bestD0 = Float.MAX_VALUE
+                        var bestD1 = Float.MAX_VALUE
+                        for (fi in frames.indices) {
+                            val fr = frames[fi]
+                            val d0 = (fr.pos.x - p0.x) * (fr.pos.x - p0.x) + (fr.pos.z - p0.z) * (fr.pos.z - p0.z)
+                            if (d0 < bestD0) {
+                                bestD0 = d0
+                                near0 = fr
+                            }
+                            val d1 = (fr.pos.x - p1.x) * (fr.pos.x - p1.x) + (fr.pos.z - p1.z) * (fr.pos.z - p1.z)
+                            if (d1 < bestD1) {
+                                bestD1 = d1
+                                near1 = fr
+                            }
+                        }
                         max(
-                            KeralaTreeCorridorProvider.computeOuterShoulderOffsetM(road, f0),
-                            KeralaTreeCorridorProvider.computeOuterShoulderOffsetM(road, f1)
+                            KeralaTreeCorridorProvider.computeOuterShoulderOffsetM(road, near0, -side.toFloat()),
+                            KeralaTreeCorridorProvider.computeOuterShoulderOffsetM(road, near1, -side.toFloat())
                         )
                     } else {
-                        fallbackHalfW + 1.45f
+                        fallbackHalfW + 3.25f
                     }
 
                     var s = 0f
@@ -961,7 +974,8 @@ internal object KeralaScenerySeededPlacer {
                                 stepM = 0.5f
                             }
 
-                            // 1) Footpaths & Slotted Drain Grates along outer town shoulder (skip continuous urban footpaths in Kuthiran ghat forest)
+                            // 1) Continuous 3D curved kerbs, storm drains & tiled footpaths are now emitted directly by KeralaRoadMeshBuilder;
+                            // preserve deterministic RNG phase without placing rigid 8m straight footpath boxes that step/overlap on curves.
                             val footpathDue = if (street != null) {
                                 curArc >= lastStreetFootpathEnd + 3.95f
                             } else curArc - lastFootpathArc >= 8.0f
@@ -973,13 +987,7 @@ internal object KeralaScenerySeededPlacer {
                                     isBoxClearOfRoadsAndWorld(fx, fz, 4f, 0.95f, faceRoadYaw, 0.05f)
                                 } else isPointSafeFromRoadAndJunction(fx, fz, 0.25f, 2.0f)
                                 if (pathClear) {
-                                    val fy = KeralaGroundHeightSampler.samplePropBaseY(fx, fz)
-                                    val slabModel = if (street == null && localRng.chance(0.28f)) {
-                                        KeralaPropsMeshGenerator.MODEL_DRAIN_COVER_GRATE
-                                    } else {
-                                        KeralaPropsMeshGenerator.MODEL_FOOTPATH_DRAIN_SLAB
-                                    }
-                                    instances.add(SceneryInstance(slabModel, fx, fy, fz, faceRoadYaw, 1.0f, halfX = 4f, halfZ = 0.95f))
+                                    if (street == null) localRng.chance(0.28f)
                                     lastFootpathArc = curArc
                                     if (street != null) lastStreetFootpathEnd = curArc + 4f
                                 }
@@ -1051,7 +1059,8 @@ internal object KeralaScenerySeededPlacer {
                                     val isCorner = false
                                     var placedModel: String? = null
                                     var actualW = 0f
-                                    var bOff = outerEdgeM + setback + (rawD * plotScale) * 0.5f
+                                    val streetFrontProj = (arch?.frontageProjectionM ?: 0.85f) * plotScale
+                                    var bOff = outerEdgeM + max(setback, streetFrontProj + 0.12f) + (rawD * plotScale) * 0.5f
                                     var bx = rx + nx * bOff
                                     var bz = rz + nz * bOff
                                     val instanceIndex = instances.size
@@ -1249,11 +1258,14 @@ internal object KeralaScenerySeededPlacer {
                             if (curArc - lastPropArc >= propInterval) {
                                 val propModel = if (street != null) KeralaPropsMeshGenerator.MODEL_GARBAGE_BIN
                                 else KeralaTownProfiles.pickWeighted(profile.propWeights, localRng)
-                                val propOff = outerEdgeM + localRng.range(0.55f, 1.85f)
+                                val checkR = if (propModel == KeralaPropsMeshGenerator.MODEL_PARKED_LORRY || propModel == KeralaPropsMeshGenerator.MODEL_HARBOUR_BOAT) 3.6f else 1.8f
+                                val propOff = outerEdgeM + checkR * 0.65f + localRng.range(0.45f, 1.45f)
                                 val vx = rx + nx * propOff
                                 val vz = rz + nz * propOff
-                                val checkR = if (propModel == KeralaPropsMeshGenerator.MODEL_PARKED_LORRY || propModel == KeralaPropsMeshGenerator.MODEL_HARBOUR_BOAT) 3.6f else 1.8f
-                                if (isPointSafeFromRoadAndJunction(vx, vz, 1.25f, 4.5f) && isOccClear(vx, vz, checkR)) {
+                                if (isPointSafeFromRoadAndJunction(vx, vz, 1.25f, 4.5f) &&
+                                    isOccClear(vx, vz, checkR) &&
+                                    isPointClearOfBuildingObbGrid(vx, vz, checkR * 0.65f)
+                                ) {
                                     val vy = KeralaGroundHeightSampler.samplePropBaseY(vx, vz)
                                     val propYaw = when (propModel) {
                                         KeralaPropsMeshGenerator.MODEL_PARKED_AUTO_RICKSHAW,

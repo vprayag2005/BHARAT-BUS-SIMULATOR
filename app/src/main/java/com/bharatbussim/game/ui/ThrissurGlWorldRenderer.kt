@@ -650,12 +650,18 @@ internal class ThrissurGlWorldRenderer(
     private var blankDebugVertCount = 0
     private var blankDebugSegCount = 0
     private var blankDebugBuilt = false
+    private var reservationDebugVbo = 0
+    private var reservationDebugVertCount = 0
+    private var reservationDebugBuilt = false
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
         blankDebugVbo = 0
         blankDebugVertCount = 0
         blankDebugSegCount = 0
         blankDebugBuilt = false
+        reservationDebugVbo = 0
+        reservationDebugVertCount = 0
+        reservationDebugBuilt = false
         keralaSceneryGl.resetGpuHandles()
         keralaEnvGl.resetGpuHandles()
         keralaPostFx.resetGpuHandles()
@@ -1486,6 +1492,28 @@ internal class ThrissurGlWorldRenderer(
             }
         }
 
+        // 7C. Dev-Only RoadReservation Zone & Violation Overlay (Step 11 — lazy static VBO, zero cost when OFF)
+        if (RenderDebugFlags.roadReservationDebugEnabled && state.roads.isNotEmpty()) {
+            ensureRoadReservationDebugVbo(state.roads)
+            if (reservationDebugVbo != 0 && reservationDebugVertCount > 0) {
+                GLES30.glEnable(GLES30.GL_BLEND)
+                GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA)
+                drawStaticColorVbo(
+                    vbo = reservationDebugVbo,
+                    vertexCount = reservationDebugVertCount,
+                    camEye = camEye,
+                    right = right,
+                    up = up,
+                    fwd = fwd,
+                    projScaleX = projScaleX,
+                    projScaleY = projScaleY,
+                    depthA = depthA,
+                    depthB = depthB
+                )
+                GLES30.glDisable(GLES30.GL_BLEND)
+            }
+        }
+
         if (overdrawDebug) {
             GLES30.glColorMask(true, true, true, true)
         }
@@ -1872,6 +1900,112 @@ internal class ThrissurGlWorldRenderer(
         GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, arr.size * 4, buf, GLES30.GL_STATIC_DRAW)
         GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
         blankDebugVertCount = arr.size / 8
+    }
+
+    /**
+     * Dev-only RoadReservation 3D zone overlay (Step 11):
+     * - Cyan ribbon along carriageway kerb edge (halfWidthM)
+     * - Emerald ribbon along tiled platform outer boundary (halfWidthM + 2.91m)
+     * - Amber ribbon along allowed frontage line (halfWidthM + 3.25m)
+     * - Bright red beacons for any recorded PlacementGuard rejection/violation sample
+     */
+    private fun ensureRoadReservationDebugVbo(roads: List<ThrissurOsmRoad>) {
+        if (reservationDebugBuilt) return
+        reservationDebugBuilt = true
+        val floats = ArrayList<Float>(roads.size * 512)
+        fun pushVert(x: Float, y: Float, z: Float, r: Float, g: Float, b: Float, a: Float) {
+            floats.add(x); floats.add(y); floats.add(z)
+            floats.add(r); floats.add(g); floats.add(b); floats.add(a)
+            floats.add(0.003f)
+        }
+        fun pushQuad(
+            ax: Float, ay: Float, az: Float,
+            bx: Float, by: Float, bz: Float,
+            cx: Float, cy: Float, cz: Float,
+            dx: Float, dy: Float, dz: Float,
+            r: Float, g: Float, b: Float, a: Float
+        ) {
+            pushVert(ax, ay, az, r, g, b, a)
+            pushVert(bx, by, bz, r, g, b, a)
+            pushVert(cx, cy, cz, r, g, b, a)
+            pushVert(ax, ay, az, r, g, b, a)
+            pushVert(cx, cy, cz, r, g, b, a)
+            pushVert(dx, dy, dz, r, g, b, a)
+        }
+
+        for (road in roads) {
+            if (road.id.endsWith("_TUBE") || road.frames.size < 2) continue
+            for (i in 0 until road.frames.size - 1) {
+                val f0 = road.frames[i]
+                val f1 = road.frames[i + 1]
+                val y0 = f0.pos.y + 0.22f
+                val y1 = f1.pos.y + 0.22f
+                for (side in intArrayOf(-1, 1)) {
+                    val nx0 = f0.right.x * side
+                    val nz0 = f0.right.z * side
+                    val nx1 = f1.right.x * side
+                    val nz1 = f1.right.z * side
+                    // 1. Platform zone ribbon (emerald green)
+                    val pIn0 = f0.halfWidthM
+                    val pOut0 = f0.halfWidthM + com.bharatbussim.game.model.RoadReservation.URBAN_PLATFORM_TOTAL_WIDTH_M
+                    val pIn1 = f1.halfWidthM
+                    val pOut1 = f1.halfWidthM + com.bharatbussim.game.model.RoadReservation.URBAN_PLATFORM_TOTAL_WIDTH_M
+                    pushQuad(
+                        f0.pos.x + nx0 * pIn0, y0, f0.pos.z + nz0 * pIn0,
+                        f0.pos.x + nx0 * pOut0, y0, f0.pos.z + nz0 * pOut0,
+                        f1.pos.x + nx1 * pOut1, y1, f1.pos.z + nz1 * pOut1,
+                        f1.pos.x + nx1 * pIn1, y1, f1.pos.z + nz1 * pIn1,
+                        0.08f, 0.85f, 0.42f, 0.32f
+                    )
+                    // 2. Allowed Frontage Line strip (amber gold)
+                    val fIn0 = pOut0
+                    val fOut0 = pOut0 + com.bharatbussim.game.model.RoadReservation.URBAN_BUFFER_WIDTH_M
+                    val fIn1 = pOut1
+                    val fOut1 = pOut1 + com.bharatbussim.game.model.RoadReservation.URBAN_BUFFER_WIDTH_M
+                    pushQuad(
+                        f0.pos.x + nx0 * fIn0, y0 + 0.02f, f0.pos.z + nz0 * fIn0,
+                        f0.pos.x + nx0 * fOut0, y0 + 0.02f, f0.pos.z + nz0 * fOut0,
+                        f1.pos.x + nx1 * fOut1, y1 + 0.02f, f1.pos.z + nz1 * fOut1,
+                        f1.pos.x + nx1 * fIn1, y1 + 0.02f, f1.pos.z + nz1 * fIn1,
+                        0.98f, 0.74f, 0.12f, 0.48f
+                    )
+                }
+            }
+        }
+
+        // Highlight any rejected/violating candidate locations in bright red
+        val samples = com.bharatbussim.game.scenery.PlacementGuard.getAuditSamples()
+        for (s in samples) {
+            if (s.action == "REJECTED") {
+                val vy = KeralaGroundHeightSampler.sampleGroundY(s.x, s.z) + 0.25f
+                pushQuad(
+                    s.x - 0.35f, vy, s.z,
+                    s.x + 0.35f, vy, s.z,
+                    s.x + 0.35f, vy + 4.0f, s.z,
+                    s.x - 0.35f, vy + 4.0f, s.z,
+                    1.0f, 0.05f, 0.05f, 0.92f
+                )
+            }
+        }
+
+        if (floats.isEmpty()) {
+            reservationDebugVertCount = 0
+            return
+        }
+        val arr = FloatArray(floats.size)
+        for (i in 0 until floats.size) arr[i] = floats[i]
+        val buf = ByteBuffer.allocateDirect(arr.size * 4)
+            .order(ByteOrder.nativeOrder())
+            .asFloatBuffer()
+        buf.put(arr)
+        buf.position(0)
+        val ids = IntArray(1)
+        GLES30.glGenBuffers(1, ids, 0)
+        reservationDebugVbo = ids[0]
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, reservationDebugVbo)
+        GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, arr.size * 4, buf, GLES30.GL_STATIC_DRAW)
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
+        reservationDebugVertCount = arr.size / 8
     }
 
     private fun drawSpatialColorVbo(

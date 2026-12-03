@@ -256,13 +256,98 @@ internal object KeralaWorldSceneryProvider : SceneryContentProvider {
 
             combined.addAll(terminalsWorld.instances)
             colliders.addAll(terminalsWorld.circleObstacles)
+
+            // Authoritative PlacementGuard audit across all merged world instances against RoadReservation
+            val reservation = com.bharatbussim.game.model.RoadReservation.buildOrGet(roads)
+            val filteredCombined = ArrayList<SceneryInstance>(combined.size)
+            val rejectedKeys = HashSet<Long>(2048)
+            val adjustedPos = HashMap<Long, Pair<Float, Float>>(2048)
+            fun posKey(x: Float, z: Float): Long =
+                (floor(x * 4f).toLong() shl 32) or (floor(z * 4f).toLong() and 0xFFFFFFFFL)
+
+            for (i in 0 until combined.size) {
+                val inst = combined[i]
+                val asset = allAssets[inst.modelId]
+                val cat = PlacementGuard.classifyModel(inst.modelId)
+                val isMedian = inst.modelId.startsWith("median_")
+                val sysName = when {
+                    isMedian -> "KeralaMedianPropsAndFloraBuilder"
+                    inst.modelId.startsWith("term_") -> "BusTerminalsWorldProvider"
+                    inst.modelId.startsWith("tree_") || inst.modelId.startsWith("flora_") -> "KeralaTreeCorridorProvider"
+                    else -> "KeralaScenerySeededPlacer"
+                }
+                val decision = PlacementGuard.tryPlace(
+                    type = cat,
+                    footprint = com.bharatbussim.game.model.ReservationFootprintObb(
+                        cx = inst.cx,
+                        cz = inst.cz,
+                        halfX = inst.halfX,
+                        halfZ = inst.halfZ,
+                        yawRad = inst.yawRad,
+                        baseY = inst.baseY,
+                        heightY = (asset?.heightY ?: 3.0f) * inst.scale
+                    ),
+                    height = (asset?.heightY ?: 3.0f) * inst.scale,
+                    orientation = inst.yawRad,
+                    context = PlacementContext(
+                        systemName = sysName,
+                        modelId = inst.modelId,
+                        allowAdjust = true,
+                        isPlantedMedian = isMedian
+                    ),
+                    reservation = reservation
+                )
+                when (decision) {
+                    is PlacementDecision.Accepted -> {
+                        filteredCombined.add(inst)
+                    }
+                    is PlacementDecision.Adjusted -> {
+                        val c = decision.correctedTransform
+                        val newY = if (cat == PlacementCategory.TREE) {
+                            KeralaGroundHeightSampler.sampleTreeBaseY(c.cx, c.cz)
+                        } else {
+                            KeralaGroundHeightSampler.samplePropBaseY(c.cx, c.cz)
+                        }
+                        adjustedPos[posKey(inst.cx, inst.cz)] = c.cx to c.cz
+                        filteredCombined.add(inst.copy(cx = c.cx, baseY = newY, cz = c.cz, yawRad = c.yawRad))
+                    }
+                    is PlacementDecision.Rejected -> {
+                        rejectedKeys.add(posKey(inst.cx, inst.cz))
+                    }
+                }
+            }
+
+            // Keep colliders and building OBBs synchronized with PlacementGuard removals/adjustments
+            val filteredColliders = ArrayList<CircleObstacleInput>(colliders.size)
+            for (c in colliders) {
+                val k = posKey(c.cx, c.cz)
+                if (k in rejectedKeys) continue
+                val moved = adjustedPos[k]
+                if (moved != null) {
+                    filteredColliders.add(c.copy(cx = moved.first, cz = moved.second))
+                } else {
+                    filteredColliders.add(c)
+                }
+            }
+            val filteredObbs = ArrayList<ObbObstacleInput>(combinedBuildingObbs.size)
+            for (o in combinedBuildingObbs) {
+                val k = posKey(o.cx, o.cz)
+                if (k in rejectedKeys) continue
+                val moved = adjustedPos[k]
+                if (moved != null) {
+                    filteredObbs.add(o.copy(cx = moved.first, cz = moved.second))
+                } else {
+                    filteredObbs.add(o)
+                }
+            }
+
             KeralaRoadsideCoverageAnalyser.invalidateCache()
 
             return WorldPlacement(
                 roads = roads,
-                bundle = SceneryContentBundle(allAssets, combined),
-                colliders = colliders,
-                buildingObbs = combinedBuildingObbs
+                bundle = SceneryContentBundle(allAssets, filteredCombined),
+                colliders = filteredColliders,
+                buildingObbs = filteredObbs
             ).also { cachedWorld = it }
         }
     }

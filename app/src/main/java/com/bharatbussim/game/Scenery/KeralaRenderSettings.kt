@@ -121,6 +121,10 @@ object RenderDebugFlags {
     @Volatile
     var blankRoadsideDebugEnabled: Boolean = false
 
+    /** Dev-only debug overlay: draws RoadReservation zones (carriageway, platform, frontage line) and highlights any violations in red (zero cost when OFF). */
+    @Volatile
+    var roadReservationDebugEnabled: Boolean = false
+
     /** Diagnostic toggle: runs TreeRenderSelfTest GPU verification on startup (disabled on normal launches). */
     @Volatile
     var runStartupSelfTest: Boolean = false
@@ -152,6 +156,12 @@ object RenderDebugFlags {
     fun toggleBlankRoadsideDebug(): Boolean {
         val next = !blankRoadsideDebugEnabled
         blankRoadsideDebugEnabled = next
+        return next
+    }
+
+    fun toggleRoadReservationDebug(): Boolean {
+        val next = !roadReservationDebugEnabled
+        roadReservationDebugEnabled = next
         return next
     }
 }

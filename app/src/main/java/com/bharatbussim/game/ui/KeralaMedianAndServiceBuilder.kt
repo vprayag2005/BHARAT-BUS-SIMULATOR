@@ -1206,12 +1206,17 @@ internal object KeralaMedianAndServiceBuilder {
                     0f, 1f, 0f, ASPHALT_SRV_R, ASPHALT_SRV_G, ASPHALT_SRV_B, asphaltMat, true
                 )
 
-                // 3. Dashed center lane line + outer white edge line on full-width service road
+                val lateriteMat = KeralaRoadMeshBuilder.packMatBias(KeralaRoadMeshBuilder.MAT_LATERITE_SHOULDER, 0.002f)
+
+                // 3. One-way 1-lane service road markings (3.85m lane + 2 * 0.90m shoulders = 5.65m):
+                //    Solid white inner & outer edge lines + 1-way directional lane arrows every 48m
                 if (!isSlip) {
-                    val midL0 = (sIn0 + sOut0) * 0.5f; val midL1 = (sIn1 + sOut1) * 0.5f
-                    if ((floor(d0 / 8.0f).toInt() and 1) == 0) {
-                        val mA0 = pt(f0, midL0 - 0.06f, 0.012f); val mB0 = pt(f0, midL0 + 0.06f, 0.012f)
-                        val mA1 = pt(f1, midL1 - 0.06f, 0.012f); val mB1 = pt(f1, midL1 + 0.06f, 0.012f)
+                    val inEdge0 = sIn0 + 0.35f; val inEdge1 = sIn1 + 0.35f
+                    val outEdge0 = sOut0 - 0.35f; val outEdge1 = sOut1 - 0.35f
+                    for (edgePair in arrayOf(Pair(inEdge0, inEdge1), Pair(outEdge0, outEdge1))) {
+                        val e0 = edgePair.first; val e1 = edgePair.second
+                        val mA0 = pt(f0, e0 - 0.06f, 0.012f); val mB0 = pt(f0, e0 + 0.06f, 0.012f)
+                        val mA1 = pt(f1, e1 - 0.06f, 0.012f); val mB1 = pt(f1, e1 + 0.06f, 0.012f)
                         emitQuad(
                             mA0.x, mA0.y, mA0.z, 0f, 0f,
                             mB0.x, mB0.y, mB0.z, 1f, 0f,
@@ -1220,26 +1225,100 @@ internal object KeralaMedianAndServiceBuilder {
                             0f, 1f, 0f, WHITE_R, WHITE_G, WHITE_B, paintMat, false
                         )
                     }
-                    // Outer raised curb + drain + pedestrian town platform
-                    if (span.includePlatform && !inFuel && !nearTerminalGate) {
-                        val pIn0 = pt(f0, sOut0, 0.14f); val pOut0 = pt(f0, sOut0 + SERVICE_PLATFORM_WIDTH_M, 0.14f)
-                        val pIn1 = pt(f1, sOut1, 0.14f); val pOut1 = pt(f1, sOut1 + SERVICE_PLATFORM_WIDTH_M, 0.14f)
-                        val kb0 = pt(f0, sOut0, 0f); val kb1 = pt(f1, sOut1, 0f)
+                    // 1-way directional arrow in the center of the 3.85m service lane every ~48m (Indian LHT: side < 0 forward, side > 0 reverse)
+                    if (floor(d0 / 48.0f).toInt() != floor(d1 / 48.0f).toInt()) {
+                        val midL = (sIn0 + sOut0) * 0.5f
+                        val cPt = pt(f0, midL, 0.014f)
+                        val dirSign = if (side < 0f) 1f else -1f
+                        val ax = f0.tangent.x * dirSign; val az = f0.tangent.z * dirSign
+                        val rx = f0.right.x * dirSign; val rz = f0.right.z * dirSign
                         emitQuad(
-                            kb0.x, kb0.y, kb0.z, 0f, d0,
-                            pIn0.x, pIn0.y, pIn0.z, 1f, d0,
-                            pIn1.x, pIn1.y, pIn1.z, 1f, d1,
-                            kb1.x, kb1.y, kb1.z, 0f, d1,
-                            0f, 1f, 0f, KERB_CONCRETE_R, KERB_CONCRETE_G, KERB_CONCRETE_B, drainMat, true
+                            cPt.x - rx * 0.14f - ax * 1.1f, cPt.y, cPt.z - rz * 0.14f - az * 1.1f, 0f, 0f,
+                            cPt.x + rx * 0.14f - ax * 1.1f, cPt.y, cPt.z + rz * 0.14f - az * 1.1f, 1f, 0f,
+                            cPt.x + rx * 0.14f + ax * 0.8f, cPt.y, cPt.z + rz * 0.14f + az * 0.8f, 1f, 1f,
+                            cPt.x - rx * 0.14f + ax * 0.8f, cPt.y, cPt.z - rz * 0.14f + az * 0.8f, 0f, 1f,
+                            0f, 1f, 0f, WHITE_R, WHITE_G, WHITE_B, paintMat, false
                         )
-                        emitQuad(
-                            pIn0.x, pIn0.y, pIn0.z, 0f, d0,
-                            pOut0.x, pOut0.y, pOut0.z, 1f, d0,
-                            pOut1.x, pOut1.y, pOut1.z, 1f, d1,
-                            pIn1.x, pIn1.y, pIn1.z, 0f, d1,
-                            0f, 1f, 0f, 0.62f, 0.60f, 0.56f, footpathMat, false
-                        )
-                        // Outer platform collision wall
+                    }
+                } else if (!inFuel && !nearTerminalGate && (floor(d0 / 4.0f).toInt() and 1) == 0) {
+                    // Diagonal white gore chevron at slip-road split nose
+                    val g0 = pt(f0, f0.halfWidthM + 0.35f, 0.014f)
+                    val g1 = pt(f0, f0.halfWidthM + 1.35f, 0.014f)
+                    val g2 = pt(f1, f1.halfWidthM + 1.35f, 0.014f)
+                    val g3 = pt(f1, f1.halfWidthM + 0.35f, 0.014f)
+                    emitQuad(
+                        g0.x, g0.y, g0.z, 0f, 0f,
+                        g1.x, g1.y, g1.z, 1f, 0f,
+                        g2.x, g2.y, g2.z, 1f, 1f,
+                        g3.x, g3.y, g3.z, 0f, 1f,
+                        0f, 1f, 0f, WHITE_R, WHITE_G, WHITE_B, paintMat, false
+                    )
+                }
+
+                // 4. Continuous outer raised B/Y kerb + storm drain + pedestrian town platform + laterite ground skirt
+                //    along the ENTIRE service road span (including the 24m slip-road entry/exit tapers so it welds
+                //    with zero gap to the main highway's outer kerb/platform at both ends!)
+                if (span.includePlatform && !inFuel) {
+                    val kerbW = 0.24f
+                    val drainW = 0.62f
+                    val platW = SERVICE_PLATFORM_WIDTH_M
+                    val skirtW = 0.90f
+                    val kerbH = 0.15f
+
+                    val kBase0 = pt(f0, sOut0, 0f); val kBase1 = pt(f1, sOut1, 0f)
+                    val kTopIn0 = pt(f0, sOut0 + 0.05f, kerbH); val kTopIn1 = pt(f1, sOut1 + 0.05f, kerbH)
+                    val kTopOut0 = pt(f0, sOut0 + kerbW, kerbH); val kTopOut1 = pt(f1, sOut1 + kerbW, kerbH)
+                    val dOut0 = pt(f0, sOut0 + kerbW + drainW, kerbH - 0.025f); val dOut1 = pt(f1, sOut1 + kerbW + drainW, kerbH - 0.025f)
+                    val pIn0 = pt(f0, sOut0 + kerbW + drainW, kerbH + 0.01f); val pIn1 = pt(f1, sOut1 + kerbW + drainW, kerbH + 0.01f)
+                    val pOut0 = pt(f0, sOut0 + kerbW + drainW + platW, kerbH + 0.01f); val pOut1 = pt(f1, sOut1 + kerbW + drainW + platW, kerbH + 0.01f)
+                    val skOut0 = pt(f0, sOut0 + kerbW + drainW + platW + skirtW, -0.18f); val skOut1 = pt(f1, sOut1 + kerbW + drainW + platW + skirtW, -0.18f)
+
+                    val paintedBlock = (floor((d0 + d1) * 0.25f).toInt() and 1) == 0
+                    val kr = if (paintedBlock) KERB_YELLOW_R else KERB_BLACK_R
+                    val kg = if (paintedBlock) KERB_YELLOW_G else KERB_BLACK_G
+                    val kb = if (paintedBlock) KERB_YELLOW_B else KERB_BLACK_B
+
+                    // Kerb riser + top cap
+                    emitQuad(
+                        kBase0.x, kBase0.y, kBase0.z, 0f, d0,
+                        kTopIn0.x, kTopIn0.y, kTopIn0.z, 0.35f, d0,
+                        kTopIn1.x, kTopIn1.y, kTopIn1.z, 0.35f, d1,
+                        kBase1.x, kBase1.y, kBase1.z, 0f, d1,
+                        0f, 1f, 0f, kr, kg, kb, kerbMat, true
+                    )
+                    emitQuad(
+                        kTopIn0.x, kTopIn0.y, kTopIn0.z, 0.35f, d0,
+                        kTopOut0.x, kTopOut0.y, kTopOut0.z, 1.0f, d0,
+                        kTopOut1.x, kTopOut1.y, kTopOut1.z, 1.0f, d1,
+                        kTopIn1.x, kTopIn1.y, kTopIn1.z, 0.35f, d1,
+                        0f, 1f, 0f, kr, kg, kb, kerbMat, false
+                    )
+                    // Storm drain slab channel
+                    emitQuad(
+                        kTopOut0.x, kTopOut0.y - 0.025f, kTopOut0.z, 0f, d0,
+                        dOut0.x, dOut0.y, dOut0.z, 1f, d0,
+                        dOut1.x, dOut1.y, dOut1.z, 1f, d1,
+                        kTopOut1.x, kTopOut1.y - 0.025f, kTopOut1.z, 0f, d1,
+                        0f, 1f, 0f, 0.50f, 0.50f, 0.48f, drainMat, false
+                    )
+                    // Tiled pedestrian platform
+                    emitQuad(
+                        pIn0.x, pIn0.y, pIn0.z, 0f, d0,
+                        pOut0.x, pOut0.y, pOut0.z, 1f, d0,
+                        pOut1.x, pOut1.y, pOut1.z, 1f, d1,
+                        pIn1.x, pIn1.y, pIn1.z, 0f, d1,
+                        0f, 1f, 0f, 0.62f, 0.60f, 0.56f, footpathMat, false
+                    )
+                    // Laterite ground skirt
+                    emitQuad(
+                        pOut0.x, pOut0.y, pOut0.z, 0f, d0,
+                        skOut0.x, skOut0.y, skOut0.z, 1f, d0,
+                        skOut1.x, skOut1.y, skOut1.z, 1f, d1,
+                        pOut1.x, pOut1.y, pOut1.z, 0f, d1,
+                        0f, 1f, 0f, 0.46f, 0.25f, 0.15f, lateriteMat, true
+                    )
+
+                    if (!nearTerminalGate) {
                         barriers.add(
                             RoadsideBarrierInput(
                                 x0 = pOut0.x, z0 = pOut0.z,
@@ -1248,37 +1327,14 @@ internal object KeralaMedianAndServiceBuilder {
                                 label = "Service Road Town Platform"
                             )
                         )
-                    } else if (!inFuel && !nearTerminalGate) {
-                        barriers.add(
-                            RoadsideBarrierInput(
-                                x0 = aOut0.x + f0.right.x * side * 0.5f, z0 = aOut0.z + f0.right.z * side * 0.5f,
-                                x1 = aOut1.x + f1.right.x * side * 0.5f, z1 = aOut1.z + f1.right.z * side * 0.5f,
-                                halfThick = 0.50f,
-                                label = "Service Road Outer Edge"
-                            )
-                        )
                     }
                 } else if (!inFuel && !nearTerminalGate) {
-                    // Diagonal white gore chevron at slip-road split nose + outer slip barrier
-                    if ((floor(d0 / 4.0f).toInt() and 1) == 0) {
-                        val g0 = pt(f0, f0.halfWidthM + 0.35f, 0.014f)
-                        val g1 = pt(f0, f0.halfWidthM + 1.35f, 0.014f)
-                        val g2 = pt(f1, f1.halfWidthM + 1.35f, 0.014f)
-                        val g3 = pt(f1, f1.halfWidthM + 0.35f, 0.014f)
-                        emitQuad(
-                            g0.x, g0.y, g0.z, 0f, 0f,
-                            g1.x, g1.y, g1.z, 1f, 0f,
-                            g2.x, g2.y, g2.z, 1f, 1f,
-                            g3.x, g3.y, g3.z, 0f, 1f,
-                            0f, 1f, 0f, WHITE_R, WHITE_G, WHITE_B, paintMat, false
-                        )
-                    }
                     barriers.add(
                         RoadsideBarrierInput(
                             x0 = aOut0.x + f0.right.x * side * 0.5f, z0 = aOut0.z + f0.right.z * side * 0.5f,
                             x1 = aOut1.x + f1.right.x * side * 0.5f, z1 = aOut1.z + f1.right.z * side * 0.5f,
                             halfThick = 0.50f,
-                            label = "Service Road Slip Ramp Edge"
+                            label = "Service Road Outer Edge"
                         )
                     )
                 }
