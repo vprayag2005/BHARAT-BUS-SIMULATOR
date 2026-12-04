@@ -1421,7 +1421,8 @@ fun Thrissur3DRoadViewport(
     glStateProvider: () -> SimUiState = stateProvider,
     onOrbitDrag: (Float, Float) -> Unit,
     onWorldReady: () -> Unit = {},
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    renderContinuously: Boolean = true
 ) {
     val context = LocalContext.current
     val cameraModeState = remember(stateProvider) {
@@ -1510,6 +1511,12 @@ fun Thrissur3DRoadViewport(
         AndroidView(
             factory = { glSurfaceView },
             update = {
+                val renderMode = if (renderContinuously) {
+                    GLSurfaceView.RENDERMODE_CONTINUOUSLY
+                } else {
+                    GLSurfaceView.RENDERMODE_WHEN_DIRTY
+                }
+                if (it.renderMode != renderMode) it.renderMode = renderMode
                 glRenderer.stateProvider = glStateProvider
                 val latestMesh = HinoRealMeshCache.cachedMesh
                 if (latestMesh.isNotEmpty() && glRenderer.hinoMesh.isEmpty()) {
