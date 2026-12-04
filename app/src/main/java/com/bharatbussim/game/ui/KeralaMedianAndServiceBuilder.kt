@@ -155,8 +155,8 @@ internal object KeralaMedianAndServiceBuilder {
     const val SERVICE_SEP_OUTER_OFF_M = 1.85f
     const val SERVICE_ROAD_WIDTH_M = 5.65f
     const val SERVICE_ROAD_OUTER_OFF_M = SERVICE_SEP_OUTER_OFF_M + SERVICE_ROAD_WIDTH_M // 7.50m
-    const val SERVICE_PLATFORM_WIDTH_M = 1.75f
-    const val SERVICE_TOTAL_WITH_PLATFORM_M = SERVICE_ROAD_OUTER_OFF_M + SERVICE_PLATFORM_WIDTH_M // 9.25m
+    const val SERVICE_PLATFORM_WIDTH_M = RoadPlatformConfig.TOTAL_WIDTH_M // 2.91m (canonical kerb+drain+footpath)
+    const val SERVICE_TOTAL_WITH_PLATFORM_M = SERVICE_ROAD_OUTER_OFF_M + SERVICE_PLATFORM_WIDTH_M // 10.41m
     const val SERVICE_TOTAL_NO_PLATFORM_M = SERVICE_ROAD_OUTER_OFF_M // 7.50m
 
     private const val GALV_R = 0.72f
@@ -1111,6 +1111,13 @@ internal object KeralaMedianAndServiceBuilder {
             nx: Float, ny: Float, nz: Float,
             r: Float, g: Float, b: Float, matBias: Float, autoNormal: Boolean
         ) -> Unit,
+        emitTri: (
+            x0: Float, y0: Float, z0: Float, u0: Float, v0: Float,
+            x1: Float, y1: Float, z1: Float, u1: Float, v1: Float,
+            x2: Float, y2: Float, z2: Float, u2: Float, v2: Float,
+            nx: Float, ny: Float, nz: Float,
+            r: Float, g: Float, b: Float, matBias: Float
+        ) -> Unit,
         barriers: MutableList<RoadsideBarrierInput>,
         road: ThrissurOsmRoad,
         plan: DividedMedianPlan,
@@ -1123,20 +1130,55 @@ internal object KeralaMedianAndServiceBuilder {
         val asphaltMat = KeralaRoadMeshBuilder.packMatBias(KeralaRoadMeshBuilder.MAT_ASPHALT, 0.001f)
         val paintMat = KeralaRoadMeshBuilder.packMatBias(KeralaRoadMeshBuilder.MAT_PAINT, -0.013f)
         val kerbMat = KeralaRoadMeshBuilder.packMatBias(KeralaRoadMeshBuilder.MAT_KERB, -0.002f)
+        val tactileMat = KeralaRoadMeshBuilder.packMatBias(KeralaRoadMeshBuilder.MAT_TACTILE, -0.001f)
         val footpathMat = KeralaRoadMeshBuilder.packMatBias(KeralaRoadMeshBuilder.MAT_FOOTPATH, -0.002f)
         val drainMat = KeralaRoadMeshBuilder.packMatBias(KeralaRoadMeshBuilder.MAT_DRAIN_SLAB, -0.002f)
+        val lateriteMat = KeralaRoadMeshBuilder.packMatBias(KeralaRoadMeshBuilder.MAT_LATERITE_SHOULDER, 0.002f)
 
         val stations = fuelPlacements.filter { it.roadId == road.id }
         for (span in plan.serviceSpans) {
             val side = span.sideSign
+            val svcPlatformNodes = ArrayList<RoadPlatformConfig.PlatformEdgeNode>(iEnd - iStart + 4)
+            fun flushServicePlatformRun() {
+                if (svcPlatformNodes.size >= 2) {
+                    RoadPlatformConfig.emitSmoothPlatformRibbon(
+                        nodes = svcPlatformNodes,
+                        closed = false,
+                        emitTri = emitTri,
+                        emitAutoQuad = { x0, y0, z0, u0, v0, x1, y1, z1, u1, v1, x2, y2, z2, u2, v2, x3, y3, z3, u3, v3, r, g, b, mb, up ->
+                            emitQuad(x0, y0, z0, u0, v0, x1, y1, z1, u1, v1, x2, y2, z2, u2, v2, x3, y3, z3, u3, v3, 0f, 1f, 0f, r, g, b, mb, up)
+                        },
+                        kerbMat = kerbMat,
+                        drainMat = drainMat,
+                        tactileMat = tactileMat,
+                        footpathMat = footpathMat,
+                        lateriteMat = lateriteMat
+                    )
+                }
+                svcPlatformNodes.clear()
+            }
+            fun appendServiceNode(node: RoadPlatformConfig.PlatformEdgeNode) {
+                val last = svcPlatformNodes.lastOrNull()
+                if (last != null && abs(last.distM - node.distM) < 0.01f &&
+                    hypot(last.x - node.x, last.z - node.z) < 0.01f
+                ) {
+                    svcPlatformNodes[svcPlatformNodes.lastIndex] = node
+                } else {
+                    svcPlatformNodes.add(node)
+                }
+            }
             for (i in iStart until iEnd) {
                 val f0 = frames[i]
                 val f1 = frames[i + 1]
                 val d0 = f0.cumulativeDist
                 val d1 = f1.cumulativeDist
-                if (d1 < span.startDistM || d0 > span.endDistM) continue
-                if (f0.leftEdgeCovered && side < 0f || f0.rightEdgeCovered && side > 0f) continue
-                if (f1.leftEdgeCovered && side < 0f || f1.rightEdgeCovered && side > 0f) continue
+                if (d1 < span.startDistM || d0 > span.endDistM ||
+                    (f0.leftEdgeCovered && side < 0f || f0.rightEdgeCovered && side > 0f) ||
+                    (f1.leftEdgeCovered && side < 0f || f1.rightEdgeCovered && side > 0f)
+                ) {
+                    flushServicePlatformRun()
+                    continue
+                }
 
                 val fade0 = min((d0 - span.startDistM) / 24f, (span.endDistM - d0) / 24f).coerceIn(0f, 1f)
                 val fade1 = min((d1 - span.startDistM) / 24f, (span.endDistM - d1) / 24f).coerceIn(0f, 1f)
@@ -1260,111 +1302,82 @@ internal object KeralaMedianAndServiceBuilder {
                     )
                 }
 
-                // 4. Continuous outer raised B/Y kerb + storm drain + pedestrian town platform + laterite ground skirt
-                //    along the ENTIRE service road span (including the 24m slip-road entry/exit tapers so it welds
-                //    with zero gap to the main highway's outer kerb/platform at both ends!)
+                // 4. Continuous canonical raised B/Y kerb + storm drain + pedestrian platform + laterite skirt
+                //    along the ENTIRE service road span via RoadPlatformConfig.emitSmoothPlatformRibbon
                 if (span.includePlatform) {
-                    val platformSections = ArrayList<Pair<Float, Float>>(drivewayCuts.size + 1)
-                    var start = 0f
-                    for ((cutStart, cutEnd) in drivewayCuts) {
-                        if (cutStart > start) platformSections.add(start to cutStart)
-                        start = max(start, cutEnd)
-                    }
-                    if (start < 1f) platformSections.add(start to 1f)
-                    for ((from, to) in platformSections) {
-                        val q0 = d0 + (d1 - d0) * from
-                        val q1 = d0 + (d1 - d0) * to
-                        fun edgeAt(t: Float, offset0: Float, offset1: Float, y: Float): Vec3 {
-                            val a = pt(f0, sOut0 + offset0, y)
-                            val b = pt(f1, sOut1 + offset1, y)
-                            return a + (b - a) * t
-                        }
-                        fun edgeStart(offset: Float, y: Float) = edgeAt(from, offset, offset, y)
-                        fun edgeEnd(offset: Float, y: Float) = edgeAt(to, offset, offset, y)
-                        val kerbW = 0.24f
-                        val drainW = 0.62f
-                        val platW0 = SERVICE_PLATFORM_WIDTH_M + (2.05f - SERVICE_PLATFORM_WIDTH_M) * (1f - fade0)
-                        val platW1 = SERVICE_PLATFORM_WIDTH_M + (2.05f - SERVICE_PLATFORM_WIDTH_M) * (1f - fade1)
-                        val skirtW = 0.90f
-                        val kerbH = 0.15f
+                    val ox0 = f0.right.x * side; val oz0 = f0.right.z * side
+                    val ox1 = f1.right.x * side; val oz1 = f1.right.z * side
+                    val n0 = RoadPlatformConfig.PlatformEdgeNode(edge0.x, f0.pos.y, edge0.z, ox0, oz0, d0)
+                    val n1 = RoadPlatformConfig.PlatformEdgeNode(edge1.x, f1.pos.y, edge1.z, ox1, oz1, d1)
+                    val barrierOut = RoadPlatformConfig.KERB_WIDTH_M + 0.48f
 
-                        val kBase0 = edgeStart(0f, 0f); val kBase1 = edgeEnd(0f, 0f)
-                        val kTopIn0 = edgeStart(0.05f, kerbH); val kTopIn1 = edgeEnd(0.05f, kerbH)
-                        val kTopOut0 = edgeStart(kerbW, kerbH); val kTopOut1 = edgeEnd(kerbW, kerbH)
-                        val dOut0 = edgeStart(kerbW + drainW, kerbH - 0.025f); val dOut1 = edgeEnd(kerbW + drainW, kerbH - 0.025f)
-                        val pIn0 = edgeStart(kerbW + drainW, kerbH + 0.01f); val pIn1 = edgeEnd(kerbW + drainW, kerbH + 0.01f)
-                        val pOut0 = edgeAt(from, kerbW + drainW + platW0, kerbW + drainW + platW1, kerbH + 0.01f)
-                        val pOut1 = edgeAt(to, kerbW + drainW + platW0, kerbW + drainW + platW1, kerbH + 0.01f)
-                        val skOut0 = edgeAt(from, kerbW + drainW + platW0 + skirtW, kerbW + drainW + platW1 + skirtW, -0.18f)
-                        val skOut1 = edgeAt(to, kerbW + drainW + platW0 + skirtW, kerbW + drainW + platW1 + skirtW, -0.18f)
-
-                        val paintedBlock = (floor((q0 + q1) * 0.25f).toInt() and 1) == 0
-                        val kr = if (paintedBlock) KERB_YELLOW_R else KERB_BLACK_R
-                        val kg = if (paintedBlock) KERB_YELLOW_G else KERB_BLACK_G
-                        val kb = if (paintedBlock) KERB_YELLOW_B else KERB_BLACK_B
-
-                        // Kerb riser + top cap
-                        emitQuad(
-                            kBase0.x, kBase0.y, kBase0.z, 0f, q0,
-                            kTopIn0.x, kTopIn0.y, kTopIn0.z, 0.35f, q0,
-                            kTopIn1.x, kTopIn1.y, kTopIn1.z, 0.35f, q1,
-                            kBase1.x, kBase1.y, kBase1.z, 0f, q1,
-                            0f, 1f, 0f, kr, kg, kb, kerbMat, true
-                        )
-                        emitQuad(
-                            kTopIn0.x, kTopIn0.y, kTopIn0.z, 0.35f, q0,
-                            kTopOut0.x, kTopOut0.y, kTopOut0.z, 1.0f, q0,
-                            kTopOut1.x, kTopOut1.y, kTopOut1.z, 1.0f, q1,
-                            kTopIn1.x, kTopIn1.y, kTopIn1.z, 0.35f, q1,
-                            0f, 1f, 0f, kr, kg, kb, kerbMat, false
-                        )
-                        // Storm drain slab channel
-                        emitQuad(
-                            kTopOut0.x, kTopOut0.y - 0.025f, kTopOut0.z, 0f, q0,
-                            dOut0.x, dOut0.y, dOut0.z, 1f, q0,
-                            dOut1.x, dOut1.y, dOut1.z, 1f, q1,
-                            kTopOut1.x, kTopOut1.y - 0.025f, kTopOut1.z, 0f, q1,
-                            0f, 1f, 0f, 0.50f, 0.50f, 0.48f, drainMat, false
-                        )
-                        // Tiled pedestrian platform
-                        emitQuad(
-                            pIn0.x, pIn0.y, pIn0.z, 0f, q0,
-                            pOut0.x, pOut0.y, pOut0.z, 1f, q0,
-                            pOut1.x, pOut1.y, pOut1.z, 1f, q1,
-                            pIn1.x, pIn1.y, pIn1.z, 0f, q1,
-                            0f, 1f, 0f, 0.62f, 0.60f, 0.56f, footpathMat, false
-                        )
-                        // Laterite ground skirt
-                        emitQuad(
-                            pOut0.x, pOut0.y, pOut0.z, 0f, q0,
-                            skOut0.x, skOut0.y, skOut0.z, 1f, q0,
-                            skOut1.x, skOut1.y, skOut1.z, 1f, q1,
-                            pOut1.x, pOut1.y, pOut1.z, 0f, q1,
-                            0f, 1f, 0f, 0.46f, 0.25f, 0.15f, lateriteMat, true
-                        )
-
+                    if (drivewayCuts.isEmpty()) {
+                        appendServiceNode(n0)
+                        appendServiceNode(n1)
                         if (!nearTerminalGate) {
                             barriers.add(
                                 RoadsideBarrierInput(
-                                    x0 = pOut0.x, z0 = pOut0.z,
-                                    x1 = pOut1.x, z1 = pOut1.z,
+                                    x0 = edge0.x + ox0 * barrierOut, z0 = edge0.z + oz0 * barrierOut,
+                                    x1 = edge1.x + ox1 * barrierOut, z1 = edge1.z + oz1 * barrierOut,
                                     halfThick = 0.55f,
                                     label = "Service Road Town Platform"
                                 )
                             )
                         }
+                    } else {
+                        var start = 0f
+                        for ((cutStart, cutEnd) in drivewayCuts) {
+                            if (cutStart > start + 1e-4f) {
+                                val sub0 = RoadPlatformConfig.interpolateNode(n0, n1, d0 + (d1 - d0) * start)
+                                val sub1 = RoadPlatformConfig.interpolateNode(n0, n1, d0 + (d1 - d0) * cutStart)
+                                appendServiceNode(sub0)
+                                appendServiceNode(sub1)
+                                if (!nearTerminalGate) {
+                                    barriers.add(
+                                        RoadsideBarrierInput(
+                                            x0 = sub0.x + sub0.outX * barrierOut, z0 = sub0.z + sub0.outZ * barrierOut,
+                                            x1 = sub1.x + sub1.outX * barrierOut, z1 = sub1.z + sub1.outZ * barrierOut,
+                                            halfThick = 0.55f,
+                                            label = "Service Road Town Platform"
+                                        )
+                                    )
+                                }
+                            }
+                            flushServicePlatformRun()
+                            start = max(start, cutEnd)
+                        }
+                        if (start < 1f - 1e-4f) {
+                            val sub0 = RoadPlatformConfig.interpolateNode(n0, n1, d0 + (d1 - d0) * start)
+                            val sub1 = n1
+                            appendServiceNode(sub0)
+                            appendServiceNode(sub1)
+                            if (!nearTerminalGate) {
+                                barriers.add(
+                                    RoadsideBarrierInput(
+                                        x0 = sub0.x + sub0.outX * barrierOut, z0 = sub0.z + sub0.outZ * barrierOut,
+                                        x1 = sub1.x + sub1.outX * barrierOut, z1 = sub1.z + sub1.outZ * barrierOut,
+                                        halfThick = 0.55f,
+                                        label = "Service Road Town Platform"
+                                    )
+                                )
+                            }
+                        }
                     }
-                } else if (drivewayCuts.isEmpty() && !nearTerminalGate) {
-                    barriers.add(
-                        RoadsideBarrierInput(
-                            x0 = aOut0.x + f0.right.x * side * 0.5f, z0 = aOut0.z + f0.right.z * side * 0.5f,
-                            x1 = aOut1.x + f1.right.x * side * 0.5f, z1 = aOut1.z + f1.right.z * side * 0.5f,
-                            halfThick = 0.50f,
-                            label = "Service Road Outer Edge"
+                } else {
+                    flushServicePlatformRun()
+                    if (drivewayCuts.isEmpty() && !nearTerminalGate) {
+                        barriers.add(
+                            RoadsideBarrierInput(
+                                x0 = aOut0.x + f0.right.x * side * 0.5f, z0 = aOut0.z + f0.right.z * side * 0.5f,
+                                x1 = aOut1.x + f1.right.x * side * 0.5f, z1 = aOut1.z + f1.right.z * side * 0.5f,
+                                halfThick = 0.50f,
+                                label = "Service Road Outer Edge"
+                            )
                         )
-                    )
+                    }
                 }
             }
+            flushServicePlatformRun()
         }
     }
 }

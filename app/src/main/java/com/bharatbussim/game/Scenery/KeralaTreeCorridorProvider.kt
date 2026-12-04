@@ -208,17 +208,8 @@ internal object KeralaTreeCorridorProvider : SceneryContentProvider {
                 com.bharatbussim.game.ui.KeralaMedianAndServiceBuilder.serviceRoadSideExtentM(road, f, 1f)
             )
         }
-        if (svc > 0.25f) return hw + svc + 0.45f
-        return if (road.id in TOWN_ONLY_ROAD_IDS ||
-            com.bharatbussim.game.ui.KeralaRoadMeshBuilder.isUrbanTownRoad(road.id, road.roadType, f.pos.x, f.pos.z)
-        ) {
-            // Kerb (0.28) + storm drain (0.58) + tiled footpath (1.90) + back retaining wall (0.15) = 2.91m + 0.34m buffer
-            hw + 3.25f
-        } else {
-            // Kerb (0.24) + drain gutter (0.45) + graded laterite shoulder (2.75) = 3.44m
-            // (W-beam guardrail sits safely inside at halfWidthM + 0.88m!)
-            hw + 3.45f
-        }
+        if (svc > 0.25f) return hw + svc + 0.34f
+        return hw + com.bharatbussim.game.ui.RoadPlatformConfig.TOTAL_WIDTH_M + 0.34f
     }
 
     override fun buildContent(roads: List<ThrissurOsmRoad>): SceneryContentBundle {

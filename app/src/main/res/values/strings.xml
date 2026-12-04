@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Bharat Bus Simulator</string>
+    <string name="app_name">KeralaBusDrive</string>
     <string name="hud_wallet_label">WALLET</string>
     <string name="hud_speed_unit">KM/H</string>
     <string name="hud_diesel_label">DIESEL</string>

@@ -257,7 +257,7 @@ private fun WorldLoadingOverlay(
                     )
                     Spacer(modifier = Modifier.height(14.dp))
                     Text(
-                        text = "Bharat Bus Simulator • Thrissur",
+                        text = "KeralaBusDrive • Thrissur",
                         style = MaterialTheme.typography.titleMedium,
                         color = Color.White,
                         fontWeight = FontWeight.Bold,

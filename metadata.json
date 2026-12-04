@@ -1,5 +1,5 @@
 {
-  "name": "Bharat Bus Simulator",
+  "name": "KeralaBusDrive",
   "description": "3D Kerala bus driving simulator featuring realistic OpenStreetMap and Blender-built Thrissur road corridors.",
   "requestFramePermissions": [],
   "majorCapabilities": [

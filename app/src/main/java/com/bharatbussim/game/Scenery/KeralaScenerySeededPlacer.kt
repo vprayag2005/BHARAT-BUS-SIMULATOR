@@ -595,7 +595,7 @@ internal object KeralaScenerySeededPlacer {
                 !isBoxClearOfRoadsAndWorld(x, z, width * 0.5f, 0.07f, yaw, 0.4f)) return
             instances.add(SceneryInstance(
                 KeralaPropsMeshGenerator.MODEL_STREET_PARTY_WALL, x,
-                minOf(previous.baseY, shop.baseY), z, yaw, 1f,
+                KeralaGroundHeightSampler.samplePropBaseY(x, z), z, yaw, 1f,
                 halfX = width * 0.5f, halfZ = 0.07f, staticWidthScale = width
             ))
         }
@@ -1119,7 +1119,8 @@ internal object KeralaScenerySeededPlacer {
 
                                     if (placedModel != null) {
                                         recentModels.addLast(placedModel)
-                                        if (recentModels.size > 5) recentModels.removeFirst()
+                                        val maxRecent = if (street != null) 5 else 8
+                                        while (recentModels.size > maxRecent) recentModels.removeFirst()
                                         lastBuildingArc = when {
                                             street != null -> curArc
                                             isKuthiranGhat -> curArc + localRng.range(34f, 60f)
@@ -1167,10 +1168,10 @@ internal object KeralaScenerySeededPlacer {
                             // 3) Town-specific PWD Boards, Twin-Post Hanging Flex Banners & Shopfront Banners
                             val pwdInterval = if (effectiveSubArea == SubAreaZone.JUNCTION) 76.0f else 115.0f
                             if (curArc - lastPwdBoardArc >= pwdInterval && localRng.chance(0.65f)) {
-                                val brdOff = outerEdgeM + 0.85f
+                                val brdOff = outerEdgeM + 0.55f
                                 val bx = rx + nx * brdOff
                                 val bz = rz + nz * brdOff
-                                if (isPointSafeFromRoadAndJunction(bx, bz, 1.1f, 4.5f) && isOccClear(bx, bz, 1.8f)) {
+                                if (isPointSafeFromRoadAndJunction(bx, bz, 0.35f, 4.5f) && isOccClear(bx, bz, 1.8f)) {
                                     val by = KeralaGroundHeightSampler.samplePropBaseY(bx, bz)
                                     val bannerChance = if (effectiveSubArea == SubAreaZone.MARKET_LANE) 0.62f else 0.42f
                                     val useBanner = localRng.chance(bannerChance) && profile.bannerLayers.isNotEmpty()
@@ -1187,17 +1188,17 @@ internal object KeralaScenerySeededPlacer {
 
                             // 4) KSEB Concrete Poles + Sagging Overhead Wire Spans + Transformers (30 m)
                             if (curArc - lastPoleArc >= 30.0f) {
-                                val poleOff = outerEdgeM + 0.65f
+                                val poleOff = outerEdgeM + 0.45f
                                 val px = rx + nx * poleOff
                                 val pz = rz + nz * poleOff
-                                if (isPointSafeFromRoadAndJunction(px, pz, 1.25f, 4.5f) && isOccClear(px, pz, 1.35f)) {
+                                if (isPointSafeFromRoadAndJunction(px, pz, 0.35f, 4.5f) && isOccClear(px, pz, 1.35f)) {
                                     val py = KeralaGroundHeightSampler.samplePropBaseY(px, pz)
-                                    val isXfmr = localRng.chance(0.12f) && isOccClear(px + nx * 1.1f, pz + nz * 1.1f, 2.0f)
+                                    val isXfmr = localRng.chance(0.12f) && isOccClear(px + nx * 1.2f, pz + nz * 1.2f, 2.0f)
                                     if (isXfmr) {
-                                        val xfY = KeralaGroundHeightSampler.samplePropBaseY(px + nx * 0.9f, pz + nz * 0.9f)
-                                        instances.add(SceneryInstance(KeralaPropsMeshGenerator.MODEL_KSEB_TRANSFORMER, px + nx * 0.9f, xfY, pz + nz * 0.9f, faceRoadYaw, 1.0f, halfX = 1.5f, halfZ = 0.9f))
-                                        registerOcc(px + nx * 0.9f, pz + nz * 0.9f, 1.7f, isBuilding = false)
-                                        treeCircles.add(CircleObstacleInput(px + nx * 0.9f, pz + nz * 0.9f, 1.25f, ImpactMaterial.METAL_SIGN_POLE, "KSEB Transformer"))
+                                        val xfY = KeralaGroundHeightSampler.samplePropBaseY(px + nx * 1.1f, pz + nz * 1.1f)
+                                        instances.add(SceneryInstance(KeralaPropsMeshGenerator.MODEL_KSEB_TRANSFORMER, px + nx * 1.1f, xfY, pz + nz * 1.1f, faceRoadYaw, 1.0f, halfX = 1.5f, halfZ = 0.9f))
+                                        registerOcc(px + nx * 1.1f, pz + nz * 1.1f, 1.7f, isBuilding = false)
+                                        treeCircles.add(CircleObstacleInput(px + nx * 1.1f, pz + nz * 1.1f, 1.25f, ImpactMaterial.METAL_SIGN_POLE, "KSEB Transformer"))
                                     } else {
                                         instances.add(SceneryInstance(KeralaPropsMeshGenerator.MODEL_KSEB_ELECTRIC_POLE, px, py, pz, faceRoadYaw, 1.0f, halfX = 0.95f, halfZ = 1.45f))
                                         registerOcc(px, pz, 1.05f, isBuilding = false)
@@ -1226,7 +1227,7 @@ internal object KeralaScenerySeededPlacer {
 
                             // 5) Bus Stop Shelters with Town-Matched Bus Route Boards
                             if (curArc - lastBusStopArc >= 145.0f && localRng.chance(0.55f)) {
-                                val bsOff = outerEdgeM + 1.15f
+                                val bsOff = outerEdgeM + 1.55f
                                 val bsx = rx + nx * bsOff; val bsz = rz + nz * bsOff
                                 val c = cos(faceRoadYaw); val sn = sin(faceRoadYaw)
                                 if (isBoxClearOfRoadsAndWorld(bsx, bsz, 2.7f, 1.45f, faceRoadYaw, 1.35f) &&
@@ -1259,7 +1260,7 @@ internal object KeralaScenerySeededPlacer {
                                 val propModel = if (street != null) KeralaPropsMeshGenerator.MODEL_GARBAGE_BIN
                                 else KeralaTownProfiles.pickWeighted(profile.propWeights, localRng)
                                 val checkR = if (propModel == KeralaPropsMeshGenerator.MODEL_PARKED_LORRY || propModel == KeralaPropsMeshGenerator.MODEL_HARBOUR_BOAT) 3.6f else 1.8f
-                                val propOff = outerEdgeM + checkR * 0.65f + localRng.range(0.45f, 1.45f)
+                                val propOff = outerEdgeM + checkR * 0.65f + localRng.range(0.65f, 1.65f)
                                 val vx = rx + nx * propOff
                                 val vz = rz + nz * propOff
                                 if (isPointSafeFromRoadAndJunction(vx, vz, 1.25f, 4.5f) &&
@@ -1331,9 +1332,9 @@ internal object KeralaScenerySeededPlacer {
 
                             // Village KSEB poles + overhead wires
                             if (curArc - lastPoleArc >= 34.0f) {
-                                val px = rx + nx * (outerEdgeM + 0.85f)
-                                val pz = rz + nz * (outerEdgeM + 0.85f)
-                                if (isPointSafeFromRoadAndJunction(px, pz, 1.35f, 4.5f) && isOccClear(px, pz, 1.4f)) {
+                                val px = rx + nx * (outerEdgeM + 0.45f)
+                                val pz = rz + nz * (outerEdgeM + 0.45f)
+                                if (isPointSafeFromRoadAndJunction(px, pz, 0.35f, 4.5f) && isOccClear(px, pz, 1.4f)) {
                                     val py = KeralaGroundHeightSampler.samplePropBaseY(px, pz)
                                     instances.add(SceneryInstance(KeralaPropsMeshGenerator.MODEL_KSEB_ELECTRIC_POLE, px, py, pz, faceRoadYaw, 1.0f, halfX = 0.95f, halfZ = 1.45f))
                                     registerOcc(px, pz, 1.1f, isBuilding = false)
@@ -1392,8 +1393,8 @@ internal object KeralaScenerySeededPlacer {
                             }
 
                             if (curArc - lastMilestoneArc >= 135.0f) {
-                                val mx = rx + nx * (outerEdgeM + 0.65f)
-                                val mz = rz + nz * (outerEdgeM + 0.65f)
+                                val mx = rx + nx * (outerEdgeM + 0.85f)
+                                val mz = rz + nz * (outerEdgeM + 0.85f)
                                 if (isPointSafeFromRoadAndJunction(mx, mz, 1.15f, 4.0f)) {
                                     val my = KeralaGroundHeightSampler.samplePropBaseY(mx, mz)
                                     instances.add(SceneryInstance(KeralaPropsMeshGenerator.MODEL_MILESTONE_STONE, mx, my, mz, faceRoadYaw, 1.0f, halfX = 0.3f, halfZ = 0.2f))
@@ -1402,8 +1403,8 @@ internal object KeralaScenerySeededPlacer {
                             }
 
                             if (curArc - lastPoleArc >= 44.0f && side == 1) {
-                                val px = rx + nx * (outerEdgeM + 1.05f)
-                                val pz = rz + nz * (outerEdgeM + 1.05f)
+                                val px = rx + nx * (outerEdgeM + 1.25f)
+                                val pz = rz + nz * (outerEdgeM + 1.25f)
                                 if (isPointSafeFromRoadAndJunction(px, pz, 1.35f, 4.5f) && isOccClear(px, pz, 1.25f)) {
                                     val py = KeralaGroundHeightSampler.samplePropBaseY(px, pz)
                                     instances.add(SceneryInstance(KeralaPropsMeshGenerator.MODEL_KSEB_ELECTRIC_POLE, px, py, pz, faceRoadYaw, 1.0f, halfX = 0.95f, halfZ = 1.45f))
@@ -1413,8 +1414,8 @@ internal object KeralaScenerySeededPlacer {
                             }
 
                             if (includeRuralForest) {
-                                val bx = rx + nx * (outerEdgeM + 0.95f)
-                                val bz = rz + nz * (outerEdgeM + 0.95f)
+                                val bx = rx + nx * (outerEdgeM + 1.10f)
+                                val bz = rz + nz * (outerEdgeM + 1.10f)
                                 if (isPointSafeFromRoadAndJunction(bx, bz, 1.25f, 8.5f)) {
                                     if (!lastBarrierX.isNaN()) {
                                         val bDist = hypot(bx - lastBarrierX, bz - lastBarrierZ)

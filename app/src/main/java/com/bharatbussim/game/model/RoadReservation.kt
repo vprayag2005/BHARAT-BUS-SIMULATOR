@@ -264,6 +264,10 @@ class RoadReservation internal constructor(
         val urban1: Boolean,
         val platformWidth0: Float,
         val platformWidth1: Float,
+        val svcLeft0: Float,
+        val svcLeft1: Float,
+        val svcRight0: Float,
+        val svcRight1: Float,
         val hasMedian: Boolean,
         val medianHalfWidthM: Float
     )
@@ -286,15 +290,15 @@ class RoadReservation internal constructor(
             val urbanFlags = BooleanArray(n) { idx ->
                 isUrbanPlatformFrame(road, frames[idx].pos.x, frames[idx].pos.z)
             }
-            // Smooth 2-frame urban-to-rural platform width taper so platforms never end with a sudden step
-            val platWidths = FloatArray(n) { idx ->
-                if (urbanFlags[idx]) {
-                    val prevUrban = idx == 0 || urbanFlags[idx - 1]
-                    val nextUrban = idx == n - 1 || urbanFlags[idx + 1]
-                    if (!prevUrban || !nextUrban) URBAN_PLATFORM_TOTAL_WIDTH_M * 0.65f else URBAN_PLATFORM_TOTAL_WIDTH_M
-                } else {
-                    0f
-                }
+            val platWidth = if (road.id.endsWith("_TUBE")) 0f else URBAN_PLATFORM_TOTAL_WIDTH_M
+            val platWidths = FloatArray(n) { platWidth }
+            val svcLeft = FloatArray(n) { idx ->
+                if (road.id.endsWith("_TUBE")) 0f
+                else com.bharatbussim.game.ui.KeralaMedianAndServiceBuilder.serviceRoadSideExtentM(road, frames[idx], -1f)
+            }
+            val svcRight = FloatArray(n) { idx ->
+                if (road.id.endsWith("_TUBE")) 0f
+                else com.bharatbussim.game.ui.KeralaMedianAndServiceBuilder.serviceRoadSideExtentM(road, frames[idx], 1f)
             }
             val hasDividedMedian = (road.roadType == "nh" || road.roadType == "sh" || road.roadType == "urban_arterial") &&
                 road.lanes >= 4 && !road.oneWayClockwise && !road.id.endsWith("_TUBE")
@@ -333,11 +337,16 @@ class RoadReservation internal constructor(
                     urban1 = urbanFlags[i + 1],
                     platformWidth0 = platWidths[i],
                     platformWidth1 = platWidths[i + 1],
+                    svcLeft0 = svcLeft[i],
+                    svcLeft1 = svcLeft[i + 1],
+                    svcRight0 = svcRight[i],
+                    svcRight1 = svcRight[i + 1],
                     hasMedian = hasDividedMedian,
                     medianHalfWidthM = medianHw
                 )
                 allSegments.add(seg)
-                val maxReach = max(f0.halfWidthM, f1.halfWidthM) + BUS_STOP_PLATFORM_TOTAL_WIDTH_M + RURAL_SHOULDER_WIDTH_M + RURAL_BUFFER_WIDTH_M + 8.0f
+                val maxSvc = max(max(svcLeft[i], svcLeft[i + 1]), max(svcRight[i], svcRight[i + 1]))
+                val maxReach = max(f0.halfWidthM, f1.halfWidthM) + max(BUS_STOP_PLATFORM_TOTAL_WIDTH_M, maxSvc) + RURAL_SHOULDER_WIDTH_M + RURAL_BUFFER_WIDTH_M + 8.0f
                 val gx0 = floor((min(f0.pos.x, f1.pos.x) - maxReach) * INV_CELL_SIZE).toInt()
                 val gx1 = floor((max(f0.pos.x, f1.pos.x) + maxReach) * INV_CELL_SIZE).toInt()
                 val gz0 = floor((min(f0.pos.z, f1.pos.z) - maxReach) * INV_CELL_SIZE).toInt()
@@ -383,35 +392,45 @@ class RoadReservation internal constructor(
                     val distFromCenter = hypot(x - px, z - pz)
                     val hw = seg.hw0 + (seg.hw1 - seg.hw0) * t
                     val platW = seg.platformWidth0 + (seg.platformWidth1 - seg.platformWidth0) * t
+                    val rx = seg.rx0 + (seg.rx1 - seg.rx0) * t
+                    val rz = seg.rz0 + (seg.rz1 - seg.rz0) * t
+                    val isRightSide = ((x - px) * rx + (z - pz) * rz) >= 0f
+                    val svc = if (isRightSide) {
+                        seg.svcRight0 + (seg.svcRight1 - seg.svcRight0) * t
+                    } else {
+                        seg.svcLeft0 + (seg.svcLeft1 - seg.svcLeft0) * t
+                    }
+                    val hasSvc = svc > 0.25f && platW > 0.05f
+                    val cwHalfW = if (hasSvc) (hw + svc - platW).coerceAtLeast(hw) else hw
+                    val platInner = if (hasSvc) cwHalfW else hw
+                    val platOuter = if (hasSvc) hw + svc else hw + platW
 
                     val sd = when (zone) {
-                        ReservationZone.CARRIAGEWAY -> distFromCenter - hw
-                        ReservationZone.CLEARANCE_VOLUME -> distFromCenter - (hw + CLEARANCE_LATERAL_MARGIN_M)
+                        ReservationZone.CARRIAGEWAY -> distFromCenter - cwHalfW
+                        ReservationZone.CLEARANCE_VOLUME -> distFromCenter - (cwHalfW + CLEARANCE_LATERAL_MARGIN_M)
                         ReservationZone.PLATFORM -> {
                             if (platW <= 0.05f) {
                                 Float.POSITIVE_INFINITY
                             } else {
-                                // Band [hw, hw + platW]
-                                max(hw - distFromCenter, distFromCenter - (hw + platW))
+                                max(platInner - distFromCenter, distFromCenter - platOuter)
                             }
                         }
                         ReservationZone.BUFFER_BAND -> {
-                            val inner = if (platW > 0.05f) hw + platW else hw + RURAL_SHOULDER_WIDTH_M
+                            val inner = if (platW > 0.05f) platOuter else hw + RURAL_SHOULDER_WIDTH_M
                             val outer = inner + if (platW > 0.05f) URBAN_BUFFER_WIDTH_M else RURAL_BUFFER_WIDTH_M
                             max(inner - distFromCenter, distFromCenter - outer)
                         }
                         ReservationZone.ALLOWED_FRONTAGE_LINE -> {
                             val frontageOff = if (platW > 0.05f) {
-                                hw + platW + URBAN_BUFFER_WIDTH_M
+                                platOuter + URBAN_BUFFER_WIDTH_M
                             } else {
                                 hw + RURAL_SHOULDER_WIDTH_M + RURAL_BUFFER_WIDTH_M
                             }
-                            // Signed distance to the allowed frontage half-space (<= 0 when at or behind frontage line)
                             frontageOff - distFromCenter
                         }
                         ReservationZone.ALLOWED_FURNITURE_LINE -> {
                             val furnCenter = if (platW > 0.05f) {
-                                hw + platW + 0.30f // Strictly outside platform outer rim so full 2.91m kerb/drain/walkway stays 100% clear
+                                platOuter + 0.70f
                             } else {
                                 hw + RURAL_SHOULDER_WIDTH_M + 0.45f
                             }
@@ -483,6 +502,7 @@ class RoadReservation internal constructor(
         if (zone == ReservationZone.ROAD_END || zone == ReservationZone.CARRIAGEWAY || zone == ReservationZone.MEDIAN_ISLAND) {
             for (i in 0 until endCaps.size) {
                 val ec = endCaps[i]
+                if (BusTerminalRegistry.isTerminalGateEndCap(ec.roadId, ec.isStart)) continue
                 val dx = x - ec.frame.pos.x
                 val dz = z - ec.frame.pos.z
                 val along = dx * ec.outwardDir.x + dz * ec.outwardDir.z
@@ -642,11 +662,18 @@ class RoadReservation internal constructor(
             else -> -1
         }
 
+        val svc = if (side > 0) {
+            seg.svcRight0 + (seg.svcRight1 - seg.svcRight0) * bestT
+        } else {
+            seg.svcLeft0 + (seg.svcLeft1 - seg.svcLeft0) * bestT
+        }
+        val outerPlat = if (platW > 0.05f) hw + max(platW, svc) else hw
+
         val frontlineOff = if (useFurnitureLine) {
-            if (platW > 0.05f) hw + platW + 0.30f else hw + RURAL_SHOULDER_WIDTH_M + 0.45f
+            if (platW > 0.05f) outerPlat + 0.70f else hw + RURAL_SHOULDER_WIDTH_M + 0.45f
         } else {
             if (platW > 0.05f) {
-                hw + platW + URBAN_BUFFER_WIDTH_M
+                outerPlat + URBAN_BUFFER_WIDTH_M
             } else {
                 hw + RURAL_SHOULDER_WIDTH_M + RURAL_BUFFER_WIDTH_M
             }

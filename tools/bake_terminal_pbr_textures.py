@@ -213,38 +213,10 @@ def bake_zone_a_bay(apron: CanvasRGB):
 # ZONE B: Warm Cream-Beige Polished Granite / Porcelain (1.2m x 0.6m)
 #         + Exterior Beige Interlocking Footpath Pavers (Running Bond)
 # ---------------------------------------------------------------------------
-def bake_zone_b_platform_granite():
-    c = CanvasRGB(SIZE, SIZE, (228, 216, 195))
-    c.add_tileable_noise(601, amplitude=7)
-    rng = random.Random(619)
-    # Subtle natural stone diagonal veining ribbons
-    for y in range(0, SIZE, 2):
-        v = int(5.0 * math.sin(y * math.tau / 256.0))
-        x_vein = (y * 2 + v * 6) % SIZE
-        c.rect(x_vein, y, min(SIZE, x_vein + 22), y + 2, (196, 182, 158), 0.25)
-        x_vein2 = (y + 380 + v * 4) % SIZE
-        c.rect(x_vein2, y, min(SIZE, x_vein2 + 16), y + 2, (202, 188, 164), 0.22)
-
-    cw, ch = SIZE // 4, SIZE // 8  # 256 x 128 (1.2m x 0.6m polished granite slabs)
-    for r in range(8):
-        for col in range(4):
-            x0, y0 = col * cw, r * ch
-            d = rng.randint(-6, 6)
-            c.adjust_rect(x0, y0, x0 + cw, y0 + ch, d, int(d * 0.95), int(d * 0.88))
-            # Soft reflection highlight under canopy lights
-            c.rect(x0 + 4, y0 + 3, x0 + cw - 4, y0 + 6, (246, 238, 224), 0.42)
-    # Thin dark-brown precision grout lines (2px)
-    for r in range(8):
-        c.rect(0, r * ch, SIZE, r * ch + 2, (108, 92, 74), 0.92)
-    for col in range(4):
-        c.rect(col * cw, 0, col * cw + 2, SIZE, (108, 92, 74), 0.92)
-    c.save("term_platform_paver_1k.png")
-
-
-def bake_zone_b_footpath_pavers():
-    c = CanvasRGB(SIZE, SIZE, (210, 197, 176))
-    c.add_tileable_noise(701, amplitude=7)
-    rng = random.Random(727)
+def _paint_interlocking_pavers(seed: int) -> CanvasRGB:
+    c = CanvasRGB(SIZE, SIZE, (142, 113, 91))
+    c.add_tileable_noise(seed, amplitude=6)
+    rng = random.Random(seed + 41)
     rows, cols = 16, 8
     rh, cw = SIZE // rows, SIZE // cols
     for r in range(rows):
@@ -255,12 +227,30 @@ def bake_zone_b_footpath_pavers():
             x1 = min(SIZE, (col + 1) * cw + off)
             if x1 <= x0:
                 continue
-            d = rng.randint(-8, 8)
-            c.adjust_rect(x0, y0, x1, y1, d, int(d * 0.95), int(d * 0.88))
+            # Match ROAD_PBR_FS MAT_FOOTPATH staggered terracotta vs warm-grey pavers
+            is_terracotta = rng.random() >= 0.48
+            base = (150, 105, 79) if is_terracotta else (133, 120, 102)
+            v = rng.randint(-8, 9)
+            blk = (
+                max(0, min(255, base[0] + v)),
+                max(0, min(255, base[1] + int(v * 0.92))),
+                max(0, min(255, base[2] + int(v * 0.85))),
+            )
+            c.rect(x0, y0, x1, y1, blk, 0.92)
+            c.rect(x0 + 3, y0 + 3, max(x0 + 3, x1 - 3), min(y1, y0 + 5), (178, 152, 134), 0.25)
             if x0 > 0:
-                c.rect(x0, y0, x0 + 2, y1, (116, 102, 84), 0.88)
-        c.rect(0, y0, SIZE, y0 + 2, (116, 102, 84), 0.88)
-        c.rect(0, y0 + 2, SIZE, y0 + 4, (234, 224, 206), 0.40)
+                c.rect(x0, y0, min(x1, x0 + 3), y1, (61, 56, 51), 0.90)
+        c.rect(0, y0, SIZE, min(SIZE, y0 + 3), (61, 56, 51), 0.90)
+    return c
+
+
+def bake_zone_b_platform_granite():
+    c = _paint_interlocking_pavers(601)
+    c.save("term_platform_paver_1k.png")
+
+
+def bake_zone_b_footpath_pavers():
+    c = _paint_interlocking_pavers(701)
     c.save("term_wall_cream_1k.png")
 
 

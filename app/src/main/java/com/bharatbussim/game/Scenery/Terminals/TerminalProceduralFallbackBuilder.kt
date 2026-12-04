@@ -542,15 +542,15 @@ internal object TerminalProceduralFallbackBuilder {
         val apronC = BuildingAtlasLayers.TERM_APRON_CONCRETE_1K
         val glossy = SceneryMatFlags.GLOSSY_METAL
 
-        part.addBox(-halfLen, -0.20f, -3.0f, halfLen, 0.20f, 3.0f, apronC, flags = SceneryMatFlags.ROUGH_RELIEF, uFront = 14f, vFront = 0.3f, uSide = 2f, vSide = 0.3f, uTop = 14f, vTop = 2f)
-        part.addBox(-halfLen + 0.1f, 0.20f, -2.92f, halfLen - 0.1f, 0.24f, 2.92f, BuildingAtlasLayers.TERM_PLATFORM_PAVER_1K, flags = SceneryMatFlags.ROUGH_RELIEF, uFront = 14f, vFront = 0.1f, uSide = 2f, vSide = 0.1f, uTop = 14f, vTop = 2f)
+        part.addBox(-halfLen, -0.20f, -3.0f, halfLen, 0.12f, 3.0f, apronC, flags = SceneryMatFlags.ROUGH_RELIEF, uFront = 14f, vFront = 0.3f, uSide = 2f, vSide = 0.3f, uTop = 14f, vTop = 2f)
+        part.addBox(-halfLen + 0.1f, 0.12f, -2.92f, halfLen - 0.1f, 0.16f, 2.92f, BuildingAtlasLayers.TERM_PLATFORM_PAVER_1K, flags = SceneryMatFlags.ROUGH_RELIEF, uFront = 14f, vFront = 0.1f, uSide = 2f, vSide = 0.1f, uTop = 14f, vTop = 2f)
 
         val colXs = FloatArray(11) { (-4.5f * pitch) - pitch * 0.5f + it * pitch }
         when (cfg.roofStyle) {
             "cantilever_sweep" -> {
                 for (cx in colXs) {
-                    part.addBox(cx - 0.22f, 0.24f, 1.35f, cx + 0.22f, 0.62f, 1.85f, apronC, flags = SceneryMatFlags.ROUGH_RELIEF)
-                    part.addBox(cx - 0.14f, 0.62f, 1.42f, cx + 0.14f, 4.55f, 1.78f, steel, flags = glossy, tint = cfg.steelTint)
+                    part.addBox(cx - 0.22f, 0.16f, 1.35f, cx + 0.22f, 0.54f, 1.85f, apronC, flags = SceneryMatFlags.ROUGH_RELIEF)
+                    part.addBox(cx - 0.14f, 0.54f, 1.42f, cx + 0.14f, 4.55f, 1.78f, steel, flags = glossy, tint = cfg.steelTint)
                     part.addBeam(cx, 4.50f, -3.2f, cx, 5.45f, 5.4f, 0.085f, steel, glossy, cfg.steelTint)
                     part.addBeam(cx, 3.65f, 1.6f, cx, 5.05f, 4.1f, 0.06f, steel, glossy, cfg.steelTint)
                 }
@@ -560,8 +560,8 @@ internal object TerminalProceduralFallbackBuilder {
             "arched_vault" -> {
                 for (cx in colXs) {
                     for (zc in floatArrayOf(-2.3f, 2.3f)) {
-                        part.addBox(cx - 0.16f, 0.24f, zc - 0.16f, cx + 0.16f, 0.56f, zc + 0.16f, apronC, flags = SceneryMatFlags.ROUGH_RELIEF)
-                        part.addBox(cx - 0.10f, 0.56f, zc - 0.10f, cx + 0.10f, 4.50f, zc + 0.10f, steel, flags = glossy, tint = cfg.steelTint)
+                        part.addBox(cx - 0.16f, 0.16f, zc - 0.16f, cx + 0.16f, 0.48f, zc + 0.16f, apronC, flags = SceneryMatFlags.ROUGH_RELIEF)
+                        part.addBox(cx - 0.10f, 0.48f, zc - 0.10f, cx + 0.10f, 4.50f, zc + 0.10f, steel, flags = glossy, tint = cfg.steelTint)
                     }
                     part.addBeam(cx, 4.50f, -3.4f, cx, 4.50f, 5.2f, 0.07f, steel, glossy, cfg.steelTint)
                 }
@@ -577,8 +577,8 @@ internal object TerminalProceduralFallbackBuilder {
             "clerestory_portal" -> {
                 for (cx in colXs) {
                     for (zc in floatArrayOf(-2.3f, 2.2f)) {
-                        part.addBox(cx - 0.16f, 0.24f, zc - 0.16f, cx + 0.16f, 0.56f, zc + 0.16f, apronC, flags = SceneryMatFlags.ROUGH_RELIEF)
-                        part.addBox(cx - 0.10f, 0.56f, zc - 0.10f, cx + 0.10f, 4.45f, zc + 0.10f, steel, flags = glossy, tint = cfg.steelTint)
+                        part.addBox(cx - 0.16f, 0.16f, zc - 0.16f, cx + 0.16f, 0.48f, zc + 0.16f, apronC, flags = SceneryMatFlags.ROUGH_RELIEF)
+                        part.addBox(cx - 0.10f, 0.48f, zc - 0.10f, cx + 0.10f, 4.45f, zc + 0.10f, steel, flags = glossy, tint = cfg.steelTint)
                     }
                     part.addBeam(cx, 4.45f, -3.5f, cx, 4.45f, 5.4f, 0.075f, steel, glossy, cfg.steelTint)
                 }
@@ -590,8 +590,8 @@ internal object TerminalProceduralFallbackBuilder {
             }
             "butterfly_v" -> {
                 for (cx in colXs) {
-                    part.addBox(cx - 0.18f, 0.24f, -0.25f, cx + 0.18f, 0.62f, 0.25f, apronC, flags = SceneryMatFlags.ROUGH_RELIEF)
-                    part.addBox(cx - 0.12f, 0.62f, -0.15f, cx + 0.12f, 4.45f, 0.15f, steel, flags = glossy, tint = cfg.steelTint)
+                    part.addBox(cx - 0.18f, 0.16f, -0.25f, cx + 0.18f, 0.54f, 0.25f, apronC, flags = SceneryMatFlags.ROUGH_RELIEF)
+                    part.addBox(cx - 0.12f, 0.54f, -0.15f, cx + 0.12f, 4.45f, 0.15f, steel, flags = glossy, tint = cfg.steelTint)
                     part.addBeam(cx, 4.45f, 0f, cx, 5.45f, -3.5f, 0.07f, steel, glossy, cfg.steelTint)
                     part.addBeam(cx, 4.45f, 0f, cx, 5.50f, 5.4f, 0.07f, steel, glossy, cfg.steelTint)
                 }
@@ -602,8 +602,8 @@ internal object TerminalProceduralFallbackBuilder {
             "monoslope_shed" -> {
                 for (cx in colXs) {
                     for (zc in floatArrayOf(-2.3f, 2.2f)) {
-                        part.addBox(cx - 0.16f, 0.24f, zc - 0.16f, cx + 0.16f, 0.54f, zc + 0.16f, apronC, flags = SceneryMatFlags.ROUGH_RELIEF)
-                        part.addBox(cx - 0.10f, 0.54f, zc - 0.10f, cx + 0.10f, if (zc < 0f) 4.25f else 4.95f, zc + 0.10f, steel, flags = glossy, tint = cfg.steelTint)
+                        part.addBox(cx - 0.16f, 0.16f, zc - 0.16f, cx + 0.16f, 0.48f, zc + 0.16f, apronC, flags = SceneryMatFlags.ROUGH_RELIEF)
+                        part.addBox(cx - 0.10f, 0.48f, zc - 0.10f, cx + 0.10f, if (zc < 0f) 4.25f else 4.95f, zc + 0.10f, steel, flags = glossy, tint = cfg.steelTint)
                     }
                     part.addBeam(cx, 4.18f, -3.5f, cx, 5.25f, 5.4f, 0.075f, steel, glossy, cfg.steelTint)
                 }
@@ -614,8 +614,8 @@ internal object TerminalProceduralFallbackBuilder {
                 val ridgeY = if (cfg.roofStyle == "pitched_gable") 6.05f else 5.54f
                 for (cx in colXs) {
                     for (zc in floatArrayOf(-2.4f, 2.2f)) {
-                        part.addBox(cx - 0.16f, 0.24f, zc - 0.16f, cx + 0.16f, 0.56f, zc + 0.16f, apronC, flags = SceneryMatFlags.ROUGH_RELIEF)
-                        part.addBox(cx - 0.10f, 0.56f, zc - 0.10f, cx + 0.10f, 4.42f, zc + 0.10f, steel, flags = glossy, tint = cfg.steelTint)
+                        part.addBox(cx - 0.16f, 0.16f, zc - 0.16f, cx + 0.16f, 0.48f, zc + 0.16f, apronC, flags = SceneryMatFlags.ROUGH_RELIEF)
+                        part.addBox(cx - 0.10f, 0.48f, zc - 0.10f, cx + 0.10f, 4.42f, zc + 0.10f, steel, flags = glossy, tint = cfg.steelTint)
                     }
                     part.addBeam(cx, 4.42f, -3.4f, cx, 4.42f, 5.4f, 0.075f, steel, glossy, cfg.steelTint)
                     part.addBeam(cx, 4.42f, -3.4f, cx, ridgeY, 0.8f, 0.075f, steel, glossy, cfg.steelTint)
@@ -630,7 +630,7 @@ internal object TerminalProceduralFallbackBuilder {
 
         for (b in 0 until 10) {
             val pxL = -4.5f * pitch + b * pitch - 1.72f
-            part.addBox(pxL - 0.045f, 0.24f, 2.60f, pxL + 0.045f, 3.16f, 2.70f, steel, flags = glossy, tint = cfg.steelTint)
+            part.addBox(pxL - 0.045f, 0.16f, 2.60f, pxL + 0.045f, 3.16f, 2.70f, steel, flags = glossy, tint = cfg.steelTint)
             part.addBox(pxL - 0.03f, 2.82f, 2.70f, pxL + 0.03f, 2.88f, 2.95f, steel, flags = glossy, tint = cfg.steelTint)
         }
         part.rotateXz(cfg.standYaw)
@@ -646,10 +646,10 @@ internal object TerminalProceduralFallbackBuilder {
         val wallL = cfg.wallLayer
         val steel = BuildingAtlasLayers.TERM_PAINTED_STEEL_1K
 
-        part.addBox(-halfW - 0.2f, -0.20f, -2.55f, halfW + 0.2f, 0.24f, 2.55f, apronC, flags = SceneryMatFlags.ROUGH_RELIEF, uFront = 10f, vFront = 0.3f, uTop = 10f, vTop = 2f)
-        part.addBox(-halfW, 0.24f, -2.50f, halfW, 3.60f, -2.18f, wallL, flags = SceneryMatFlags.ROUGH_RELIEF, uFront = 9f, vFront = 1f)
+        part.addBox(-halfW - 0.2f, -0.20f, -2.55f, halfW + 0.2f, 0.16f, 2.55f, apronC, flags = SceneryMatFlags.ROUGH_RELIEF, uFront = 10f, vFront = 0.3f, uTop = 10f, vTop = 2f)
+        part.addBox(-halfW, 0.16f, -2.50f, halfW, 3.60f, -2.18f, wallL, flags = SceneryMatFlags.ROUGH_RELIEF, uFront = 9f, vFront = 1f)
         for (sxEnd in floatArrayOf(-halfW, halfW - 0.32f)) {
-            part.addBox(sxEnd, 0.24f, -2.20f, sxEnd + 0.32f, 3.60f, 2.40f, wallL, flags = SceneryMatFlags.ROUGH_RELIEF)
+            part.addBox(sxEnd, 0.16f, -2.20f, sxEnd + 0.32f, 3.60f, 2.40f, wallL, flags = SceneryMatFlags.ROUGH_RELIEF)
         }
 
         val startX = -0.5f * (count - 1) * shopW
@@ -657,19 +657,15 @@ internal object TerminalProceduralFallbackBuilder {
             val bx = startX + sIdx * shopW
             if (sIdx > 0) {
                 val pDiv = bx - shopW * 0.5f
-                part.addBox(pDiv - 0.14f, 0.24f, -2.20f, pDiv + 0.14f, 3.60f, 2.42f, wallL, flags = SceneryMatFlags.ROUGH_RELIEF)
+                part.addBox(pDiv - 0.14f, 0.16f, -2.20f, pDiv + 0.14f, 3.60f, 2.42f, wallL, flags = SceneryMatFlags.ROUGH_RELIEF)
             }
             val frontL = if (sIdx != count - 1) BuildingAtlasLayers.TERM_SHOP_OPEN_1K else BuildingAtlasLayers.TERM_SHOP_CLOSED_1K
             val bw = shopW * 0.5f - 0.18f
-            part.addBox(bx - bw, 0.24f, -2.18f, bx + bw, 3.25f, 2.35f, wallL, frontL, wallL, wallL, apronC, SceneryMatFlags.ROUGH_RELIEF, 2f, 1f, 1.5f, 1f, 2f, 1.5f)
+            part.addBox(bx - bw, 0.16f, -2.18f, bx + bw, 3.25f, 2.35f, wallL, frontL, wallL, wallL, apronC, SceneryMatFlags.ROUGH_RELIEF, 2f, 1f, 1.5f, 1f, 2f, 1.5f)
             part.addBox(bx - bw - 0.10f, 3.25f, 2.25f, bx + bw + 0.10f, 3.98f, 2.52f, wallL, flags = SceneryMatFlags.ROUGH_RELIEF, uFront = 2f, vFront = 0.35f)
             part.addAutoQuad(bx - bw, 3.14f, 2.45f, 0f, 0f, 0.94f, bx + bw, 3.14f, 2.45f, 2.5f, 0f, 0.94f, bx + bw, 2.74f, 3.95f, 2.5f, 1f, 0.90f, bx - bw, 2.74f, 3.95f, 0f, 1f, 0.90f, BuildingAtlasLayers.TERM_CORRUGATED_ROOF_1K, SceneryMatFlags.GLOSSY_METAL, cfg.roofTint)
             part.addBeam(bx - bw + 0.3f, 2.45f, 2.45f, bx - bw + 0.3f, 2.74f, 3.85f, 0.035f, steel, SceneryMatFlags.GLOSSY_METAL, cfg.steelTint)
             part.addBeam(bx + bw - 0.3f, 2.45f, 2.45f, bx + bw - 0.3f, 2.74f, 3.85f, 0.035f, steel, SceneryMatFlags.GLOSSY_METAL, cfg.steelTint)
-            if (sIdx < count - 1) {
-                part.addBox(bx - 1.85f, 0.24f, 2.38f, bx + 1.85f, 0.88f, 2.82f, apronC, flags = SceneryMatFlags.ROUGH_RELIEF)
-                part.addBox(bx - 1.91f, 0.88f, 2.36f, bx + 1.91f, 0.94f, 2.88f, BuildingAtlasLayers.TIMBER_LOG_STACK, flags = SceneryMatFlags.ROUGH_RELIEF)
-            }
         }
         part.addAutoQuad(-halfW - 0.4f, 4.18f, -2.85f, 0f, 0f, 0.95f, halfW + 0.4f, 4.18f, -2.85f, 12f, 0f, 0.95f, halfW + 0.4f, 3.96f, 2.75f, 12f, 2f, 0.95f, -halfW - 0.4f, 3.96f, 2.75f, 0f, 2f, 0.95f, BuildingAtlasLayers.TERM_CORRUGATED_ROOF_1K, SceneryMatFlags.GLOSSY_METAL, cfg.roofTint)
         part.addBox(-halfW - 0.2f, 3.60f, -2.60f, halfW + 0.2f, 3.98f, 2.55f, apronC, flags = SceneryMatFlags.ROUGH_RELIEF, uFront = 10f, vFront = 0.2f)
@@ -760,13 +756,8 @@ internal object TerminalProceduralFallbackBuilder {
 
     private fun buildStreetLight(): SceneryModelAsset {
         val part = StandPart("term_stand_street_light_v2")
-        val steelTint = Triple(0.78f, 0.81f, 0.85f)
-        val steel = BuildingAtlasLayers.TERM_PAINTED_STEEL_1K
-        part.addBox(-0.14f, -0.22f, -0.14f, 0.14f, 0.45f, 0.14f, BuildingAtlasLayers.TERM_APRON_CONCRETE_1K, flags = SceneryMatFlags.ROUGH_RELIEF)
-        part.addBox(-0.075f, 0.45f, -0.075f, 0.075f, 7.20f, 0.075f, steel, flags = SceneryMatFlags.GLOSSY_METAL, tint = steelTint)
-        part.addBeam(0f, 7.12f, 0f, 0f, 7.42f, 1.35f, 0.055f, steel, SceneryMatFlags.GLOSSY_METAL, steelTint)
-        part.addBox(-0.18f, 7.36f, 1.05f, 0.18f, 7.48f, 1.62f, steel, flags = SceneryMatFlags.GLOSSY_METAL, tint = steelTint)
-        part.addBox(-0.14f, 7.32f, 1.10f, 0.14f, 7.37f, 1.56f, BuildingAtlasLayers.TEMPLE_GOLDEN_COPPER_KALASAM, flags = SceneryMatFlags.EMISSIVE_SIGN)
+        // Buried placeholder so binary asset key contract remains intact with zero visible stand pole props.
+        part.addBox(-0.05f, -0.35f, -0.05f, 0.05f, -0.25f, 0.05f, BuildingAtlasLayers.TERM_APRON_CONCRETE_1K)
         return part.toAsset()
     }
 }

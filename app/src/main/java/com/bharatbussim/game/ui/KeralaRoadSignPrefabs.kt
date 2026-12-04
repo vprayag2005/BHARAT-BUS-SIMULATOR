@@ -356,12 +356,7 @@ internal object KeralaRoadSignPrefabs {
                 // Left side of approaching traffic = -right
                 val leftSideSign = if (cfg.travelDir > 0) -1f else +1f
                 val svcLeft = KeralaMedianAndServiceBuilder.serviceRoadSideExtentM(road, f, leftSideSign)
-                val isUrbanHere = KeralaRoadMeshBuilder.isUrbanTownRoad(road.id, road.roadType, f.pos.x, f.pos.z)
-                val baseVerge = if (isUrbanHere) {
-                    com.bharatbussim.game.model.RoadReservation.URBAN_PLATFORM_TOTAL_WIDTH_M + 0.65f
-                } else {
-                    2.65f
-                }
+                val baseVerge = com.bharatbussim.game.model.RoadReservation.URBAN_PLATFORM_TOTAL_WIDTH_M + 0.75f
                 val innerDist = f.halfWidthM + (if (svcLeft > 0.25f) svcLeft + 1.55f else baseVerge) + extraShift
                 val outerDist = innerDist + boardW
                 val lv = Vec3(f.pos.x - right.x * outerDist, f.pos.y, f.pos.z - right.z * outerDist)
@@ -934,12 +929,7 @@ internal object KeralaRoadSignPrefabs {
                 val (fwd, right) = trafficBasis(f, cfg.travelDir)
                 val leftSideSign = if (cfg.travelDir > 0) -1f else +1f
                 val svcLeft = KeralaMedianAndServiceBuilder.serviceRoadSideExtentM(road, f, leftSideSign)
-                val isUrbanHere = KeralaRoadMeshBuilder.isUrbanTownRoad(road.id, road.roadType, f.pos.x, f.pos.z)
-                val baseVerge = if (isUrbanHere) {
-                    com.bharatbussim.game.model.RoadReservation.URBAN_PLATFORM_TOTAL_WIDTH_M + 0.60f
-                } else {
-                    2.35f
-                }
+                val baseVerge = com.bharatbussim.game.model.RoadReservation.URBAN_PLATFORM_TOTAL_WIDTH_M + 0.75f
                 val innerDist = f.halfWidthM + (if (svcLeft > 0.25f) svcLeft + 1.55f else baseVerge) + extraShift
                 val outerDist = innerDist + boardW
                 val lv = Vec3(f.pos.x - right.x * outerDist, f.pos.y, f.pos.z - right.z * outerDist)

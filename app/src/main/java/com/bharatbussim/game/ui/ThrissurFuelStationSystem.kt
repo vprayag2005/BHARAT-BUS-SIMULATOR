@@ -44,7 +44,7 @@ internal object ThrissurFuelStationSystem {
     internal const val STATION_FRONT_Z = -9.50f
     internal const val DRIVEWAY_CENTER_X = 15.40f
     internal const val DRIVEWAY_GATE_HALF_WIDTH = 3.60f
-    internal const val DRIVEWAY_ROAD_HALF_WIDTH = 6.25f
+    internal const val DRIVEWAY_ROAD_HALF_WIDTH = 8.50f
     private const val DRIVEWAY_TURNING_SPACE_M = 7f
     private const val STATION_REAR_Z = 18.81f  // rear boundary wall
 

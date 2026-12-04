@@ -95,7 +95,8 @@ object PlacementGuard {
         WhitelistRegion("WL_MUTHUVARA_LEVEL_CROSSING_LC14", -565f, -515f, 592f, 628f, 4.80f),
         WhitelistRegion("WL_ENAMAVU_BRIDGE_SUPERSTRUCTURE", -2240f, -1820f, 380f, 465f, 5.00f),
         WhitelistRegion("WL_KOLE_CAUSEWAY_PARAPETS", -1620f, -1060f, 70f, 225f, 5.00f),
-        WhitelistRegion("WL_MANIKANDANAL_SIGNAL_GANTRY", 8f, 35f, -78f, -48f, 5.20f)
+        WhitelistRegion("WL_MANIKANDANAL_SIGNAL_GANTRY", 8f, 35f, -78f, -48f, 5.20f),
+        WhitelistRegion("WL_THRISSUR_RAILWAY_STATION", -135f, -72f, -225f, -75f, 5.20f)
     )
 
     private val acceptedByCategory = ConcurrentHashMap<PlacementCategory, AtomicInteger>()
@@ -364,7 +365,7 @@ object PlacementGuard {
         val m = context.modelId
         if (context.isPlantedMedian || m.startsWith("median_")) return "WL_MEDIAN_CENTRELINE_PROPS"
         if (m == "prop_overhead_wire_span" || m.startsWith("flora_far_")) return "WL_OVERHEAD_OR_FAR_HORIZON"
-        if (m.startsWith("term_") || BusTerminalRegistry.isInsideAnyTerminalPlot(footprint.cx, footprint.cz, marginM = 1.0f)) {
+        if (m.startsWith("term_")) {
             return "WL_TERMINAL_COMPOUND_AND_BAYS"
         }
         // Attached upper-floor shopfront fascia signs & rooftop cinema hoardings mounted on accepted buildings (>= 2.60m high)

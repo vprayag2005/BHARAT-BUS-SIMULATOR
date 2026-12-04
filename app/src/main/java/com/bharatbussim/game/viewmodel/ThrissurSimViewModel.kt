@@ -200,8 +200,8 @@ data class SimUiState(
     val freeCamPitchDeg: Float = 24f,
     val freeCamDistM: Float = 56f,
     val showDebugOverlay: Boolean = false,
-    val statusBanner: String = "Hino RM 2 Coach Ready on Thrissur Road • Press Accelerator to Drive",
-    val vehicleModelName: String = "Hino RM 2 Bus (12m Rear-Engine AC Luxury Coach)",
+    val statusBanner: String = "KeralaBusDrive Coach Ready on Thrissur Road • Press Accelerator to Drive",
+    val vehicleModelName: String = "KeralaBusDrive (12m Rear-Engine AC Luxury Coach)",
     val vehicleCreator: String = "asrafullislamsiam (CGTrader)",
     val vehicleSourceUrl: String = "https://www.cgtrader.com/free-3d-models/vehicle/bus/hino-rm-2-bus",
     val vehicleLicense: String = "CGTrader Royalty Free License (No AI)"
@@ -486,7 +486,7 @@ class ThrissurSimViewModel : ViewModel() {
                         loadingProgress = 0.92f,
                         currentRoadStreetName = startRoad?.name ?: "Thrissur City Corridor",
                         distanceToRouteEndKm = (startRoad?.realDistanceM ?: 480f) / 1000f,
-                        statusBanner = "Hino RM 2 Coach Ready • Press Accelerator to Drive"
+                        statusBanner = "KeralaBusDrive Coach Ready • Press Accelerator to Drive"
                     )
                     snapCameraToBus(snapped)
                 }
@@ -3305,7 +3305,7 @@ class ThrissurSimViewModel : ViewModel() {
             val autoReleasePark = if (pressed && s.isParkBrakeActive) false else s.isParkBrakeActive
             val autoGear = if (pressed && s.gear == TransmissionGear.Park) TransmissionGear.Drive else s.gear
             val banner = when {
-                pressed && !s.engineRunning -> "Hino J08E Diesel Auto-Started • Departing Sakthan Stand"
+                pressed && !s.engineRunning -> "KeralaBusDrive Diesel Auto-Started • Departing Sakthan Stand"
                 pressed && s.isParkBrakeActive -> "Park Brake Auto-Released • Departing Sakthan Stand (Bay ${s.parkedBayNumber})"
                 else -> s.statusBanner
             }
@@ -3340,7 +3340,7 @@ class ThrissurSimViewModel : ViewModel() {
                     throttleInput = 0f,
                     autoSteerAssist = false,
                     engineStartPromptVisible = false,
-                    statusBanner = "Hino J08E Diesel Engine Stopped"
+                    statusBanner = "KeralaBusDrive Diesel Engine Stopped"
                 )
             }
             viewModelScope.launch(Dispatchers.Default) {
@@ -3355,7 +3355,7 @@ class ThrissurSimViewModel : ViewModel() {
             it.copy(
                 isEngineCranking = true,
                 engineStartPromptVisible = false,
-                statusBanner = "Cranking Hino J08E 6-Cyl Diesel..."
+                statusBanner = "Cranking KeralaBusDrive 6-Cyl Diesel..."
             )
         }
         playEngineStartSound()
@@ -3602,7 +3602,7 @@ class ThrissurSimViewModel : ViewModel() {
                     rearViewActive = false,
                     cameraOrbitYawDeg = 0f,
                     cameraOrbitPitchDeg = 0f,
-                    statusBanner = "Hino RM 2 EAGLE (BUS LOVER) • Static Chase View"
+                    statusBanner = "KeralaBusDrive • Static Chase View"
                 )
             } else {
                 s.copy(
@@ -3610,7 +3610,7 @@ class ThrissurSimViewModel : ViewModel() {
                     rearViewActive = false,
                     cameraOrbitYawDeg = 146f,
                     cameraOrbitPitchDeg = 4f,
-                    statusBanner = "Hino RM 2 EAGLE (BUS LOVER) • 3/4 Front Showcase View"
+                    statusBanner = "KeralaBusDrive • 3/4 Front Showcase View"
                 )
             }
         }
@@ -3770,7 +3770,7 @@ class ThrissurSimViewModel : ViewModel() {
                 current.copy(
                     isFreeCameraActive = false,
                     freeCamTerminalId = null,
-                    statusBanner = "Returned to Hino RM 2 Coach Camera"
+                    statusBanner = "Returned to KeralaBusDrive Coach Camera"
                 )
             )
         }

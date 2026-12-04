@@ -76,7 +76,7 @@ internal class TerminalMeshLayout(
             val spec = BusTerminalRegistry.findTerminalContainingPlot(x, z) ?: return null
             val layout = TerminalMeshLoader.getLayout(spec.id) ?: return null
             val (lx, lz) = local(spec, x, z)
-            return spec.entryPoint.y + if (layout.contains(layout.decks, lx, lz)) 0.4f else 0f
+            return spec.entryPoint.y + if (layout.contains(layout.decks, lx, lz)) 0.16f else 0f
         }
 
         fun ceilingHeight(x: Float, z: Float): Float? {

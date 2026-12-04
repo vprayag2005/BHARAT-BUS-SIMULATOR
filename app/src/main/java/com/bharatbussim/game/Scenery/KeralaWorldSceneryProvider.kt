@@ -285,13 +285,6 @@ internal object KeralaWorldSceneryProvider : SceneryContentProvider {
             val combinedBuildingObbs = ArrayList<ObbObstacleInput>(townPlacement.buildingObbs.size + terminalsWorld.buildingObbs.size + 256)
             combinedBuildingObbs.addAll(townPlacement.buildingObbs)
             combinedBuildingObbs.addAll(terminalsWorld.buildingObbs)
-            KeralaRoadsideGapFiller.fillAllBlankRoadsides(
-                roads = roads,
-                assets = allAssets,
-                instances = combined,
-                buildingObbs = combinedBuildingObbs,
-                propAndTreeColliders = colliders
-            )
             val (medianInstances, medianColliders) = KeralaMedianPropsAndFloraBuilder.buildMedianInstancesAndColliders(roads, allAssets)
             combined.addAll(medianInstances)
             colliders.addAll(medianColliders)
@@ -307,10 +300,44 @@ internal object KeralaWorldSceneryProvider : SceneryContentProvider {
             fun posKey(x: Float, z: Float): Long =
                 (floor(x * 4f).toLong() shl 32) or (floor(z * 4f).toLong() and 0xFFFFFFFFL)
 
+            var lastParentOld: SceneryInstance? = null
+            var lastParentNew: SceneryInstance? = null
+            var lastParentRejected = false
+
             for (i in 0 until combined.size) {
                 val inst = combined[i]
                 val asset = allAssets[inst.modelId]
                 val cat = PlacementGuard.classifyModel(inst.modelId)
+                val isAttachedUpperSign = (inst.modelId.startsWith("sign_fascia_") ||
+                    inst.modelId.startsWith("sign_hoarding_") ||
+                    inst.modelId.startsWith("sign_bus_board_")) && inst.baseY >= 2.60f
+
+                if (isAttachedUpperSign) {
+                    val pOld = lastParentOld
+                    if (pOld != null && hypot(inst.cx - pOld.cx, inst.cz - pOld.cz) <= 18.0f) {
+                        if (lastParentRejected) {
+                            rejectedKeys.add(posKey(inst.cx, inst.cz))
+                            continue
+                        }
+                        val pNew = lastParentNew
+                        if (pNew != null && (pNew.cx != pOld.cx || pNew.cz != pOld.cz || pNew.baseY != pOld.baseY || pNew.yawRad != pOld.yawRad)) {
+                            val dYaw = pNew.yawRad - pOld.yawRad
+                            val cosD = cos(dYaw)
+                            val sinD = sin(dYaw)
+                            val rx = inst.cx - pOld.cx
+                            val rz = inst.cz - pOld.cz
+                            val shiftedInst = inst.copy(
+                                cx = pNew.cx + (rx * cosD - rz * sinD),
+                                baseY = inst.baseY + (pNew.baseY - pOld.baseY),
+                                cz = pNew.cz + (rx * sinD + rz * cosD),
+                                yawRad = inst.yawRad + dYaw
+                            )
+                            filteredCombined.add(shiftedInst)
+                            continue
+                        }
+                    }
+                }
+
                 val isMedian = inst.modelId.startsWith("median_")
                 val sysName = when {
                     isMedian -> "KeralaMedianPropsAndFloraBuilder"
@@ -318,6 +345,11 @@ internal object KeralaWorldSceneryProvider : SceneryContentProvider {
                     inst.modelId.startsWith("tree_") || inst.modelId.startsWith("flora_") -> "KeralaTreeCorridorProvider"
                     else -> "KeralaScenerySeededPlacer"
                 }
+                val isParentStructure = cat == PlacementCategory.BUILDING_SHOP ||
+                    cat == PlacementCategory.SMALL_STALL_HUT ||
+                    cat == PlacementCategory.BUS_SHELTER ||
+                    cat == PlacementCategory.LANDMARK
+
                 val decision = PlacementGuard.tryPlace(
                     type = cat,
                     footprint = com.bharatbussim.game.model.ReservationFootprintObb(
@@ -342,6 +374,11 @@ internal object KeralaWorldSceneryProvider : SceneryContentProvider {
                 when (decision) {
                     is PlacementDecision.Accepted -> {
                         filteredCombined.add(inst)
+                        if (isParentStructure) {
+                            lastParentOld = inst
+                            lastParentNew = inst
+                            lastParentRejected = false
+                        }
                     }
                     is PlacementDecision.Adjusted -> {
                         val c = decision.correctedTransform
@@ -351,10 +388,21 @@ internal object KeralaWorldSceneryProvider : SceneryContentProvider {
                             KeralaGroundHeightSampler.samplePropBaseY(c.cx, c.cz)
                         }
                         adjustedPos[posKey(inst.cx, inst.cz)] = c.cx to c.cz
-                        filteredCombined.add(inst.copy(cx = c.cx, baseY = newY, cz = c.cz, yawRad = c.yawRad))
+                        val adjustedInst = inst.copy(cx = c.cx, baseY = newY, cz = c.cz, yawRad = c.yawRad)
+                        filteredCombined.add(adjustedInst)
+                        if (isParentStructure) {
+                            lastParentOld = inst
+                            lastParentNew = adjustedInst
+                            lastParentRejected = false
+                        }
                     }
                     is PlacementDecision.Rejected -> {
                         rejectedKeys.add(posKey(inst.cx, inst.cz))
+                        if (isParentStructure) {
+                            lastParentOld = inst
+                            lastParentNew = null
+                            lastParentRejected = true
+                        }
                     }
                 }
             }
@@ -382,6 +430,15 @@ internal object KeralaWorldSceneryProvider : SceneryContentProvider {
                     filteredObbs.add(o)
                 }
             }
+
+            KeralaRoadsideGapFiller.fillAllBlankRoadsides(
+                roads = roads,
+                assets = allAssets,
+                instances = filteredCombined,
+                buildingObbs = filteredObbs,
+                propAndTreeColliders = filteredColliders,
+                reservation = reservation
+            )
 
             KeralaRoadsideCoverageAnalyser.invalidateCache()
 

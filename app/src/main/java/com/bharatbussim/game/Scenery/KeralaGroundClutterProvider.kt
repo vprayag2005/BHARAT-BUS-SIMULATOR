@@ -56,11 +56,7 @@ internal object KeralaGroundClutterProvider : SceneryContentProvider {
         for (rIdx in 0 until roads.size) {
             val road = roads[rIdx]
             val frames = road.frames
-            val extraMargin = if (road.roadType == "city" || road.roadType == "ring" || road.roadType == "urban_arterial") {
-                4.2f
-            } else {
-                3.6f
-            }
+            val extraMargin = 4.6f
             for (i in 0 until frames.size - 1) {
                 val f0 = frames[i]
                 val f1 = frames[i + 1]
@@ -68,7 +64,17 @@ internal object KeralaGroundClutterProvider : SceneryContentProvider {
                 val dz = f1.pos.z - f0.pos.z
                 val lenSq = dx * dx + dz * dz
                 if (lenSq < 0.01f) continue
-                val clearR = max(f0.halfWidthM, f1.halfWidthM) + extraMargin
+                val maxSvc = if (road.id.endsWith("_TUBE")) 0f else max(
+                    max(
+                        com.bharatbussim.game.ui.KeralaMedianAndServiceBuilder.serviceRoadSideExtentM(road, f0, -1f),
+                        com.bharatbussim.game.ui.KeralaMedianAndServiceBuilder.serviceRoadSideExtentM(road, f0, 1f)
+                    ),
+                    max(
+                        com.bharatbussim.game.ui.KeralaMedianAndServiceBuilder.serviceRoadSideExtentM(road, f1, -1f),
+                        com.bharatbussim.game.ui.KeralaMedianAndServiceBuilder.serviceRoadSideExtentM(road, f1, 1f)
+                    )
+                )
+                val clearR = max(f0.halfWidthM, f1.halfWidthM) + max(extraMargin, maxSvc + 1.2f)
                 val seg = RoadClearanceSeg(f0.pos.x, f0.pos.z, dx, dz, lenSq, clearR)
                 val gx0 = floor((min(f0.pos.x, f1.pos.x) - clearR) * INV_SEG_CELL).toInt()
                 val gx1 = floor((max(f0.pos.x, f1.pos.x) + clearR) * INV_SEG_CELL).toInt()
@@ -182,7 +188,7 @@ internal object KeralaGroundClutterProvider : SceneryContentProvider {
                         val isEdge = segLu == LandUseSegmentType.TOWN_EDGE
                         val isKole = cx in -2050f..-920f && cz in -560f..860f
                         val clusterRoll = rng.nextFloat()
-                        val minOff = hw + (if (isEdge || isUrban) 11.5f else 3.9f)
+                        val minOff = hw + (if (isEdge || isUrban) 11.5f else 5.2f)
                         val maxOff = hw + (if (isEdge || isUrban) 21.0f else 22.0f)
                         val off = rng.range(minOff, maxOff)
                         val px = cx + urx * side * off + rng.range(-1.8f, 1.8f)

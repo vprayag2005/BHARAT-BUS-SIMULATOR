@@ -293,7 +293,7 @@ internal object TerminalSignBaker {
             TerminalSignLayers.TERM_INFO_SAKTHAN, 0xFF12326B.toInt(), 0xFFFFCC33.toInt(),
             "ശക്തൻ തമ്പുരാൻ ലൈവ് ഡിപ്പാർച്ചർ • ടൈംകീപ്പർ",
             "SAKTHAN LIVE DEPARTURES • MUNICIPAL LED",
-            "BAY 1  HINO RM2 ERNAKULAM  08:05  BOARDING",
+            "BAY 1  KERALABUSDRIVE EKLM 08:05  BOARDING",
             "BAY 3  PALAKKAD NH-544     08:15  BLOCK B",
             "BAY 5  KODUNGALLUR FAST    08:25  BLOCK C"
         ),

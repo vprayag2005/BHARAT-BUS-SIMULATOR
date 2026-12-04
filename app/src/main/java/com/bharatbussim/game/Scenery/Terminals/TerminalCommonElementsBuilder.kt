@@ -133,43 +133,7 @@ internal class TerminalBuildContext(
         commuterCount: Int,
         seed: Int
     ) {
-        val benchSpacing = 9.5f
-        val benchCount = ((lengthM - 4f) / benchSpacing).toInt().coerceIn(2, 10)
-        val startOffset = -lengthM * 0.5f + 3.5f
-        for (i in 0 until benchCount) {
-            val along = startOffset + i * benchSpacing
-            val bx = originX + dirX * along + normalX * 0.4f
-            val bz = originZ + dirZ * along + normalZ * 0.4f
-            place(TerminalCommonElementsBuilder.MODEL_BENCH, bx, bz, yawRad)
-            if (i % 2 == 0) {
-                place(
-                    TerminalCommonElementsBuilder.MODEL_TRASH_BIN,
-                    bx + dirX * 2.1f + normalX * 0.2f,
-                    bz + dirZ * 2.1f + normalZ * 0.2f,
-                    yawRad
-                )
-            }
-            if (i % 3 == 1) {
-                place(
-                    TerminalCommonElementsBuilder.MODEL_BOLLARD,
-                    originX + dirX * (along - 1.2f) + normalX * 1.95f,
-                    originZ + dirZ * (along - 1.2f) + normalZ * 1.95f,
-                    yawRad
-                )
-            }
-        }
-
-        // Drain grates along bay apron gutter
-        val grateCount = (lengthM / 12f).toInt().coerceIn(2, 8)
-        for (g in 0 until grateCount) {
-            val along = -lengthM * 0.44f + (g.toFloat() / max(1, grateCount - 1)) * (lengthM * 0.88f)
-            place(
-                TerminalCommonElementsBuilder.MODEL_DRAIN_GRATE,
-                originX + dirX * along + normalX * 2.55f,
-                originZ + dirZ * along + normalZ * 2.55f,
-                yawRad
-            )
-        }
+        // Bus stands have clean, unobstructed platforms with zero loose 3D furniture props.
     }
 
     /**
@@ -378,11 +342,7 @@ internal object TerminalCommonElementsBuilder {
             )
         }
 
-        // 5. Perimeter street lights
-        for ((idx, ls) in cfg.lights.withIndex()) {
-            ctx.place(lightId, ls[0], ls[1], yawRad = ls[2])
-            ctx.addCircle(ls[0], ls[1], 0.28f, ImpactMaterial.METAL_SIGN_POLE, "${spec.id}_light_$idx")
-        }
+        // 5. Perimeter street lights omitted to keep terminal platforms & verges prop-free
 
         // 6. Bilingual Stand Name Boards (Gate Gantry + Platform Fascia + Compound Wall)
         val wallNameModel = TerminalSignBaker.wallNameBoardModelId(cfg.gateSignLayer)
@@ -425,12 +385,7 @@ internal object TerminalCommonElementsBuilder {
         val wallPlaqueZ = if (isEntryNS) (if (entryGate.side == 'N') cfg.plotMaxZ + 0.28f else cfg.plotMinZ - 0.28f) else bestMid
         ctx.place(wallNameModel, wallPlaqueX, wallPlaqueZ, yawRad = entryGateYaw, baseY = TERMINAL_GROUND_Y + 0.55f, scale = 0.80f)
 
-        // Freestanding Entry & Exit boards
-        ctx.placeEntryExitSigns(
-            spec,
-            cfg.entryBoardX, cfg.entryBoardZ, cfg.entryBoardYaw,
-            cfg.exitBoardX, cfg.exitBoardZ, cfg.exitBoardYaw
-        )
+        // Freestanding Entry & Exit ground boards omitted (gate overhead signage carries ENTRY / EXIT)
 
         // 10 Bay Pole Sign Plates (BAY 1 .. BAY 10)
         for (bay in 1..10) {

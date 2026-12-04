@@ -510,7 +510,7 @@ internal object KeralaRoadsideCoverageAnalyser {
                         KeralaTreeCorridorProvider.interpolateFrameAtDist(road.frames, d)
                     }
                     val outerAtStep = FloatArray(stepCount + 1) { s ->
-                        KeralaTreeCorridorProvider.computeOuterShoulderOffsetM(road, frameAtStep[s])
+                        KeralaTreeCorridorProvider.computeOuterShoulderOffsetM(road, frameAtStep[s], side.toFloat())
                     }
                     val edgeX = FloatArray(stepCount + 1) { s ->
                         val f = frameAtStep[s]

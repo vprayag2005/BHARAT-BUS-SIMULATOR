@@ -2089,10 +2089,14 @@ internal object KeralaScenerySignBaker {
 
         // 2. Freestanding Kerala PWD Direction Boards & Flex Sign Hoardings on twin metal posts
         val boardLayers = listOf(
+            SignAtlasLayers.BUS_BOARD_KSRTC_THRISSUR,
+            SignAtlasLayers.BUS_BOARD_PRIVATE_GVR,
             SignAtlasLayers.DIR_BOARD_THRISSUR_ROUND,
             SignAtlasLayers.DIR_BOARD_SHORANUR_WKY,
             SignAtlasLayers.DIR_BOARD_GURUVAYUR_TPR,
             SignAtlasLayers.DIR_BOARD_NH544_PALAKKAD,
+            SignAtlasLayers.SIGN_GOVT_HIGH_SCHOOL,
+            SignAtlasLayers.SIGN_BUS_PARCEL_CARGO,
             SignAtlasLayers.BANNER_POORAM_FESTIVAL,
             SignAtlasLayers.BANNER_ONAM_OFFER,
             SignAtlasLayers.BANNER_CIVIC_RALLY,

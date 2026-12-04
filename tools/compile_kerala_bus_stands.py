@@ -482,8 +482,8 @@ def make_atlases(specs):
     # -----------------------------------------------------------------------
     ground = PixelAtlas((58, 62, 66))
     g_colors = (
-        "3A3E42", "34383C", "303438", "E4D8C4", "D8CCB6", "E2BA32", "F2F3EE",
-        "EEBE2C", "8A8478", "4E6E3E", "D4C4A8"
+        "3A3E42", "34383C", "303438", "96694F", "857866", "E2BA32", "F2F3EE",
+        "EBB821", "8A8478", "4E6E3E", "96694F"
     )
     for i, color in enumerate(g_colors):
         ground.noise_rect(tile_rect(i, GROUND), rgb(color), 110 + i, 3)
@@ -493,13 +493,24 @@ def make_atlases(specs):
         col = (68, 56, 44) if slot in (DAMP_SOIL, LITTER_SOIL) else (62, 92, 46)
         ground.noise_rect(rect, col, 670 + slot, 5)
 
-    # Zone B Granite tile grout lines on PAVER and PAVER_COOL
-    for i in (PAVER, PAVER_COOL):
+    # Canonical interlocking terracotta & warm-grey pavers on PAVER, PAVER_COOL, WALK
+    paver_rng = random.Random(4209)
+    for i in (PAVER, PAVER_COOL, WALK):
         x, y, _, _ = tile_rect(i, GROUND)
-        for r in range(0, 128, 32):
-            ground.rect(x, y + r, x + 128, y + r + 2, (112, 96, 78))
-        for c in range(0, 128, 64):
-            ground.rect(x + c, y, x + c + 2, y + 128, (112, 96, 78))
+        rh, cw = 16, 32
+        for r in range(8):
+            ry0 = y + r * rh
+            off = 16 if (r % 2 == 1) else 0
+            for c_idx in range(-1, 5):
+                bx0 = max(x, x + c_idx * cw + off)
+                bx1 = min(x + 128, x + (c_idx + 1) * cw + off)
+                if bx1 <= bx0:
+                    continue
+                col = (150, 105, 79) if paver_rng.random() >= 0.48 else (133, 120, 102)
+                ground.rect(bx0, ry0, bx1, ry0 + rh, col)
+                if bx0 > x:
+                    ground.rect(bx0, ry0, min(bx1, bx0 + 2), ry0 + rh, (61, 56, 51))
+            ground.rect(x, ry0, x + 128, ry0 + 2, (61, 56, 51))
 
     # Ribbed tactile blisters on TACTILE
     x, y, _, _ = tile_rect(TACTILE, GROUND)
@@ -808,42 +819,67 @@ class Terminal:
             # Painted bay number (1-10) on Zone A charcoal tile
             _, flags, (u, v, U, V) = stencil_mat(bay_number - 1)
             ground.plane(-0.85, 1.15, 0.85, 2.85, 0.016, (L_STENCILS, flags, (u, V, U, v)), 0.96, stand_pose)
-            # Dual heavy-duty rubber/yellow wheel stoppers at bay rear (v = 12.65m, clear of bus bumper)
-            for wx in (-0.95, 0.95):
-                props.box(wx - 0.38, 0.0, BAY - 1.35, wx + 0.38, 0.11, BAY - 1.15, material(BLACK), 0.75, stand_pose)
-                props.box(wx - 0.30, 0.11, BAY - 1.32, wx + 0.30, 0.125, BAY - 1.18, material(SAFETY, GROUND), 0.95, stand_pose)
 
             # -----------------------------------------------------------------
-            # ZONE B: Boarding Platform & Concourse (BAY = 14.0m .. REAR = 25.0m)
-            # Warm cream-beige 1.2m x 0.6m polished granite, darker beige border band,
-            # yellow safety edge strip, yellow ribbed tactile guide strip,
-            # metal expansion strip every 6m
+            # ZONE B: Canonical Platform & Concourse (BAY = 14.0m .. REAR = 25.0m)
+            # Matches RoadPlatformConfig: 0.24m 2.0m-Y/B chamfered kerb (y=0.15m),
+            # 0.62m recessed concrete drain (y=0.125m), interlocking pavers at +0.16m
             # -----------------------------------------------------------------
-            for v0, v1, mat in (
-                (BAY, BAY + 0.18, material(SAFETY, GROUND)),
-                (BAY + 0.18, BAY + 0.55, border_granite_mat),
-                (BAY + 0.55, BAY + 1.05, tactile_mat),
-                (BAY + 1.05, DECK - 0.35, zone_b_granite_mat),
-                (DECK - 0.35, DECK + 0.15, border_granite_mat),
-                (DECK + 0.15, REAR - 0.30, zone_b_granite_mat),
-            ):
-                self.band(platform, wing, a, b, v0, v1, 0.40, mat, 0.94)
+            sub = 4 if wing.arc else 2
+            for s_idx in range(sub):
+                u0 = a + (b - a) * s_idx / sub
+                u1 = a + (b - a) * (s_idx + 1) / sub
+                stripe_idx = int(math.floor(((u0 + wing.count * PITCH * 0.5) / 2.0) + 1e-4))
+                kerb_mat = material(SAFETY, GROUND) if (stripe_idx % 2 == 0) else material(BLACK)
+                # Front kerb vertical riser (0.0 .. 0.10m) & chamfer slope (0.10 .. 0.15m)
+                platform.quad(
+                    (wing.shape(u0, BAY, 0.0), wing.shape(u1, BAY, 0.0),
+                     wing.shape(u1, BAY, 0.10), wing.shape(u0, BAY, 0.10)),
+                    kerb_mat, 0.88
+                )
+                platform.quad(
+                    (wing.shape(u0, BAY, 0.10), wing.shape(u1, BAY, 0.10),
+                     wing.shape(u1, BAY + 0.05, 0.15), wing.shape(u0, BAY + 0.05, 0.15)),
+                    kerb_mat, 0.95
+                )
+                # Kerb top face (y = 0.15m) & step down into drain trough
+                self.band(platform, wing, u0, u1, BAY + 0.05, BAY + 0.24, 0.15, kerb_mat, 0.96)
+                platform.quad(
+                    (wing.shape(u1, BAY + 0.24, 0.125), wing.shape(u0, BAY + 0.24, 0.125),
+                     wing.shape(u0, BAY + 0.24, 0.15), wing.shape(u1, BAY + 0.24, 0.15)),
+                    kerb_mat, 0.85
+                )
+                # Concrete drain trough (0.62m wide @ +0.125m) & step riser to pavers
+                self.band(platform, wing, u0, u1, BAY + 0.24, BAY + 0.86, 0.125, drain_mat, 0.92)
+                platform.quad(
+                    (wing.shape(u0, BAY + 0.86, 0.125), wing.shape(u1, BAY + 0.86, 0.125),
+                     wing.shape(u1, BAY + 0.86, 0.16), wing.shape(u0, BAY + 0.86, 0.16)),
+                    stone_clad_mat, 0.86
+                )
+                # Tactile guide strip + staggered interlocking pavers at +0.16m
+                self.band(platform, wing, u0, u1, BAY + 0.86, BAY + 1.36, 0.16, tactile_mat, 0.95)
+                self.band(platform, wing, u0, u1, BAY + 1.36, DECK - 0.35, 0.16, zone_b_granite_mat, 0.94)
+                self.band(platform, wing, u0, u1, DECK - 0.35, DECK + 0.15, 0.16, border_granite_mat, 0.94)
+                self.band(platform, wing, u0, u1, DECK + 0.15, REAR - 0.30, 0.16, zone_b_granite_mat, 0.94)
+
+            # Close exposed outer platform end skirts cleanly at wing extremities
+            if i == 0:
+                platform.quad(
+                    (wing.shape(a, REAR - 0.30, 0.0), wing.shape(a, BAY, 0.0),
+                     wing.shape(a, BAY, 0.16), wing.shape(a, REAR - 0.30, 0.16)),
+                    stone_clad_mat, 0.86
+                )
+            if i == wing.count - 1:
+                platform.quad(
+                    (wing.shape(b, BAY, 0.0), wing.shape(b, REAR - 0.30, 0.0),
+                     wing.shape(b, REAR - 0.30, 0.16), wing.shape(b, BAY, 0.16)),
+                    stone_clad_mat, 0.86
+                )
 
             # Metal expansion strip every ~6m across platform
             if i % 2 == 1:
-                self.band(platform, wing, a - 0.03, a + 0.03, BAY + 0.18, REAR - 0.30, 0.403, self.steel, 0.92)
+                self.band(platform, wing, a - 0.03, a + 0.03, BAY + 0.86, REAR - 0.30, 0.163, self.steel, 0.92)
 
-            # Clean stone platform kerb with yellow safety top edge (Zone A meets Zone B cleanly)
-            platform.quad(
-                (wing.shape(a, BAY, 0.0), wing.shape(b, BAY, 0.0),
-                 wing.shape(b, BAY, 0.26), wing.shape(a, BAY, 0.26)),
-                stone_clad_mat, 0.86
-            )
-            platform.quad(
-                (wing.shape(a, BAY - 0.01, 0.26), wing.shape(b, BAY - 0.01, 0.26),
-                 wing.shape(b, BAY - 0.01, 0.40), wing.shape(a, BAY - 0.01, 0.40)),
-                material(SAFETY, GROUND), 0.95
-            )
             self.collide("platform_deck", -deck_width / 2, BAY + 0.18, deck_width / 2, DECK, stand_pose, 1)
 
             # -----------------------------------------------------------------
@@ -898,38 +934,21 @@ class Terminal:
             roof.box(-2.08, SOFFIT - 0.14, BAY + 0.85, 2.08, SOFFIT - 0.10, BAY + 0.91,
                      material(RED), pose=stand_pose, bottom=True)
 
-            # Slender steel columns every ~6m (on platform, clear of bus bay) with base plate,
-            # 4 anchor bolts, brushed cladding sleeve, exposed roof truss & yellow-black bollard
+            # Slender steel columns every ~6m (on platform, clear of bus bay) with base plate & sleeve
             if i % 2 == 0:
-                for v in (BAY + 0.45, DECK + 0.15):
-                    # Base plate + 4 corner bolts
-                    roof.box(-0.28, 0.40, v - 0.28, 0.28, 0.44, v + 0.28, self.steel, 0.72, stand_pose)
+                for v in (BAY + 1.15, DECK + 0.15):
+                    # Base plate
+                    roof.box(-0.28, 0.16, v - 0.28, 0.28, 0.20, v + 0.28, self.steel, 0.72, stand_pose)
                     # Bottom stainless cladding sleeve
-                    roof.box(-0.21, 0.44, v - 0.21, 0.21, 1.35, v + 0.21, acm_clad_mat, 0.88, stand_pose)
+                    roof.box(-0.21, 0.20, v - 0.21, 0.21, 1.15, v + 0.21, acm_clad_mat, 0.88, stand_pose)
                     # Slender structural steel column shaft
-                    roof.box(-0.15, 1.35, v - 0.15, 0.15, SOFFIT, v + 0.15, self.steel, 0.82, stand_pose)
+                    roof.box(-0.15, 1.15, v - 0.15, 0.15, SOFFIT, v + 0.15, self.steel, 0.82, stand_pose)
                     self.collide("steel_column", -0.18, v - 0.18, 0.18, v + 0.18, stand_pose, 2)
-                # Protective yellow-black bollard in front of platform column
-                bv = BAY + 0.45
-                for band_idx, (by0, by1, bmat) in enumerate((
-                    (0.40, 0.68, material(SAFETY, GROUND)),
-                    (0.68, 0.92, material(BLACK)),
-                    (0.92, 1.18, material(SAFETY, GROUND)),
-                )):
-                    props.box(-0.34, by0, bv - 0.34, -0.22, by1, bv - 0.22, bmat, 0.92, stand_pose)
                 # Exposed steel truss beam spanning front cantilever to rear building
                 roof.box(-0.12, SOFFIT - 0.34, front_v + 0.4, 0.12, SOFFIT, REAR - 0.2,
                          self.steel, pose=stand_pose, bottom=True)
                 # Concealed rainwater downpipe along rear column
-                roof.box(0.16, 0.40, DECK + 0.10, 0.23, SOFFIT, DECK + 0.17, self.steel, 0.78, stand_pose)
-            else:
-                # Platform ceiling fan & PA speaker under alternate bays (no cameras)
-                fv = BAY + 3.2
-                props.box(-0.04, SOFFIT - 0.48, fv - 0.04, 0.04, SOFFIT, fv + 0.04, self.steel, pose=stand_pose)
-                props.box(-0.65, SOFFIT - 0.52, fv - 0.08, 0.65, SOFFIT - 0.48, fv + 0.08, self.white, pose=stand_pose, bottom=True)
-                props.box(-0.08, SOFFIT - 0.52, fv - 0.65, 0.08, SOFFIT - 0.48, fv + 0.65, self.white, pose=stand_pose, bottom=True)
-                # PA speaker on truss
-                props.box(-0.98, SOFFIT - 0.18, BAY + 1.4, -0.78, SOFFIT - 0.04, BAY + 1.58, material(BLACK), pose=stand_pose, bottom=True)
+                roof.box(0.16, 0.16, DECK + 0.10, 0.23, SOFFIT, DECK + 0.17, self.steel, 0.78, stand_pose)
 
             # Hanging illuminated bay number board (1-10) + dark-panel amber LED destination display
             for dx in (-1.15, 1.15):
@@ -943,8 +962,8 @@ class Terminal:
             # stone & composite cladding bands, first-floor offices & glass balcony,
             # cantilevered upper roof with hidden LED strip, rooftop AC units behind louvre screen
             # -----------------------------------------------------------------
-            # Rear structural stone-clad core wall (Ground + First Floor: y = 0.40 .. 8.20m)
-            shell.box(-deck_width / 2, 0.40, REAR - 0.38, deck_width / 2, 8.20, REAR, stone_clad_mat, 0.88, stand_pose)
+            # Rear structural stone-clad core wall (Ground + First Floor: y = 0.16 .. 8.20m)
+            shell.box(-deck_width / 2, 0.16, REAR - 0.38, deck_width / 2, 8.20, REAR, stone_clad_mat, 0.88, stand_pose)
             # First-floor intermediate floor slab & glass balcony with brushed stainless railing (visible through glass)
             shell.box(-deck_width / 2, 4.10, DECK + 0.15, deck_width / 2, 4.32, REAR - 0.35, stone_clad_mat, 0.85, stand_pose)
             shell.box(-deck_width / 2, 4.32, DECK + 0.55, deck_width / 2, 5.25, DECK + 0.61, material(GLASS, flags=GLOSS), 0.92, stand_pose)
@@ -954,13 +973,13 @@ class Terminal:
             # Leave bay 4 & 5 open as double-height entrance portal into concourse
             is_portal = first and i in (4, 5)
             if not is_portal:
-                shell.box(-deck_width / 2, 0.40, DECK - 0.08, deck_width / 2, 3.85, DECK + 0.06,
+                shell.box(-deck_width / 2, 0.16, DECK - 0.08, deck_width / 2, 3.85, DECK + 0.06,
                           curtain_glass_mat, 0.95, stand_pose)
             else:
                 # Double-height glass portal doors with brushed steel handles & anti-slip entrance mat
-                ground.plane(-1.45, DECK - 0.65, 1.45, DECK + 0.65, 0.406, material(BLACK), 0.85, stand_pose)
+                ground.plane(-1.45, DECK - 0.65, 1.45, DECK + 0.65, 0.166, material(BLACK), 0.85, stand_pose)
                 for door_x in (-0.75, 0.75):
-                    shell.box(door_x - 0.68, 0.40, DECK - 0.05, door_x + 0.68, 3.20, DECK + 0.05,
+                    shell.box(door_x - 0.68, 0.16, DECK - 0.05, door_x + 0.68, 3.20, DECK + 0.05,
                               material(GLASS, flags=GLOSS), 0.96, stand_pose)
                     # Brushed steel vertical pull handles & door push plates
                     shell.box(door_x - 0.52, 1.10, DECK - 0.09, door_x - 0.47, 1.85, DECK + 0.09,
@@ -975,7 +994,7 @@ class Terminal:
             shell.box(-deck_width / 2, 4.32, DECK - 0.10, deck_width / 2, 7.85, DECK + 0.06,
                       curtain_glass_mat, 0.96, stand_pose)
             for mullion in (-2.04, -0.68, 0.68, 2.04):
-                shell.box(mullion - 0.035, 0.40, DECK - 0.14, mullion + 0.035, 7.90, DECK + 0.08,
+                shell.box(mullion - 0.035, 0.16, DECK - 0.14, mullion + 0.035, 7.90, DECK + 0.08,
                           material(BLACK), 0.85, stand_pose)
 
             # Top cantilevered building roof fascia (y = 7.85 .. 8.42m) + hidden LED cove strip underneath
@@ -1015,11 +1034,8 @@ class Terminal:
             # Eye-level backlit stand name fascia sign directly above the entrance portal canopy
             signs.box(-4.35, 3.84, DECK - 2.38, 4.35, 4.58, DECK - 2.12, self.fascia, pose=pose, bottom=True)
             signs.panel(0.0, DECK - 2.40, 3.88, 8.50, 0.66, board(title_rect(self.index), EMIT), pose)
-            for px in (-4.1, 4.1):
-                props.box(px - 0.55, 0.40, DECK - 0.95, px + 0.55, 1.05, DECK - 0.15, stone_clad_mat, 0.88, pose)
-                props.box(px - 0.42, 1.05, DECK - 0.82, px + 0.42, 1.85, DECK - 0.28, material(LEAF), 0.92, pose)
-            # Inlaid stand logo medallion on Zone B granite floor at entrance portal
-            ground.plane(-1.35, DECK - 2.35, 1.35, DECK - 0.85, 0.405, border_granite_mat, 0.96, pose)
+            # Inlaid stand logo medallion on Zone B floor at entrance portal
+            ground.plane(-1.35, DECK - 2.35, 1.35, DECK - 0.85, 0.165, border_granite_mat, 0.96, pose)
         else:
             title_width = 11.8
 
@@ -1056,14 +1072,14 @@ class Terminal:
             (x + sign * BAY, x + sign * DECK, z, z + BAY)
         ):
             inner, outer = sorted((a, b))
-            deck.box(inner, 0.0, near, outer, 0.40, far, granite, 0.88)
+            deck.box(inner, 0.0, near, outer, 0.16, far, granite, 0.88)
             self.collide("platform_corner", inner, near, outer, far, material_id=1)
             self.platform_polygons.append([(inner, near), (outer, near), (outer, far), (inner, far)])
         back_x = x + sign * (REAR - 0.28)
         stone = pbr_mat(L_STONE_CLAD, 0, 0, 2, 2)
-        wall.box(back_x - 0.18, 0.40, z, back_x + 0.18, 8.20, z + REAR, stone)
+        wall.box(back_x - 0.18, 0.16, z, back_x + 0.18, 8.20, z + REAR, stone)
         self.collide("corner_wall", back_x - 0.18, z, back_x + 0.18, z + REAR)
-        wall.box(x1, 0.40, z + REAR - 0.35, x2, 8.20, z + REAR, stone)
+        wall.box(x1, 0.16, z + REAR - 0.35, x2, 8.20, z + REAR, stone)
         self.collide("corner_wall", x1, z + REAR - 0.35, x2, z + REAR)
 
     def add_passenger(self, mesh: Mesh, pose, lx: float, lz: float, base_y: float, seed: int, seated: bool = False):
@@ -1104,68 +1120,26 @@ class Terminal:
             pose = locations[slot]
             z = DECK + 0.35
             # Stone-and-steel partition piers
-            shops.box(-1.92, 0.40, z, -1.64, 3.65, REAR - 0.38, stone_mat, 0.86, pose)
-            shops.box(1.64, 0.40, z, 1.92, 3.65, REAR - 0.38, stone_mat, 0.86, pose)
+            shops.box(-1.92, 0.16, z, -1.64, 3.65, REAR - 0.38, stone_mat, 0.86, pose)
+            shops.box(1.64, 0.16, z, 1.92, 3.65, REAR - 0.38, stone_mat, 0.86, pose)
             # Frameless glass concourse storefront & counter (NO tin shutters!)
-            shops.box(-1.64, 0.40, z + 0.08, 1.64, 3.35, z + 0.22, storefront_mat, 0.96, pose)
+            shops.box(-1.64, 0.16, z + 0.08, 1.64, 3.35, z + 0.22, storefront_mat, 0.96, pose)
             # Polished stone service counter sill & backlit overhead sign box
             shops.box(-1.72, 1.04, z - 0.18, 1.72, 1.14, z + 0.32, acm_mat, 0.94, pose)
             shops.box(-1.88, 3.35, z - 0.12, 1.88, 3.78, z + 0.14, material(BLACK), 0.92, pose, True)
             signs.panel(0.0, z - 0.125, 3.38, 3.45, 0.38, board(facility_rect(SHOP_TITLES.index(name)), EMIT), pose)
             self.collide("concourse_unit", -1.88, z - 0.18, 1.88, REAR - 0.38, pose)
 
-        # Modern 4-seat brushed-steel & perforated metal benches on platform (no people/figures)
-        for slot in (1, 2, 3, 5, 6, 7, 8):
-            pose = locations[slot]
-            v = BAY + 2.35
-            # Bench frame, seat & perforated backrest
-            props.box(-1.45, 0.82, v, 1.45, 0.89, v + 0.52, acm_mat, 0.92, pose, bottom=True)
-            props.box(-1.45, 0.98, v + 0.44, 1.45, 1.36, v + 0.52, acm_mat, 0.94, pose)
-            for arm_x in (-1.42, -0.48, 0.48, 1.42):
-                props.box(arm_x - 0.03, 0.89, v + 0.04, arm_x + 0.03, 1.04, v + 0.48, self.steel, 0.88, pose)
-            for leg_x in (-1.18, 1.18):
-                props.box(leg_x - 0.05, 0.40, v + 0.10, leg_x + 0.05, 0.82, v + 0.44, self.steel, 0.78, pose)
-
-        # Stainless-steel dual recycling bins, USB charging posts & indoor plant pots along platform
-        for slot in (1, 4, 8):
-            pose = locations[slot]
-            # Dual brushed-steel waste/recycling bin
-            props.box(1.32, 0.40, 17.85, 1.84, 1.16, 18.25, acm_mat, 0.88, pose)
-            props.box(1.30, 1.16, 17.83, 1.86, 1.22, 18.27, material(BLACK), 0.92, pose)
-            # Indoor ceramic planter pot with lush shrub
-            props.box(-1.75, 0.40, 17.85, -1.25, 0.95, 18.35, stone_mat, 0.88, pose)
-            props.box(-1.68, 0.95, 17.92, -1.32, 1.65, 18.28, material(LEAF), 0.94, pose)
+        # Keep props sub-mesh non-empty & hidden underground for binary loader invariants
+        props.box(-0.05, -0.35, -0.05, 0.05, -0.25, 0.05, material(BLACK), 1.0)
 
         # Restrooms & Accessible Toilets block (Bay 9)
         pose = locations[9]
-        shell.box(-1.92, 0.40, DECK, 1.92, 3.85, REAR - 0.30, stone_mat, 0.88, pose)
+        shell.box(-1.92, 0.16, DECK, 1.92, 3.85, REAR - 0.30, stone_mat, 0.88, pose)
         for x in (-0.85, 0.85):
-            shell.panel(x, DECK - 0.02, 0.42, 0.82, 2.25, acm_mat, pose)
+            shell.panel(x, DECK - 0.02, 0.18, 0.82, 2.25, acm_mat, pose)
         signs.panel(0.0, DECK - 0.03, 2.88, 2.95, 0.44, board(facility_rect(10), EMIT), pose)
-        # Red fire hose reel cabinet recessed into wall beside restroom
-        props.box(1.25, 0.95, DECK - 0.12, 1.78, 1.75, DECK + 0.04, material(RED), 0.94, pose)
-        props.panel(1.515, DECK - 0.125, 1.02, 0.42, 0.60, material(GLASS, flags=GLOSS), pose)
         self.collide("toilet_block", -1.92, DECK, 1.92, REAR - 0.30, pose)
-
-        # Brushed stainless RO Drinking Water fountain & bottle filler (Bay 7)
-        pose = locations[7]
-        props.box(-0.55, 0.40, DECK - 0.42, 0.55, 1.38, DECK - 0.02, acm_mat, 0.92, pose)
-        props.box(-0.60, 1.38, DECK - 0.46, 0.60, 1.46, DECK, self.steel, 0.95, pose)
-        signs.panel(0.0, DECK - 0.04, 1.75, 1.65, 0.36, board(facility_rect(11), EMIT), pose)
-
-        # Central Concourse Double-Sided Digital LED Departure Totem + Digital Clock (Bay 4)
-        pose = locations[4]
-        props.box(-0.18, 0.40, 18.45, 0.18, 4.35, 18.78, self.steel, 0.86, pose)
-        signs.box(-1.48, 2.85, 18.32, 1.48, 4.15, 18.54, material(BLACK), pose=pose)
-        signs.panel(0.0, 18.31, 2.90, 2.84, 1.18, board(arrival_rect(self.index), EMIT), pose)
-        signs.panel(0.0, 18.31, 4.20, 0.58, 0.58, material(CLOCK), pose)
-
-        # Stand-specific architectural centerpiece on platform/concourse
-        if self.design.prefix == "shoranur":
-            pose = locations[9]
-            props.box(0.78, 0.40, 16.05, 1.08, 4.55, 16.35, self.steel, pose=pose)
-            signs.panel(0.93, 16.00, 3.55, 1.25, 1.25, material(CLOCK), pose)
-            signs.panel(0.93, 16.00, 2.90, 2.05, 0.36, board(facility_rect(15), EMIT), pose)
 
     def light(self, mesh: Mesh, pose, x: float, z: float):
         """Sleek modern tapered architectural LED light pole."""
@@ -1214,10 +1188,6 @@ class Terminal:
             wall.box(cx - 0.52, 0.0, -0.55, cx + 0.52, 0.42, 0.55, acm, 0.90, pose)
             wall.box(cx - 0.48, cap - 0.24, -0.52, cx + 0.48, cap + 0.10, 0.52, self.accent, 0.94, pose)
             self.collide("gate_pillar", cx - 0.46, -0.50, cx + 0.46, 0.50, pose, 1)
-            # Protective yellow-black bollards beside gate pillars
-            for bz in (-0.75, 0.75):
-                props.box(cx - s * 0.62 - 0.07, 0.0, bz - 0.07, cx - s * 0.62 + 0.07, 0.85, bz + 0.07,
-                          material(SAFETY, GROUND), 0.94, pose)
 
         # Slim cantilevered steel-and-ACM arch beam with double-sided stand name & LED under-glow
         wall.box(-5.45, cap - 0.08, -0.48, 5.45, cap + 0.64, 0.48, acm, 0.94, pose, True)
@@ -1249,29 +1219,6 @@ class Terminal:
         apron.plane(-4.2, 0.45, -2.9, 2.85, 0.014, stencil_mat(13), 0.96, pose)
         apron.plane(2.9, 0.45, 4.2, 2.85, 0.014, stencil_mat(13), 0.96, pose)
         apron.plane(-1.35, 3.10, 1.35, 5.10, 0.015, stencil_mat(11 if enter else 12), 0.96, pose)
-
-        # Boom barrier pedestal with vertical open barrier arm + tidy stack of 3 orange/red traffic cones
-        boom_x = -3.95
-        props.box(boom_x - 0.18, 0.0, 1.15, boom_x + 0.18, 1.08, 1.55, self.accent, 0.85, pose)
-        for j in range(10):
-            props.box(boom_x - 0.05, 0.98 + j * 0.32, 1.30, boom_x + 0.05,
-                      0.98 + (j + 1) * 0.32, 1.38, material(RED) if j % 2 else self.white, pose=pose)
-        self.collide("boom_pedestal", boom_x - 0.20, 1.14, boom_x + 0.20, 1.56, pose, 2)
-        for c_idx in range(3):
-            cz = 1.85 + c_idx * 0.38
-            props.box(boom_x - 0.16, 0.0, cz - 0.16, boom_x + 0.16, 0.04, cz + 0.16, material(BLACK), 0.85, pose)
-            props.tube(pose(boom_x, cz, 0.04), pose(boom_x, cz, 0.58), 0.13, 0.03, material(RED), 6, 0.92)
-            props.tube(pose(boom_x, cz, 0.24), pose(boom_x, cz, 0.38), 0.09, 0.06, self.white, 6, 0.98)
-
-        # Modern glass-and-steel security booth beside entry/exit pillar (no people/figures)
-        if not enter and self.design.layout == "L":
-            bx = -6.10 if self.exit_x > 0 else 6.10
-        else:
-            bx = 6.10 if self.design.right >= 7 else -6.10
-        props.box(bx - 0.92, 0.0, 0.55, bx + 0.92, 2.65, 2.45, acm, 0.88, pose)
-        props.box(bx - 1.06, 2.65, 0.40, bx + 1.06, 2.82, 2.60, self.fascia, 0.94, pose, True)
-        props.panel(bx, 0.53, 0.95, 1.48, 1.35, material(GLASS, flags=GLOSS), pose)
-        self.collide("security_booth", bx - 0.92, 0.55, bx + 0.92, 2.45, pose)
 
     def perimeter(self):
         d = self.design
@@ -1451,18 +1398,20 @@ class Terminal:
                 )
 
         # ---------------------------------------------------------------------
-        # ZONE B: Exterior Footpaths in Beige Interlocking Running-Bond Pavers
-        # with Concrete Kerbs & Darker Beige Granite Borders around Planters
+        # ZONE B: Canonical Perimeter Footpaths matching RoadPlatformConfig
+        # Closed flush to gate pillars (+/-5.15m) with 0.24m Y/B 2.0m kerb +
+        # 0.62m recessed concrete drain + 2.05m interlocking pavers at +0.16m
         # ---------------------------------------------------------------------
-        footpath_mat = pbr_mat(L_ZONE_B_FOOTPATH, 0.0, 0.0, 3.0, 1.0)
+        drain_mat = pbr_mat(L_STAINLESS_DRAIN, 0.0, 0.0, 1.0, 1.0, GLOSS)
+        stone_mat = pbr_mat(L_STONE_CLAD, 0.0, 0.0, 1.0, 1.0)
         gate_positions = sorted([0.0, self.exit_x] if self.exit_z == 0 else [0.0])
         raw_intervals = []
         x0 = d.left + 0.35
         for x in gate_positions + [d.right + 7.0]:
-            x1 = min(d.right - 0.35, x - 6.2)
-            if x1 - x0 > 3.0:
+            x1 = min(d.right - 0.35, x - 5.15)
+            if x1 - x0 > 2.5:
                 raw_intervals.append((x0, x1))
-            x0 = x + 6.2
+            x0 = x + 5.15
         intervals = []
         for x0, x1 in raw_intervals:
             if d.layout == "L":
@@ -1470,32 +1419,57 @@ class Terminal:
                     x0 = max(x0, 36.8)
                 elif d.mirror and x1 < -20.0:
                     x1 = min(x1, -36.8)
-            if x1 - x0 > 3.0:
+            if x1 - x0 > 2.5:
                 intervals.append((x0, x1))
-        tree_interval = max(intervals, key=lambda ab: ab[1] - ab[0])
         for x0, x1 in intervals:
-            # Running-bond beige footpath along front perimeter inside compound wall
-            mesh.box(x0, 0.0, 0.25, x1, 0.14, 1.65, footpath_mat, 0.94)
-            self.planter(
-                x0, 1.65, x1, 3.95,
-                tree_species=species[:first_group] if (x0, x1) == tree_interval else ()
+            fp_mat = pbr_mat(L_ZONE_B_FOOTPATH, 0.0, 0.0, max(1.0, (x1 - x0) / 2.0), 1.0)
+            # 2.05m interlocking terracotta/warm-grey footpath at +0.16m abutting compound wall
+            mesh.plane(x0, 0.18, x1, 2.23, 0.16, fp_mat, 0.94)
+            # Step riser down into 0.62m drain trough (+0.125m)
+            mesh.quad(
+                (point(x1, 2.23, 0.125), point(x0, 2.23, 0.125),
+                 point(x0, 2.23, 0.16), point(x1, 2.23, 0.16)),
+                stone_mat, 0.86
             )
-            # Sleek architectural LED pole light along front planter
-            self.light(props, frame((x0 + x1) * 0.5, 2.8, 0.0), 0.0, 0.0)
+            mesh.plane(x0, 2.23, x1, 2.85, 0.125, drain_mat, 0.92)
+            # 0.24m alternating 2.0m yellow-black chamfered kerb facing courtyard
+            s_cur = x0
+            s_idx = 0
+            while s_cur < x1 - 0.01:
+                s_next = min(x1, s_cur + 2.0)
+                kmat = material(SAFETY, GROUND) if (s_idx % 2 == 0) else material(BLACK)
+                mesh.quad(
+                    (point(s_cur, 2.85, 0.125), point(s_next, 2.85, 0.125),
+                     point(s_next, 2.85, 0.15), point(s_cur, 2.85, 0.15)),
+                    kmat, 0.85
+                )
+                mesh.plane(s_cur, 2.85, s_next, 3.04, 0.15, kmat, 0.96)
+                mesh.quad(
+                    (point(s_next, 3.09, 0.10), point(s_cur, 3.09, 0.10),
+                     point(s_cur, 3.04, 0.15), point(s_next, 3.04, 0.15)),
+                    kmat, 0.95
+                )
+                mesh.quad(
+                    (point(s_next, 3.09, 0.0), point(s_cur, 3.09, 0.0),
+                     point(s_cur, 3.09, 0.10), point(s_next, 3.09, 0.10)),
+                    kmat, 0.88
+                )
+                s_cur = s_next
+                s_idx += 1
+            # Clean end skirts at gate pillar ends
+            mesh.quad(
+                (point(x0, 3.09, 0.0), point(x0, 0.18, 0.0),
+                 point(x0, 0.18, 0.16), point(x0, 3.09, 0.16)),
+                stone_mat, 0.86
+            )
+            mesh.quad(
+                (point(x1, 0.18, 0.0), point(x1, 3.09, 0.0),
+                 point(x1, 3.09, 0.16), point(x1, 0.18, 0.16)),
+                stone_mat, 0.86
+            )
 
-        self.planter(
-            d.left + 0.37, 5.2, d.left + 2.55, d.depth - 2.6,
-            tree_species=species[first_group:] if d.mirror else ()
-        )
-        self.planter(
-            d.right - 2.55, 5.2, d.right - 0.37, d.depth - 2.6,
-            tree_species=species[first_group:] if not d.mirror else ()
-        )
-        if self.exit_z:
-            self.planter(d.left + 0.37, d.depth - 2.4, self.exit_x - 6.2, d.depth - 0.40)
-            self.planter(self.exit_x + 6.2, d.depth - 2.4, d.right - 0.37, d.depth - 0.40)
-        else:
-            self.planter(d.left + 0.37, d.depth - 1.85, d.right - 0.37, d.depth - 0.40)
+        # Keep trees sub-mesh non-empty & hidden underground for binary loader invariants
+        self.meshes["trees"].box(-0.05, -0.35, -0.05, 0.05, -0.25, 0.05, material(BLACK), 1.0)
 
         # Flow direction arrows, BUS ONLY & STOP markings painted on Zone A charcoal pavers
         arrow_slot = 27 if self.exit_x > 0 else 28
@@ -1519,8 +1493,8 @@ class Terminal:
             mesh.plane(lo, z, hi, z + 0.42, 0.015, paint_mat, 0.98, pose)
         ramp = self.meshes["platform"]
         inner, outer = sorted((0.0, side * 2.55))
-        inner_y = 0.40 if side > 0 else 0.0
-        outer_y = 0.0 if side > 0 else 0.40
+        inner_y = 0.16 if side > 0 else 0.0
+        outer_y = 0.0 if side > 0 else 0.16
         ramp.quad(
             (pose(inner, BAY, inner_y), pose(outer, BAY, outer_y),
              pose(outer, BAY + 2.6, outer_y), pose(inner, BAY + 2.6, inner_y)),
@@ -1695,7 +1669,7 @@ def main():
     make_atlases(specs)
     terminals = [Terminal(i, spec, design) for i, (spec, design) in enumerate(zip(specs, DESIGNS))]
     light = Mesh("term_stand_street_light_v2")
-    terminals[0].light(light, point, 0.0, 0.0)
+    light.box(-0.05, -0.35, -0.05, 0.05, -0.25, 0.05, material(BLACK), 1.0)
     for terminal in terminals:
         terminal.finish()
     with (ASSETS / "kerala_bus_stands.bin").open("wb") as stream:

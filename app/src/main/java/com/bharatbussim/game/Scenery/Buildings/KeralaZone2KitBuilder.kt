@@ -257,7 +257,9 @@ internal object KeralaZone2KitBuilder {
                     val useGranite = (ghatIntensity > 0.42f && ((cutIdx + (if (side > 0f) 1 else 0)) % 3 != 0)) ||
                         (ghatIntensity > 0.72f)
                     val cutModel = if (useGranite) MODEL_KUTHIRAN_ROCK_CUT else MODEL_KUTHIRAN_LATERITE_SLOPE
-                    val latDist = f.halfWidthM + (if (useGranite) 11.2f else 10.6f) + rng.range(0f, 3.2f)
+                    val svcPad = com.bharatbussim.game.ui.KeralaMedianAndServiceBuilder.serviceRoadSideExtentM(nhEast, f, side)
+                    val baseLat = maxOf(if (useGranite) 11.2f else 10.6f, svcPad + 4.5f)
+                    val latDist = f.halfWidthM + baseLat + rng.range(0f, 3.2f)
                     val cx = f.pos.x + f.right.x * side * latDist
                     val cz = f.pos.z + f.right.z * side * latDist
                     if (KuthiranTunnelEnvironmentSystem.ownsApproachLandscape(cx, cz)) continue
@@ -340,8 +342,12 @@ internal object KeralaZone2KitBuilder {
                 totalLen - 115f to SignAtlasLayers.Z2_SIGN_KUTHIRAN_TUNNEL_CAUTION
             )) {
                 val f = nhEast.frames.minByOrNull { abs(it.cumulativeDist - sd) } ?: continue
-                val sx = f.pos.x + f.right.x * (f.halfWidthM + 3.4f)
-                val sz = f.pos.z + f.right.z * (f.halfWidthM + 3.4f)
+                val edgePad = maxOf(
+                    com.bharatbussim.game.ui.RoadPlatformConfig.TOTAL_WIDTH_M,
+                    com.bharatbussim.game.ui.KeralaMedianAndServiceBuilder.serviceRoadSideExtentM(nhEast, f, 1f)
+                )
+                val sx = f.pos.x + f.right.x * (f.halfWidthM + edgePad + 1.15f)
+                val sz = f.pos.z + f.right.z * (f.halfWidthM + edgePad + 1.15f)
                 if (isRoadClear(sx, sz, 2.2f) && isClearOfFuel(sx, sz, 45f)) {
                     val yaw = atan2(-f.tangent.x, -f.tangent.z)
                     outInstances.add(SceneryInstance(KeralaScenerySignBaker.freestandingBoardModelId(layer), sx, KeralaGroundHeightSampler.samplePropBaseY(sx, sz), sz, yaw, 1.15f))
@@ -359,8 +365,10 @@ internal object KeralaZone2KitBuilder {
                 idx++
                 for (side in floatArrayOf(-1f, 1f)) {
                     val model = if (idx % 2 == 0) MODEL_KUTHIRAN_ROCK_CUT else MODEL_KUTHIRAN_LATERITE_SLOPE
-                    val cx = f.pos.x + f.right.x * side * (f.halfWidthM + 11.4f)
-                    val cz = f.pos.z + f.right.z * side * (f.halfWidthM + 11.4f)
+                    val svcPad = com.bharatbussim.game.ui.KeralaMedianAndServiceBuilder.serviceRoadSideExtentM(nhPalakkad, f, side)
+                    val latDist = maxOf(11.4f, svcPad + 4.5f)
+                    val cx = f.pos.x + f.right.x * side * (f.halfWidthM + latDist)
+                    val cz = f.pos.z + f.right.z * side * (f.halfWidthM + latDist)
                     if (KuthiranTunnelEnvironmentSystem.ownsApproachLandscape(cx, cz)) continue
                     if (!isRoadClear(cx, cz, 7.2f)) continue
                     val yaw = atan2(-f.right.x * side, -f.right.z * side)
@@ -370,8 +378,12 @@ internal object KeralaZone2KitBuilder {
             placeAlongRoad(nhPalakkad, 145f, 1f, 5.5f, MODEL_KUTHIRAN_TEA_STALL, 3.4f, 2.5f, 1.0f, "Kuthiran East Tea Stall", SignAtlasLayers.Z2_SIGN_KUTHIRAN_TEA_STALL, 3.1f)
             val ef = nhPalakkad.frames.minByOrNull { abs(it.cumulativeDist - 58f) }
             if (ef != null) {
-                val sx = ef.pos.x - ef.right.x * (ef.halfWidthM + 3.4f)
-                val sz = ef.pos.z - ef.right.z * (ef.halfWidthM + 3.4f)
+                val edgePad = maxOf(
+                    com.bharatbussim.game.ui.RoadPlatformConfig.TOTAL_WIDTH_M,
+                    com.bharatbussim.game.ui.KeralaMedianAndServiceBuilder.serviceRoadSideExtentM(nhPalakkad, ef, -1f)
+                )
+                val sx = ef.pos.x - ef.right.x * (ef.halfWidthM + edgePad + 1.15f)
+                val sz = ef.pos.z - ef.right.z * (ef.halfWidthM + edgePad + 1.15f)
                 if (isRoadClear(sx, sz, 2.2f)) {
                     outInstances.add(
                         SceneryInstance(

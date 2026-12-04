@@ -962,8 +962,8 @@ class RoadNetworkValidationTest {
                     val py = f0.pos.y + (f1.pos.y - f0.pos.y) * t
                     if (py > 0.45f) continue // elevated bridge/flyover deck
                     val hw = f0.halfWidthM + (f1.halfWidthM - f0.halfWidthM) * t
-                    val isUrban = KeralaRoadMeshBuilder.isUrbanTownRoad(road.id, road.roadType, px, pz)
-                    val protectedHalfW = hw + if (isUrban) 2.85f else 0.35f
+                    val hasSurfacePlatform = !road.id.endsWith("_TUBE")
+                    val protectedHalfW = hw + if (hasSurfacePlatform) 2.85f else 0.35f
 
                     val gx = kotlin.math.floor(px * invCell).toInt()
                     val gz = kotlin.math.floor(pz * invCell).toInt()
@@ -976,7 +976,7 @@ class RoadNetworkValidationTest {
                         val distToObb = hypot(max(0f, localX), max(0f, localZ)) + min(0f, max(localX, localZ))
                         if (distToObb < hw - 0.15f) {
                             overrides.add("Carriageway override on ${road.id} at ($px,$pz) by ${obb.label} (dist=$distToObb < hw=$hw)")
-                        } else if (isUrban && distToObb < protectedHalfW - 0.10f && !(f0.leftEdgeCovered || f0.rightEdgeCovered)) {
+                        } else if (hasSurfacePlatform && distToObb < protectedHalfW - 0.10f && !(f0.leftEdgeCovered || f0.rightEdgeCovered)) {
                             overrides.add("Platform override on ${road.id} at ($px,$pz) by ${obb.label} (dist=$distToObb < platform=$protectedHalfW)")
                         }
                     }
@@ -1241,7 +1241,6 @@ class RoadNetworkValidationTest {
         for (inst in worldBundle.instances) {
             val m = inst.modelId
             if (m.startsWith("median_") || m.startsWith("term_") || m.startsWith("flora_far_") || m == "prop_overhead_wire_span") continue
-            if (com.bharatbussim.game.model.BusTerminalRegistry.isInsideAnyTerminalPlot(inst.cx, inst.cz, marginM = 1.0f)) continue
             if (hypot(inst.cx - 3.1f, inst.cz - 18.0f) < 46.0f) continue
             if ((m.startsWith("sign_fascia_") || m.startsWith("sign_hoarding_") || m.startsWith("sign_bus_board_")) && inst.baseY >= 2.60f) continue
             val cat = com.bharatbussim.game.scenery.PlacementGuard.classifyModel(m)
