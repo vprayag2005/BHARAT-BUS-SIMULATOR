@@ -6,6 +6,7 @@ import com.bharatbussim.game.model.ObbObstacleInput
 import com.bharatbussim.game.model.ThrissurOsmRoad
 import com.bharatbussim.game.scenery.DeterministicRng
 import com.bharatbussim.game.scenery.KeralaGroundHeightSampler
+import com.bharatbussim.game.scenery.KeralaRoadLandUseMap
 import com.bharatbussim.game.scenery.SceneryAtlasGroup
 import com.bharatbussim.game.scenery.SceneryInstance
 import com.bharatbussim.game.scenery.SceneryMatFlags
@@ -79,6 +80,7 @@ internal object KeralaZone2KitBuilder {
         registerOcc: (Float, Float, Float, Boolean) -> Unit
     ) {
         val rng = DeterministicRng(20260544L)
+        val landUseMap = KeralaRoadLandUseMap.buildOrGet(roads)
         fun isClearOfFuel(x: Float, z: Float, extraR: Float = 44f): Boolean =
             hypot(x - PATTIKKAD_FUEL_X, z - PATTIKKAD_FUEL_Z) > extraR
 
@@ -177,7 +179,7 @@ internal object KeralaZone2KitBuilder {
                 else -> halfZ
             }
             val baseY = KeralaGroundHeightSampler.sampleBuildingBaseY(px, pz, halfX * scale, frontExtent * scale, bldgYaw)
-            outInstances.add(SceneryInstance(modelId, px, baseY, pz, bldgYaw, scale))
+            outInstances.add(SceneryInstance(modelId, px, baseY, pz, bldgYaw, scale, halfX = halfX * scale, halfZ = frontExtent * scale))
             addSolidObb(px, pz, halfX * scale, frontExtent * scale, bldgYaw, label)
             if (signLayer >= 0) {
                 val signModel = when (signLayer) {
@@ -246,7 +248,7 @@ internal object KeralaZone2KitBuilder {
 
             for (f in nhEast.frames) {
                 val d = f.cumulativeDist
-                if (d < 235f || d > totalLen - 35f) continue
+                if (d < 410f || d > totalLen - 35f) continue
                 if (d < nextCutDist) continue
                 nextCutDist = d + rng.range(34f, 46f)
                 cutIdx++
@@ -263,6 +265,7 @@ internal object KeralaZone2KitBuilder {
                     val cx = f.pos.x + f.right.x * side * latDist
                     val cz = f.pos.z + f.right.z * side * latDist
                     if (KuthiranTunnelEnvironmentSystem.ownsApproachLandscape(cx, cz)) continue
+                    if (landUseMap.isDevelopedStreetAt(cx, cz)) continue
                     if (!isRoadClear(cx, cz, 7.2f)) continue
                     if (!isClearOfFuel(cx, cz, 52f)) continue
 
@@ -271,7 +274,7 @@ internal object KeralaZone2KitBuilder {
                     val yaw = atan2(faceX, faceZ) + rng.range(-0.08f, 0.08f)
                     val sc = rng.range(0.95f, 1.32f) * (0.85f + 0.30f * ghatIntensity)
                     val cutGroundY = KeralaGroundHeightSampler.sampleGroundY(cx, cz)
-                    outInstances.add(SceneryInstance(cutModel, cx, cutGroundY, cz, yaw, sc))
+                    outInstances.add(SceneryInstance(cutModel, cx, cutGroundY, cz, yaw, sc, halfX = (if (useGranite) 11.5f else 10.5f) * sc, halfZ = (if (useGranite) 8.5f else 6.8f) * sc))
 
                     // Ground tall Western Ghats rubber/teak/bamboo trees cleanly behind the cutting on true terrain!
                     for (t in 0 until 2) {

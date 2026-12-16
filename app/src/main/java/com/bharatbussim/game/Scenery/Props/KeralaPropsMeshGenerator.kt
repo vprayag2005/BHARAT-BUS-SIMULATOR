@@ -145,9 +145,9 @@ internal object KeralaPropsMeshGenerator {
         mb.addTexturedBox(-1.25f, 3.15f, -0.55f, 1.25f, 3.32f, 0.55f, poleMat)
         // Ribbed metallic transformer tank + top oil conservator drum + HV ceramic bushings
         mb.addTexturedBox(-0.78f, 3.32f, -0.52f, 0.78f, 4.72f, 0.52f, bodyMat, uScaleFront = 2f, vScaleFront = 1f)
-        mb.addCurvedTube(floatArrayOf(-0.62f, 0.62f), floatArrayOf(5.05f, 5.05f), floatArrayOf(0f, 0f), floatArrayOf(0.24f, 0.24f), 7, bodyMat)
+        mb.addCurvedTube(floatArrayOf(-0.62f, 0.62f), floatArrayOf(5.05f, 5.05f), floatArrayOf(0f, 0f), floatArrayOf(0.24f, 0.24f), 7, bodyMat, windMax = 0f)
         for (bx in listOf(-0.48f, 0f, 0.48f)) {
-            mb.addCurvedTube(floatArrayOf(bx, bx), floatArrayOf(4.72f, 5.38f), floatArrayOf(-0.28f, -0.28f), floatArrayOf(0.06f, 0.04f), 5, insMat)
+            mb.addCurvedTube(floatArrayOf(bx, bx), floatArrayOf(4.72f, 5.38f), floatArrayOf(-0.28f, -0.28f), floatArrayOf(0.06f, 0.04f), 5, insMat, windMax = 0f)
         }
         // Top crossarm
         mb.addTexturedBox(-1.35f, 7.1f, -0.08f, 1.35f, 7.24f, 0.08f, poleMat)
@@ -195,7 +195,7 @@ internal object KeralaPropsMeshGenerator {
                 sy[i] = w.attachY - w.sagM * (1f - u * u) // parabolic catenary sag
                 sr[i] = w.radius
             }
-            mb.addCurvedTube(sx, sy, sz, sr, sides = 4, packedMat = wireMat, capTop = false)
+            mb.addCurvedTube(sx, sy, sz, sr, sides = 4, packedMat = wireMat, windMax = 0f, capTop = false)
         }
 
         val lod0 = mb.build()
@@ -633,17 +633,25 @@ internal object KeralaPropsMeshGenerator {
 
         // Concrete pedestal base
         mb.addTexturedBox(-0.22f, -0.25f, -0.22f, 0.22f, 0.45f, 0.22f, baseMat)
-        // Tapered galvanized mast
+        // Strictly vertical tapered galvanized mast (zero lean, zero wind sway)
         mb.addCurvedTube(
-            floatArrayOf(0f, 0f, 0f, -0.02f, -0.02f),
-            floatArrayOf(0.45f, 4.8f, 6.8f, 7.25f, 7.20f),
-            floatArrayOf(0f, 0f, -0.2f, -0.95f, -1.65f),
-            floatArrayOf(0.11f, 0.08f, 0.06f, 0.05f, 0.045f),
-            sides = 6, packedMat = poleMat
+            floatArrayOf(0f, 0f, 0f),
+            floatArrayOf(0.45f, 4.20f, 7.22f),
+            floatArrayOf(0f, 0f, 0f),
+            floatArrayOf(0.105f, 0.075f, 0.055f),
+            sides = 6, packedMat = poleMat, windMax = 0f
+        )
+        // Clean horizontal luminaire outreach arm facing roadside (-Z)
+        mb.addCurvedTube(
+            floatArrayOf(0f, 0f),
+            floatArrayOf(7.16f, 7.18f),
+            floatArrayOf(0f, -1.58f),
+            floatArrayOf(0.046f, 0.040f),
+            sides = 6, packedMat = poleMat, windMax = 0f
         )
         // Twin LED luminaire head facing roadside (-Z)
-        mb.addTexturedBox(-0.22f, 7.08f, -1.88f, 0.22f, 7.26f, -1.32f, poleMat)
-        mb.addTexturedBox(-0.18f, 7.04f, -1.84f, 0.18f, 7.10f, -1.36f, lampMat)
+        mb.addTexturedBox(-0.22f, 7.08f, -1.86f, 0.22f, 7.25f, -1.32f, poleMat)
+        mb.addTexturedBox(-0.18f, 7.04f, -1.82f, 0.18f, 7.10f, -1.36f, lampMat)
 
         val lod0 = mb.build()
         return SceneryModelAsset(
@@ -681,7 +689,7 @@ internal object KeralaPropsMeshGenerator {
         val metalMat = SceneryMatFlags.packMat(BuildingAtlasLayers.METAL_RUSTED_IRON_POLE, SceneryMatFlags.GLOSSY_METAL)
         mb.addCurvedTube(
             floatArrayOf(0f, 0f), floatArrayOf(-0.20f, 0.86f), floatArrayOf(0f, 0f),
-            floatArrayOf(0.14f, 0.12f), sides = 8, packedMat = hazardMat
+            floatArrayOf(0.14f, 0.12f), sides = 8, packedMat = hazardMat, windMax = 0f
         )
         mb.addEllipsoid(0f, 0.88f, 0f, 0.13f, 0.08f, 0.13f, metalMat, stacks = 3, slices = 6)
         val lod0 = mb.build()

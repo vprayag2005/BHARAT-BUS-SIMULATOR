@@ -27,12 +27,12 @@ internal class TerminalMeshLayout(
         "apron", "platform", "shops", "compound_wall", "canopy", "signs", "trees", "props", "building"
     ).map { "term_${prefix}_${it}_v2" }
 
-    fun place(spec: BusTerminalSpec, ctx: TerminalBuildContext) {
+    fun place(spec: BusTerminalSpec, ctx: TerminalBuildContext, appContext: android.content.Context? = null) {
         val yaw = spec.orientationYawRad
         val c = cos(yaw)
         val s = sin(yaw)
         for (id in modelIds) {
-            ctx.registerModel(TerminalMeshLoader.getModel(id))
+            ctx.registerModel(TerminalMeshLoader.getModel(id, appContext))
             ctx.place(id, spec.entryPoint.x, spec.entryPoint.z, yawRad = yaw, baseY = spec.entryPoint.y)
         }
         for ((index, part) in colliders.withIndex()) {

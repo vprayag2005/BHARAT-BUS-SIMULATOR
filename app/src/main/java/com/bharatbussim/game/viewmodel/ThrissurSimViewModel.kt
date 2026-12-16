@@ -25,8 +25,6 @@ import com.bharatbussim.game.model.TerminalRoutePathfinder
 import com.bharatbussim.game.model.ThrissurCollisionSystem
 import com.bharatbussim.game.model.ThrissurOsmRoad
 import com.bharatbussim.game.model.ThrissurRoadRepository
-import com.bharatbussim.game.model.ThrissurTrafficSystem
-import com.bharatbussim.game.model.TrafficMeshLoader
 import com.bharatbussim.game.model.TrafficSignalAspect
 import com.bharatbussim.game.model.TransmissionGear
 import com.bharatbussim.game.model.Vec3
@@ -416,20 +414,7 @@ class ThrissurSimViewModel : ViewModel() {
                     val buildingObbs = ArrayList<ObbObstacleInput>(stage1.worldPlacement.buildingObbs.size + 32)
                     buildingObbs.addAll(stage1.worldPlacement.buildingObbs)
                     val treeCircles = stage1.worldPlacement.colliders
-                    val rawSignPosts = getRoadSignPostColliders(loaded)
-                    val signPostCircles = ArrayList<CircleObstacleInput>(rawSignPosts.size + 16)
-                    for (i in 0 until rawSignPosts.size) {
-                        val p = rawSignPosts[i]
-                        signPostCircles.add(
-                            CircleObstacleInput(
-                                cx = p.first,
-                                cz = p.second,
-                                radius = p.third,
-                                material = ImpactMaterial.METAL_SIGN_POLE,
-                                label = "Direction Signboard"
-                            )
-                        )
-                    }
+                    val signPostCircles = ArrayList<CircleObstacleInput>(16)
                     ThrissurFuelStationSystem.appendFuelStationColliders(
                         buildingObbs = buildingObbs,
                         signPostCircles = signPostCircles
@@ -446,7 +431,6 @@ class ThrissurSimViewModel : ViewModel() {
                     )
                 }
 
-                ThrissurTrafficSystem.clearVehiclesNear(pos, 32f)
                 val heading = if (startFrame != null) {
                     atan2(startFrame.tangent.x, startFrame.tangent.z)
                 } else {
@@ -936,11 +920,6 @@ class ThrissurSimViewModel : ViewModel() {
             val rxCol = colRes.resolvedPos.x
             val rzCol = colRes.resolvedPos.z
             newPos = Vec3(rxCol, ShoranurRailwaySystem.computeRoadSurfaceY(rxCol, rzCol), rzCol)
-            val actualMovedM = hypot(newPos.x - s.busPos.x, newPos.z - s.busPos.z)
-            if (colRes.material == ImpactMaterial.TRAFFIC_VEHICLE && actualMovedM < 0.04f && smoothedThrottle > 0.35f) {
-                // Prevent a wedged AI vehicle from permanently deadlocking the player bus under throttle
-                ThrissurTrafficSystem.clearVehiclesNear(newPos, 11.5f)
-            }
             val nx = colRes.normalX
             val nz = colRes.normalZ
             val vn = vx * nx + vz * nz
@@ -970,6 +949,7 @@ class ThrissurSimViewModel : ViewModel() {
                     smoothedYawRate *= if (isKerb) 0.80f else 0.65f
                 }
                 // Clamp speedMps to actual displacement achieved so speedometer never climbs while physically blocked
+                val actualMovedM = hypot(rxCol - s.busPos.x, rzCol - s.busPos.z)
                 val maxAchievedSpeedMps = (actualMovedM / dt) + 0.35f
                 speedMps = speedMps.coerceIn(-maxAchievedSpeedMps, maxAchievedSpeedMps)
 
@@ -1391,26 +1371,7 @@ class ThrissurSimViewModel : ViewModel() {
             }
         }
 
-        // 4I. Real-Time District AI Road Traffic + Paliyekkara/Nattika Toll Queues + Muthuvara LC-14 Railway Gate Blocks
-        val trafficAiStartNs = System.nanoTime()
-        val trafficTelemetry = ThrissurTrafficSystem.step(
-            dt = dt,
-            simTimeSec = simTimeAccumulator,
-            roads = s.roads,
-            playerPos = newPos,
-            playerHeadingRad = newHeading,
-            manikandanalSignal = curSignalAspect,
-            muthuvaraLcPhase = nextMuthuvaraLcPhase,
-            muthuvaraLcBarrierClosedFrac = nextMuthuvaraLcBarrierClosedFrac,
-            playerPaliyekkaraLane = paliyekkaraTollActiveLane,
-            playerPaliyekkaraOpenFrac = nextPaliyekkaraTollBarrierFrac,
-            playerNattikaLane = nattikaTollActiveLane,
-            playerNattikaOpenFrac = nextNattikaTollBarrierFrac
-        )
-        val trafficAiMs = (System.nanoTime() - trafficAiStartNs) * 1e-6f
-        if (collisionBannerHoldSec <= 0f && trafficTelemetry.activeBlockBanner != null && newBanner == s.statusBanner) {
-            newBanner = trafficTelemetry.activeBlockBanner
-        }
+        val trafficAiMs = 0f
 
         val nearManikandanal = hypot(newPos.x - 20.9f, newPos.z - (-63.0f)) < 26f
         if (nearManikandanal || lastRoadScanX.isNaN() || (moveDx * moveDx + moveDz * moveDz) >= 9.0f) {
@@ -3693,7 +3654,6 @@ class ThrissurSimViewModel : ViewModel() {
         smoothedThrottle = 0f
         smoothedBrake = 0f
         smoothedDisplayRpm = if (s.engineRunning) 650f else 0f
-        ThrissurTrafficSystem.clearVehiclesNear(entryPos, 38f)
         _uiState.update { current ->
             val updated = current.copy(
                 activeRoadIndex = entryRoadIdx,
@@ -3825,7 +3785,6 @@ class ThrissurSimViewModel : ViewModel() {
         smoothedThrottle = 0f
         smoothedBrake = 0f
         smoothedDisplayRpm = if (s.engineRunning) 650f else 0f
-        ThrissurTrafficSystem.clearVehiclesNear(spawnPos, 32f)
         _uiState.update { current ->
             val updated = current.copy(
                 activeRoadIndex = index,
@@ -4196,7 +4155,6 @@ class ThrissurSimViewModel : ViewModel() {
         smoothedThrottle = 0f
         smoothedBrake = 0f
         smoothedDisplayRpm = if (s.engineRunning) 650f else 0f
-        ThrissurTrafficSystem.clearVehiclesNear(spec.pos)
         _uiState.update { current ->
             val updated = current.copy(
                 activeRoadIndex = roadIdx,
@@ -5096,7 +5054,7 @@ class ThrissurSimViewModel : ViewModel() {
                         playStaticPcmTrack(cachedTreeHitPcm, 22050, 320L, volume = vol * 0.65f)
                     ImpactMaterial.TREE_WOOD ->
                         playStaticPcmTrack(cachedTreeHitPcm, 22050, 460L, volume = vol)
-                    ImpactMaterial.METAL_SIGN_POLE, ImpactMaterial.TRAFFIC_VEHICLE ->
+                    ImpactMaterial.METAL_SIGN_POLE ->
                         playStaticPcmTrack(cachedMetalPoleHitPcm, 22050, 480L, volume = vol)
                 }
             } catch (_: Throwable) {

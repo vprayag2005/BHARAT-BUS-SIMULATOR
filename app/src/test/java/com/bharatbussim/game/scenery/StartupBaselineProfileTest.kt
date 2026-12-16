@@ -6,7 +6,6 @@ import com.bharatbussim.game.model.ImpactMaterial
 import com.bharatbussim.game.model.ObbObstacleInput
 import com.bharatbussim.game.model.ThrissurCollisionSystem
 import com.bharatbussim.game.model.ThrissurRoadRepository
-import com.bharatbussim.game.model.ThrissurTrafficSystem
 import com.bharatbussim.game.scenery.buildings.BuildingAtlasLayers
 import com.bharatbussim.game.scenery.buildings.KeralaBuildingMeshGenerator
 import com.bharatbussim.game.scenery.buildings.KeralaZone1KitBuilder
@@ -200,10 +199,7 @@ class StartupBaselineProfileTest {
             )
         }
 
-        // 8. AI traffic system init
-        StartupProfiler.measure("cpu_ai_traffic_init", StartupProfiler.Category.CPU) {
-            ThrissurTrafficSystem.initializeForRoads(roads)
-        }
+        // 8. AI traffic system removed
 
         // 9. Pure-Kotlin Bark PBR FBM + Sobel + Mipmap + ETC2 Compression (7x1024 Albedo + 7x1024 PBR)
         val barkArrays = StartupProfiler.measure("cpu_bark_1024_fbm_sobel_etc2_14layers", StartupProfiler.Category.CPU) {

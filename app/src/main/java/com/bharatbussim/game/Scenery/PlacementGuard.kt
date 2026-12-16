@@ -259,7 +259,7 @@ object PlacementGuard {
                     !context.modelId.contains("wire"))
             )
         val groundHalfX = when (type) {
-            PlacementCategory.TREE -> min(footprint.halfX, 0.30f)
+            PlacementCategory.TREE -> min(footprint.halfX, 0.55f)
             PlacementCategory.POLE_LIGHT_SIGN -> if (isBulkyGroundProp) min(footprint.halfX, 0.85f) else min(footprint.halfX, 0.22f)
             PlacementCategory.GROUND_CLUTTER_DECAL -> min(footprint.halfX, 0.70f)
             PlacementCategory.WALL_FENCE -> (footprint.halfX - 0.10f).coerceAtLeast(0.15f)
@@ -269,7 +269,7 @@ object PlacementGuard {
             else -> footprint.halfX
         }
         val groundHalfZ = when (type) {
-            PlacementCategory.TREE -> min(footprint.halfZ, 0.30f)
+            PlacementCategory.TREE -> min(footprint.halfZ, 0.55f)
             PlacementCategory.POLE_LIGHT_SIGN -> if (isBulkyGroundProp) min(footprint.halfZ, 0.85f) else min(footprint.halfZ, 0.22f)
             PlacementCategory.GROUND_CLUTTER_DECAL -> min(footprint.halfZ, 0.70f)
             PlacementCategory.WALL_FENCE -> min(footprint.halfZ, 0.15f)
@@ -304,7 +304,7 @@ object PlacementGuard {
             }
         }
 
-        // 3. Check Tiled Platform + Drain + Kerb (zero buildings, shops, stalls, poles, signs, shelters, walls, trees, or clutter on platforms!)
+        // 3. Check Tiled Platform + Drain + Kerb + Signboard Island + Bellmouth Corner Platforms + Turnaround Wrap Platforms
         val platPen = reservation.polygonOverlap(enrichedFootprint, ReservationZone.PLATFORM)
         if (platPen > 0.0f) {
             return handleViolation(
@@ -317,18 +317,84 @@ object PlacementGuard {
             )
         }
 
-        // 4. Check Junction Bellmouths & Sight Triangles (nothing taller than 0.90m inside junction throat/sight triangle)
-        if (height > RoadReservation.SIGHT_TRIANGLE_MAX_HEIGHT_M &&
-            type != PlacementCategory.VEHICLE &&
-            !context.modelId.contains("signal")
-        ) {
-            val juncSd = reservation.signedDistance(enrichedFootprint.cx, enrichedFootprint.cz, ReservationZone.JUNCTION)
-            if (juncSd < 0.0f) {
+        // 3B. Check Median & Turnaround Central Islands (only whitelisted median_ props are permitted here)
+        val medPen = reservation.polygonOverlap(enrichedFootprint, ReservationZone.MEDIAN_ISLAND)
+        if (medPen > 0.0f) {
+            return handleViolation(
+                type = type,
+                footprint = enrichedFootprint,
+                zone = ReservationZone.MEDIAN_ISLAND,
+                penetrationM = medPen,
+                context = context,
+                reservation = reservation
+            )
+        }
+
+        // 3C. Check Bus-Stop Bays (forbidden for non-shelter, non-vehicle objects)
+        if (type != PlacementCategory.BUS_SHELTER && type != PlacementCategory.VEHICLE) {
+            val bayPen = reservation.polygonOverlap(enrichedFootprint, ReservationZone.BUS_STOP_BAY)
+            if (bayPen > 0.0f) {
+                return handleViolation(
+                    type = type,
+                    footprint = enrichedFootprint,
+                    zone = ReservationZone.BUS_STOP_BAY,
+                    penetrationM = bayPen,
+                    context = context,
+                    reservation = reservation
+                )
+            }
+        }
+
+        // 3D. Check Bus Terminal Compounds (only whitelisted term_ infrastructure is permitted inside terminal plots)
+        val termMarginM = if (type == PlacementCategory.TREE || isBulkyGroundProp ||
+            type == PlacementCategory.BUILDING_SHOP || type == PlacementCategory.SMALL_STALL_HUT
+        ) 1.25f else 0.75f
+        if (isObbInsideAnyTerminalPlot(enrichedFootprint, marginM = termMarginM)) {
+            return handleViolation(
+                type = type,
+                footprint = enrichedFootprint,
+                zone = ReservationZone.PLATFORM,
+                penetrationM = 0.50f,
+                context = context.copy(allowAdjust = false),
+                reservation = reservation
+            )
+        }
+
+        // 4. Check Junction Bellmouths, Corner Islands & Sight Triangles (all non-vehicle, non-signal assets)
+        if (type != PlacementCategory.VEHICLE && !context.modelId.contains("signal")) {
+            val juncPen = reservation.polygonOverlap(enrichedFootprint, ReservationZone.JUNCTION)
+            if (juncPen > 0.0f) {
                 return handleViolation(
                     type = type,
                     footprint = enrichedFootprint,
                     zone = ReservationZone.JUNCTION,
-                    penetrationM = -juncSd,
+                    penetrationM = juncPen,
+                    context = context,
+                    reservation = reservation
+                )
+            }
+        }
+
+        // 4B. Keep trees and bulky ground furniture (garbage bins, signs) clear of outer road border skirts & cramped corner aprons
+        if (type == PlacementCategory.TREE || isBulkyGroundProp) {
+            val sdPlat = reservation.signedDistance(enrichedFootprint.cx, enrichedFootprint.cz, ReservationZone.PLATFORM)
+            if (sdPlat < 0.55f) {
+                return handleViolation(
+                    type = type,
+                    footprint = enrichedFootprint,
+                    zone = ReservationZone.PLATFORM,
+                    penetrationM = (0.55f - sdPlat).coerceAtLeast(0.05f),
+                    context = context,
+                    reservation = reservation
+                )
+            }
+            val sdJunc = reservation.signedDistance(enrichedFootprint.cx, enrichedFootprint.cz, ReservationZone.JUNCTION)
+            if (sdJunc < 0.75f) {
+                return handleViolation(
+                    type = type,
+                    footprint = enrichedFootprint,
+                    zone = ReservationZone.JUNCTION,
+                    penetrationM = (0.75f - sdJunc).coerceAtLeast(0.05f),
                     context = context,
                     reservation = reservation
                 )
@@ -340,13 +406,13 @@ object PlacementGuard {
             type == PlacementCategory.SMALL_STALL_HUT ||
             type == PlacementCategory.WALL_FENCE
         ) {
-            val endSd = reservation.signedDistance(enrichedFootprint.cx, enrichedFootprint.cz, ReservationZone.ROAD_END)
-            if (endSd < 0.0f) {
+            val endPen = reservation.polygonOverlap(enrichedFootprint, ReservationZone.ROAD_END)
+            if (endPen > 0.0f) {
                 return handleViolation(
                     type = type,
                     footprint = enrichedFootprint,
                     zone = ReservationZone.ROAD_END,
-                    penetrationM = -endSd,
+                    penetrationM = endPen,
                     context = context,
                     reservation = reservation
                 )
@@ -355,6 +421,22 @@ object PlacementGuard {
 
         acceptedByCategory.computeIfAbsent(type) { AtomicInteger(0) }.incrementAndGet()
         return PlacementDecision.Accepted()
+    }
+
+    private fun isObbInsideAnyTerminalPlot(obb: ReservationFootprintObb, marginM: Float): Boolean {
+        val hx = obb.totalHalfX
+        val hz = obb.totalHalfZ
+        val c = obb.cosYaw
+        val s = obb.sinYaw
+        if (BusTerminalRegistry.isInsideAnyTerminalPlot(obb.cx, obb.cz, marginM)) return true
+        for (sx in floatArrayOf(-hx, hx)) {
+            for (sz in floatArrayOf(-hz, hz)) {
+                val wx = obb.cx + sx * c - sz * s
+                val wz = obb.cz + sx * s + sz * c
+                if (BusTerminalRegistry.isInsideAnyTerminalPlot(wx, wz, marginM)) return true
+            }
+        }
+        return false
     }
 
     private fun checkWhitelist(
@@ -368,9 +450,9 @@ object PlacementGuard {
         if (m.startsWith("term_")) {
             return "WL_TERMINAL_COMPOUND_AND_BAYS"
         }
-        // Attached upper-floor shopfront fascia signs & rooftop cinema hoardings mounted on accepted buildings (>= 2.60m high)
-        if ((m.startsWith("sign_fascia_") || m.startsWith("sign_hoarding_") || m.startsWith("sign_bus_board_")) &&
-            footprint.baseY >= 2.60f
+        // Attached upper-floor shopfront fascia signs & rooftop cinema hoardings mounted on accepted buildings
+        if ((m.startsWith("sign_fascia_") && footprint.baseY >= 2.00f) ||
+            ((m.startsWith("sign_hoarding_") || m.startsWith("sign_bus_board_")) && footprint.baseY >= 2.60f)
         ) {
             return "WL_UPPER_FLOOR_ATTACHED_SIGNAGE"
         }
@@ -406,6 +488,7 @@ object PlacementGuard {
         val canAdjustViolation = context.allowAdjust &&
             zone != ReservationZone.JUNCTION &&
             zone != ReservationZone.ROAD_END &&
+            zone != ReservationZone.MEDIAN_ISLAND &&
             !reservation.pointInZone(footprint.cx, footprint.cz, ReservationZone.JUNCTION)
         if (canAdjustViolation) {
             val useFurniture = type == PlacementCategory.POLE_LIGHT_SIGN || type == PlacementCategory.BUS_SHELTER
@@ -425,8 +508,24 @@ object PlacementGuard {
             val stillInCw = reservation.polygonOverlap(testObb, ReservationZone.CARRIAGEWAY) > 0.0f
             val stillInPlat = reservation.polygonOverlap(testObb, ReservationZone.PLATFORM) > 0.0f
             val stillInJunc = reservation.polygonOverlap(testObb, ReservationZone.JUNCTION) > 0.0f
+            val stillInMedian = reservation.polygonOverlap(testObb, ReservationZone.MEDIAN_ISLAND) > 0.0f
+            val stillInBay = type != PlacementCategory.BUS_SHELTER &&
+                reservation.polygonOverlap(testObb, ReservationZone.BUS_STOP_BAY) > 0.0f
+            val stillInTerm = isObbInsideAnyTerminalPlot(
+                testObb,
+                marginM = if (type == PlacementCategory.TREE || type == PlacementCategory.BUILDING_SHOP ||
+                    type == PlacementCategory.SMALL_STALL_HUT || context.modelId.contains("garbage_bin")
+                ) 1.25f else 0.75f
+            )
+            val stillInSkirt = (type == PlacementCategory.TREE || context.modelId.contains("garbage_bin")) &&
+                (reservation.signedDistance(testObb.cx, testObb.cz, ReservationZone.PLATFORM) < 0.55f ||
+                    reservation.signedDistance(testObb.cx, testObb.cz, ReservationZone.JUNCTION) < 0.75f)
+            val stillInRoadEnd = (type == PlacementCategory.BUILDING_SHOP ||
+                type == PlacementCategory.SMALL_STALL_HUT ||
+                type == PlacementCategory.WALL_FENCE) &&
+                reservation.polygonOverlap(testObb, ReservationZone.ROAD_END) > 0.0f
 
-            if (!stillInCw && !stillInPlat && !stillInJunc) {
+            if (!stillInCw && !stillInPlat && !stillInJunc && !stillInMedian && !stillInBay && !stillInTerm && !stillInSkirt && !stillInRoadEnd) {
                 adjustedByCategory.computeIfAbsent(type) { AtomicInteger(0) }.incrementAndGet()
                 recordSample(
                     systemName = context.systemName,

@@ -72,7 +72,7 @@ internal object KeralaWorldSceneryProvider : SceneryContentProvider {
         val treesOnly: Boolean = false
     )
 
-    fun getAllModelAssets(): Map<String, SceneryModelAsset> {
+    fun getAllModelAssets(context: Context? = null): Map<String, SceneryModelAsset> {
         cachedAssets?.let { return it }
         synchronized(this) {
             cachedAssets?.let { return it }
@@ -87,7 +87,7 @@ internal object KeralaWorldSceneryProvider : SceneryContentProvider {
             merged.putAll(KeralaPropsMeshGenerator.buildAllPropModels())
             merged.putAll(KeralaScenerySignBaker.buildAllSignModels())
             runCatching {
-                merged.putAll(BusTerminalsWorldProvider.buildAllTerminalModels())
+                merged.putAll(BusTerminalsWorldProvider.buildAllTerminalModels(context))
             }.onFailure { t ->
                 runCatching { android.util.Log.e("KeralaWorldScenery", "Terminal models unavailable; continuing without compiled terminal .bin meshes", t) }
             }
@@ -102,7 +102,7 @@ internal object KeralaWorldSceneryProvider : SceneryContentProvider {
     fun loadOrBuildWithCache(context: Context?, roads: List<ThrissurOsmRoad>): WorldPlacement {
         cachedWorld?.let { if (it.roads === roads) return it }
         if (roads.isEmpty()) {
-            return WorldPlacement(roads, SceneryContentBundle(getAllModelAssets(), emptyList()), emptyList(), emptyList())
+            return WorldPlacement(roads, SceneryContentBundle(getAllModelAssets(context), emptyList()), emptyList(), emptyList())
         }
         if (StartupBinaryCache.isEnabled) {
             val hash = WorldBakeSerializer.computeWorldSceneryInputHash(context, includeTerminalBin = true)
@@ -114,7 +114,8 @@ internal object KeralaWorldSceneryProvider : SceneryContentProvider {
             )
             if (payload != null) {
                 val baked = runCatching { WorldBakeSerializer.deserializeWorldScenery(payload) }.getOrNull()
-                if (baked != null && baked.instances.isNotEmpty() && baked.assets.isNotEmpty()) {
+                val hasCompiledTerminals = baked != null && baked.assets.containsKey("term_sakthan_building_v2")
+                if (baked != null && hasCompiledTerminals && baked.instances.isNotEmpty() && baked.assets.isNotEmpty()) {
                     synchronized(this) {
                         cachedAssets = baked.assets
                         val wp = WorldPlacement(
@@ -129,7 +130,7 @@ internal object KeralaWorldSceneryProvider : SceneryContentProvider {
                     }
                 }
             }
-            val built = resolveWorld(roads)
+            val built = resolveWorld(roads, context)
             runCatching {
                 WorldBakeSerializer.writeWorldSceneryToCache(
                     context = context,
@@ -144,15 +145,15 @@ internal object KeralaWorldSceneryProvider : SceneryContentProvider {
             }
             return built
         }
-        return resolveWorld(roads)
+        return resolveWorld(roads, context)
     }
 
-    private fun resolveWorld(roads: List<ThrissurOsmRoad>): WorldPlacement {
+    private fun resolveWorld(roads: List<ThrissurOsmRoad>, context: Context? = null): WorldPlacement {
         cachedWorld?.let { if (it.roads === roads) return it }
         synchronized(this) {
             cachedWorld?.let { if (it.roads === roads) return it }
 
-            val allAssets = getAllModelAssets()
+            val allAssets = getAllModelAssets(context)
             if (roads.isEmpty()) {
                 return WorldPlacement(roads, SceneryContentBundle(allAssets, emptyList()), emptyList(), emptyList())
             }
@@ -161,7 +162,7 @@ internal object KeralaWorldSceneryProvider : SceneryContentProvider {
             val treeCorridor = KeralaTreeCorridorProvider.buildContent(roads)
             val landUse = KeralaRoadLandUseMap.buildOrGet(roads)
             val terminalsWorld = runCatching {
-                BusTerminalsWorldProvider.ensureBuilt()
+                BusTerminalsWorldProvider.ensureBuilt(context)
             }.onFailure { t ->
                 runCatching { android.util.Log.e("KeralaWorldScenery", "Terminal world bundle unavailable; continuing without compiled terminal .bin instances", t) }
             }.getOrElse {
@@ -193,6 +194,7 @@ internal object KeralaWorldSceneryProvider : SceneryContentProvider {
 
             for (i in 0 until townPlacement.instances.size) {
                 val inst = townPlacement.instances[i]
+                if (inst.modelId.startsWith("sign_board_L") || inst.modelId.startsWith("sign_banner_L")) continue
                 val inInnerMaidan = hypot(inst.cx - 3.1f, inst.cz - 18.0f) < 56f
                 if (inst.modelId.startsWith("tree_") || inst.modelId.startsWith("flora_far_")) {
                     if (KuthiranTunnelEnvironmentSystem.ownsApproachLandscape(inst.cx, inst.cz)) continue
@@ -308,9 +310,9 @@ internal object KeralaWorldSceneryProvider : SceneryContentProvider {
                 val inst = combined[i]
                 val asset = allAssets[inst.modelId]
                 val cat = PlacementGuard.classifyModel(inst.modelId)
-                val isAttachedUpperSign = (inst.modelId.startsWith("sign_fascia_") ||
-                    inst.modelId.startsWith("sign_hoarding_") ||
-                    inst.modelId.startsWith("sign_bus_board_")) && inst.baseY >= 2.60f
+                val isAttachedUpperSign = (inst.modelId.startsWith("sign_fascia_") && inst.baseY >= 2.00f) ||
+                    ((inst.modelId.startsWith("sign_hoarding_") || inst.modelId.startsWith("sign_bus_board_")) &&
+                        inst.baseY >= 2.60f)
 
                 if (isAttachedUpperSign) {
                     val pOld = lastParentOld
@@ -439,6 +441,8 @@ internal object KeralaWorldSceneryProvider : SceneryContentProvider {
                 propAndTreeColliders = filteredColliders,
                 reservation = reservation
             )
+
+            purgeBuildingOverlappingWalls(filteredCombined, filteredObbs, filteredColliders, allAssets)
 
             KeralaRoadsideCoverageAnalyser.invalidateCache()
 
@@ -656,6 +660,547 @@ internal object KeralaWorldSceneryProvider : SceneryContentProvider {
             }
         }
         return true
+    }
+
+    internal data class LocalMeshBounds2D(
+        val minX: Float,
+        val maxX: Float,
+        val minZ: Float,
+        val maxZ: Float
+    )
+
+    internal fun computeExactMeshBoundsMap(assets: Map<String, SceneryModelAsset>): HashMap<String, LocalMeshBounds2D> {
+        val out = HashMap<String, LocalMeshBounds2D>(assets.size)
+        for ((id, asset) in assets) {
+            val lod = asset.lod0
+            val verts = lod.vertices
+            val vCount = lod.vertexCount
+            if (vCount <= 0 || verts.isEmpty()) {
+                out[id] = LocalMeshBounds2D(-asset.halfX, asset.halfX, -asset.halfZ, asset.halfZ)
+                continue
+            }
+            val stride = verts.size / vCount
+            if (stride < 3) {
+                out[id] = LocalMeshBounds2D(-asset.halfX, asset.halfX, -asset.halfZ, asset.halfZ)
+                continue
+            }
+            var minX = Float.POSITIVE_INFINITY
+            var maxX = Float.NEGATIVE_INFINITY
+            var minZ = Float.POSITIVE_INFINITY
+            var maxZ = Float.NEGATIVE_INFINITY
+            var i = 0
+            while (i + 2 < verts.size) {
+                val vx = verts[i]
+                val vz = verts[i + 2]
+                if (vx < minX) minX = vx
+                if (vx > maxX) maxX = vx
+                if (vz < minZ) minZ = vz
+                if (vz > maxZ) maxZ = vz
+                i += stride
+            }
+            out[id] = if (minX.isFinite() && maxX.isFinite() && minZ.isFinite() && maxZ.isFinite()) {
+                LocalMeshBounds2D(
+                    minX = minOf(minX, -asset.halfX),
+                    maxX = maxOf(maxX, asset.halfX),
+                    minZ = minOf(minZ, -asset.halfZ),
+                    maxZ = maxOf(maxZ, asset.halfZ)
+                )
+            } else {
+                LocalMeshBounds2D(-asset.halfX, asset.halfX, -asset.halfZ, asset.halfZ)
+            }
+        }
+        return out
+    }
+
+    internal fun isBuildingOrStructureModel(modelId: String): Boolean {
+        if (modelId == KeralaPropsMeshGenerator.MODEL_STREET_PARTY_WALL ||
+            modelId == KeralaPropsMeshGenerator.MODEL_COMPOUND_WALL_GATE
+        ) return false
+        return modelId.startsWith("bldg_") ||
+            modelId.startsWith("prop_bus_stop_shelter") ||
+            modelId.startsWith("prop_market_") ||
+            modelId.startsWith("prop_wayside_shrine") ||
+            modelId.startsWith("prop_kseb_transformer") ||
+            (modelId.startsWith("term_") && !modelId.contains("apron") &&
+                !modelId.contains("compound_wall") && !modelId.contains("street_light")) ||
+            ((modelId.startsWith("z1_") || modelId.startsWith("z2_") || modelId.startsWith("z3_") ||
+                modelId.startsWith("z4_") || modelId.startsWith("z5_")) &&
+                !modelId.contains("bollard") && !modelId.contains("lamp") && !modelId.contains("bench") &&
+                !modelId.contains("aalthara") && !modelId.contains("chuttumathil") && !modelId.contains("wall") &&
+                !modelId.contains("tree") && !modelId.contains("sign") && !modelId.contains("post"))
+    }
+
+    internal fun isResidentialHomesteadModel(modelId: String): Boolean =
+        modelId.startsWith("bldg_homestead_") || modelId.startsWith("bldg_gulf_house_")
+
+    private data class VertexBounds3D(
+        val minX: Float,
+        val maxX: Float,
+        val minY: Float,
+        val maxY: Float,
+        val minZ: Float,
+        val maxZ: Float
+    )
+
+    private fun computeTrueVertexBoundsMap(assets: Map<String, SceneryModelAsset>): HashMap<String, VertexBounds3D> {
+        val out = HashMap<String, VertexBounds3D>(assets.size)
+        for ((id, asset) in assets) {
+            val lod = asset.lod0
+            val verts = lod.vertices
+            val vCount = lod.vertexCount
+            if (vCount <= 0 || verts.isEmpty()) {
+                out[id] = VertexBounds3D(-asset.halfX, asset.halfX, 0f, asset.heightY, -asset.halfZ, asset.halfZ)
+                continue
+            }
+            val stride = verts.size / vCount
+            if (stride < 3) {
+                out[id] = VertexBounds3D(-asset.halfX, asset.halfX, 0f, asset.heightY, -asset.halfZ, asset.halfZ)
+                continue
+            }
+            var minX = Float.POSITIVE_INFINITY; var maxX = Float.NEGATIVE_INFINITY
+            var minY = Float.POSITIVE_INFINITY; var maxY = Float.NEGATIVE_INFINITY
+            var minZ = Float.POSITIVE_INFINITY; var maxZ = Float.NEGATIVE_INFINITY
+            var i = 0
+            while (i + 2 < verts.size) {
+                val vx = verts[i]; val vy = verts[i + 1]; val vz = verts[i + 2]
+                if (vx < minX) minX = vx; if (vx > maxX) maxX = vx
+                if (vy < minY) minY = vy; if (vy > maxY) maxY = vy
+                if (vz < minZ) minZ = vz; if (vz > maxZ) maxZ = vz
+                i += stride
+            }
+            out[id] = if (minX.isFinite() && maxX.isFinite() && minZ.isFinite() && maxZ.isFinite()) {
+                VertexBounds3D(minX, maxX, minY, maxY, minZ, maxZ)
+            } else {
+                VertexBounds3D(-asset.halfX, asset.halfX, 0f, asset.heightY, -asset.halfZ, asset.halfZ)
+            }
+        }
+        return out
+    }
+
+    private fun isZoneKitNonBuildingSlabOrHoarding(modelId: String): Boolean =
+        modelId == KeralaZone2KitBuilder.MODEL_KUTHIRAN_LATERITE_SLOPE ||
+            modelId == KeralaZone2KitBuilder.MODEL_KUTHIRAN_ROCK_CUT ||
+            modelId == KeralaZone3KitBuilder.MODEL_NH544_FLEX_HOARDING ||
+            modelId == KeralaZone3KitBuilder.MODEL_OLLUR_ROB_WINGWALL ||
+            modelId == KeralaZone3KitBuilder.MODEL_RIVER_REVETMENT ||
+            modelId == KeralaZone4KitBuilder.MODEL_KOLE_PADDY_FLOODED ||
+            modelId == KeralaZone4KitBuilder.MODEL_KOLE_PADDY_SPROUT_LUSH ||
+            modelId == KeralaZone4KitBuilder.MODEL_KOLE_PADDY_GOLDEN ||
+            modelId == KeralaZone5KitBuilder.MODEL_CVK_SEAWALL_BOATS_NETS
+
+    private fun isZoneKitStructuralBuilding(modelId: String): Boolean {
+        if (isZoneKitNonBuildingSlabOrHoarding(modelId)) return false
+        return (modelId.startsWith("z1_") || modelId.startsWith("z2_") || modelId.startsWith("z3_") ||
+            modelId.startsWith("z4_") || modelId.startsWith("z5_")) &&
+            !modelId.contains("bollard") && !modelId.contains("lamp") && !modelId.contains("bench") &&
+            !modelId.contains("aalthara") && !modelId.contains("chuttumathil") && !modelId.contains("wall") &&
+            !modelId.contains("tree") && !modelId.contains("sign") && !modelId.contains("post") &&
+            !modelId.contains("island") && !modelId.contains("highmast") && !modelId.contains("boulder") &&
+            !modelId.contains("culvert") && !modelId.contains("track") && !modelId.contains("gantry") &&
+            !modelId.contains("vallam") && !modelId.contains("lorry") && !modelId.contains("bridge") &&
+            !modelId.contains("net") && !modelId.contains("quay") && !modelId.contains("kodimaram") &&
+            !modelId.contains("deepastambham")
+    }
+
+    private data class WorldBox3D(
+        val cx: Float,
+        val cz: Float,
+        val cosYaw: Float,
+        val sinYaw: Float,
+        val hx: Float,
+        val hz: Float,
+        val minY: Float,
+        val maxY: Float,
+        val instIndex: Int,
+        val modelId: String
+    )
+
+    private fun purgeBuildingOverlappingWalls(
+        instances: MutableList<SceneryInstance>,
+        buildingObbs: MutableList<ObbObstacleInput>,
+        colliders: MutableList<CircleObstacleInput>,
+        assets: Map<String, SceneryModelAsset>
+    ) {
+        val exactBounds = computeExactMeshBoundsMap(assets)
+        val trueBounds = computeTrueVertexBoundsMap(assets)
+
+        fun worldBoxOf(inst: SceneryInstance, idx: Int): WorldBox3D {
+            val tb = trueBounds[inst.modelId]
+            val sx = inst.scale * inst.staticWidthScale
+            val sz = inst.scale
+            val minX = if (tb != null) tb.minX * sx else -inst.halfX
+            val maxX = if (tb != null) tb.maxX * sx else inst.halfX
+            val minZ = if (tb != null) tb.minZ * sz else -inst.halfZ
+            val maxZ = if (tb != null) tb.maxZ * sz else inst.halfZ
+            val lcx = (minX + maxX) * 0.5f
+            val lcz = (minZ + maxZ) * 0.5f
+            val hx = ((maxX - minX) * 0.5f).coerceAtLeast(0.05f)
+            val hz = ((maxZ - minZ) * 0.5f).coerceAtLeast(0.05f)
+            val c = cos(inst.yawRad)
+            val s = sin(inst.yawRad)
+            val wcx = inst.cx + lcx * c - lcz * s
+            val wcz = inst.cz + lcx * s + lcz * c
+            val minY = inst.baseY + (tb?.minY ?: 0f) * inst.scale
+            val maxY = inst.baseY + (tb?.maxY ?: 3.0f) * inst.scale
+            return WorldBox3D(wcx, wcz, c, s, hx, hz, minY, maxY, idx, inst.modelId)
+        }
+
+        fun worldExactBoxOf(inst: SceneryInstance, idx: Int): WorldBox3D {
+            val eb = exactBounds[inst.modelId]
+            val tb = trueBounds[inst.modelId]
+            val sx = inst.scale * inst.staticWidthScale
+            val sz = inst.scale
+            val minX = if (eb != null) eb.minX * sx else -inst.halfX
+            val maxX = if (eb != null) eb.maxX * sx else inst.halfX
+            val minZ = if (eb != null) eb.minZ * sz else -inst.halfZ
+            val maxZ = if (eb != null) eb.maxZ * sz else inst.halfZ
+            val lcx = (minX + maxX) * 0.5f
+            val lcz = (minZ + maxZ) * 0.5f
+            val hx = ((maxX - minX) * 0.5f).coerceAtLeast(0.05f)
+            val hz = ((maxZ - minZ) * 0.5f).coerceAtLeast(0.05f)
+            val c = cos(inst.yawRad)
+            val s = sin(inst.yawRad)
+            val wcx = inst.cx + lcx * c - lcz * s
+            val wcz = inst.cz + lcx * s + lcz * c
+            val minY = inst.baseY + (tb?.minY ?: 0f) * inst.scale
+            val maxY = inst.baseY + (tb?.maxY ?: (assets[inst.modelId]?.heightY ?: 3.0f)) * inst.scale
+            return WorldBox3D(wcx, wcz, c, s, hx, hz, minY, maxY, idx, inst.modelId)
+        }
+
+        val acceptedZoneKitExactGrid = HashMap<Long, ArrayList<WorldBox3D>>(512)
+        val acceptedBldgGrid = HashMap<Long, ArrayList<WorldBox3D>>(2048)
+        val acceptedBldgExactGrid = HashMap<Long, ArrayList<WorldBox3D>>(2048)
+        fun insertWorldBox(grid: HashMap<Long, ArrayList<WorldBox3D>>, b: WorldBox3D) {
+            val r = hypot(b.hx, b.hz) + 2.5f
+            val gx0 = floor((b.cx - r) * INV_BLDG_CELL).toInt()
+            val gx1 = floor((b.cx + r) * INV_BLDG_CELL).toInt()
+            val gz0 = floor((b.cz - r) * INV_BLDG_CELL).toInt()
+            val gz1 = floor((b.cz + r) * INV_BLDG_CELL).toInt()
+            for (gx in gx0..gx1) {
+                for (gz in gz0..gz1) {
+                    grid.getOrPut(packCell(gx, gz)) { ArrayList(6) }.add(b)
+                }
+            }
+        }
+
+        fun hitsWorldBoxGrid(
+            grid: HashMap<Long, ArrayList<WorldBox3D>>,
+            cx: Float, cz: Float, c: Float, s: Float, hx: Float, hz: Float, marginM: Float,
+            excludeIdx: Int = -1,
+            excludeNearRange: Int = 0
+        ): WorldBox3D? {
+            val r = hypot(hx, hz) + max(0f, marginM) + 2.5f
+            val gx0 = floor((cx - r) * INV_BLDG_CELL).toInt()
+            val gx1 = floor((cx + r) * INV_BLDG_CELL).toInt()
+            val gz0 = floor((cz - r) * INV_BLDG_CELL).toInt()
+            val gz1 = floor((cz + r) * INV_BLDG_CELL).toInt()
+            for (gx in gx0..gx1) {
+                for (gz in gz0..gz1) {
+                    val list = grid[packCell(gx, gz)] ?: continue
+                    for (j in 0 until list.size) {
+                        val o = list[j]
+                        if (excludeIdx >= 0 && kotlin.math.abs(o.instIndex - excludeIdx) <= excludeNearRange) continue
+                        if (KeralaGroundHeightSampler.obbsOverlap2D(
+                                cx, cz, c, s, hx, hz,
+                                o.cx, o.cz, o.cosYaw, o.sinYaw, o.hx, o.hz,
+                                marginM = marginM
+                            )
+                        ) return o
+                    }
+                }
+            }
+            return null
+        }
+
+        val removedIndices = BooleanArray(instances.size)
+        val removedPoints = ArrayList<Pair<Float, Float>>(256)
+        val removedHoardingCenters = ArrayList<Pair<Float, Float>>(16)
+        val removedBusShelterCenters = ArrayList<Pair<Float, Float>>(32)
+
+        // Pass 1: Lock in all curated Zone 1..5 structural buildings first (higher priority than generic shops)
+        for (i in 0 until instances.size) {
+            val inst = instances[i]
+            if (isZoneKitStructuralBuilding(inst.modelId)) {
+                insertWorldBox(acceptedZoneKitExactGrid, worldExactBoxOf(inst, i))
+                insertWorldBox(acceptedBldgGrid, worldBoxOf(inst, i))
+            }
+        }
+
+        // Pass 2: Accept all bldg_* that do NOT penetrate any curated Zone 1..5 building or another bldg_* body
+        val acceptedBldgOnlyGrid = HashMap<Long, ArrayList<WorldBox3D>>(2048)
+        for (i in 0 until instances.size) {
+            val inst = instances[i]
+            if (!inst.modelId.startsWith("bldg_")) continue
+            val wb = worldBoxOf(inst, i)
+            val wbe = worldExactBoxOf(inst, i)
+            val hitZoneKit = hitsWorldBoxGrid(acceptedZoneKitExactGrid, wbe.cx, wbe.cz, wbe.cosYaw, wbe.sinYaw, wbe.hx, wbe.hz, marginM = 0.05f)
+            val hitOtherBldg = hitZoneKit
+                ?: hitsWorldBoxGrid(acceptedBldgExactGrid, wbe.cx, wbe.cz, wbe.cosYaw, wbe.sinYaw, wbe.hx, wbe.hz, marginM = -0.55f)
+                ?: hitsWorldBoxGrid(acceptedBldgOnlyGrid, wb.cx, wb.cz, wb.cosYaw, wb.sinYaw, wb.hx, wb.hz, marginM = -0.45f)
+            if (hitOtherBldg != null) {
+                removedIndices[i] = true
+                removedPoints.add(inst.cx to inst.cz)
+                // Also drop immediately following attached fascia / rooftop hoarding signs belonging to this removed building
+                var k = i + 1
+                while (k < instances.size && k <= i + 4) {
+                    val nxt = instances[k]
+                    if ((nxt.modelId.startsWith("sign_fascia_") || nxt.modelId.startsWith("sign_hoarding_")) &&
+                        hypot(nxt.cx - inst.cx, nxt.cz - inst.cz) <= hypot(wbe.hx, wbe.hz) + 4.5f
+                    ) {
+                        removedIndices[k] = true
+                        k++
+                    } else {
+                        break
+                    }
+                }
+            } else {
+                insertWorldBox(acceptedBldgGrid, wb)
+                insertWorldBox(acceptedBldgOnlyGrid, wb)
+                insertWorldBox(acceptedBldgExactGrid, wbe)
+            }
+        }
+
+        // Build front-sightline & OBB grids for compound-wall safety checks from surviving structures
+        val obbGrid = HashMap<Long, ArrayList<ObbObstacleInput>>(2048)
+        val bldgMeshGrid = HashMap<Long, ArrayList<ObbObstacleInput>>(2048)
+        val commercialFrontGrid = HashMap<Long, ArrayList<ObbObstacleInput>>(2048)
+        fun insert(grid: HashMap<Long, ArrayList<ObbObstacleInput>>, o: ObbObstacleInput) {
+            val r = hypot(o.halfX, o.halfZ) + 2.5f
+            val gx0 = floor((o.cx - r) * INV_BLDG_CELL).toInt()
+            val gx1 = floor((o.cx + r) * INV_BLDG_CELL).toInt()
+            val gz0 = floor((o.cz - r) * INV_BLDG_CELL).toInt()
+            val gz1 = floor((o.cz + r) * INV_BLDG_CELL).toInt()
+            for (gx in gx0..gx1) {
+                for (gz in gz0..gz1) {
+                    grid.getOrPut(packCell(gx, gz)) { ArrayList(6) }.add(o)
+                }
+            }
+        }
+        for (o in buildingObbs) insert(obbGrid, o)
+        for (i in 0 until instances.size) {
+            if (removedIndices[i]) continue
+            val inst = instances[i]
+            if (!isBuildingOrStructureModel(inst.modelId)) continue
+            val b = exactBounds[inst.modelId]
+            val sx = inst.scale * inst.staticWidthScale
+            val sz = inst.scale
+            val minX = if (b != null) minOf(b.minX * sx, -inst.halfX) else -inst.halfX
+            val maxX = if (b != null) maxOf(b.maxX * sx, inst.halfX) else inst.halfX
+            val minZ = if (b != null) minOf(b.minZ * sz, -inst.halfZ) else -inst.halfZ
+            val maxZ = if (b != null) maxOf(b.maxZ * sz, inst.halfZ) else inst.halfZ
+            val lcx = (minX + maxX) * 0.5f
+            val lcz = (minZ + maxZ) * 0.5f
+            val hx = (maxX - minX) * 0.5f
+            val hz = (maxZ - minZ) * 0.5f
+            val c = cos(inst.yawRad)
+            val s = sin(inst.yawRad)
+            val wcx = inst.cx + lcx * c - lcz * s
+            val wcz = inst.cz + lcx * s + lcz * c
+            insert(bldgMeshGrid, ObbObstacleInput(wcx, wcz, c, s, hx, hz, ImpactMaterial.CONCRETE_BUILDING, inst.modelId))
+            if (inst.modelId.startsWith("bldg_")) {
+                val frontDepth = if (isResidentialHomesteadModel(inst.modelId)) 2.8f else 15.0f
+                val fzLocal = minZ - frontDepth * 0.5f
+                val fcx = inst.cx + lcx * c - fzLocal * s
+                val fcz = inst.cz + lcx * s + fzLocal * c
+                val frontHx = (hx - 0.12f).coerceAtLeast(0.5f)
+                insert(
+                    commercialFrontGrid,
+                    ObbObstacleInput(fcx, fcz, c, s, frontHx, frontDepth * 0.5f, ImpactMaterial.CONCRETE_BUILDING, "${inst.modelId}_front")
+                )
+            } else {
+                val frontDepth = 10.0f
+                val fzLocal = minZ - frontDepth * 0.5f
+                val fcx = inst.cx + lcx * c - fzLocal * s
+                val fcz = inst.cz + lcx * s + fzLocal * c
+                insert(
+                    commercialFrontGrid,
+                    ObbObstacleInput(fcx, fcz, c, s, (hx - 0.12f).coerceAtLeast(0.5f), frontDepth * 0.5f, ImpactMaterial.CONCRETE_BUILDING, "${inst.modelId}_front")
+                )
+            }
+        }
+
+        fun hitsGrid(
+            grid: HashMap<Long, ArrayList<ObbObstacleInput>>,
+            cx: Float, cz: Float, c: Float, s: Float, hx: Float, hz: Float, marginM: Float
+        ): Boolean {
+            val r = hypot(hx, hz) + marginM + 2.5f
+            val gx0 = floor((cx - r) * INV_BLDG_CELL).toInt()
+            val gx1 = floor((cx + r) * INV_BLDG_CELL).toInt()
+            val gz0 = floor((cz - r) * INV_BLDG_CELL).toInt()
+            val gz1 = floor((cz + r) * INV_BLDG_CELL).toInt()
+            for (gx in gx0..gx1) {
+                for (gz in gz0..gz1) {
+                    val list = grid[packCell(gx, gz)] ?: continue
+                    for (j in 0 until list.size) {
+                        val o = list[j]
+                        if (KeralaGroundHeightSampler.obbsOverlap2D(
+                                cx, cz, c, s, hx, hz,
+                                o.cx, o.cz, o.cosYaw, o.sinYaw, o.halfX, o.halfZ,
+                                marginM = marginM
+                            )
+                        ) return true
+                    }
+                }
+            }
+            return false
+        }
+
+        // Pass 3: Purge all party walls, invalid compound walls, overlapping zone-kit slabs/hoardings/paddy plots, and building-clipping props
+        for (i in 0 until instances.size) {
+            if (removedIndices[i]) continue
+            val inst = instances[i]
+            val id = inst.modelId
+
+            if (id == KeralaPropsMeshGenerator.MODEL_STREET_PARTY_WALL) {
+                removedIndices[i] = true
+                continue
+            }
+
+            if (id == KeralaPropsMeshGenerator.MODEL_COMPOUND_WALL_GATE) {
+                val a = assets[id]
+                val hx = max(inst.halfX, (a?.halfX ?: 0.5f) * inst.scale * inst.staticWidthScale)
+                val hz = max(inst.halfZ, (a?.halfZ ?: 0.07f) * inst.scale)
+                val c = cos(inst.yawRad)
+                val s = sin(inst.yawRad)
+                val lxEnd = inst.cx + c * (hx * 0.94f)
+                val lzEnd = inst.cz + s * (hx * 0.94f)
+                val rxEnd = inst.cx - c * (hx * 0.94f)
+                val rzEnd = inst.cz - s * (hx * 0.94f)
+                if (!KeralaTreeCorridorProvider.isClearOfPreservedLandmarks(inst.cx, inst.cz, allowPaddyZone = false) ||
+                    !KeralaTreeCorridorProvider.isClearOfPreservedLandmarks(lxEnd, lzEnd, allowPaddyZone = false) ||
+                    !KeralaTreeCorridorProvider.isClearOfPreservedLandmarks(rxEnd, rzEnd, allowPaddyZone = false) ||
+                    hitsGrid(obbGrid, inst.cx, inst.cz, c, s, hx, hz, 0.08f) ||
+                    hitsGrid(bldgMeshGrid, inst.cx, inst.cz, c, s, hx, hz, 0.08f) ||
+                    hitsGrid(commercialFrontGrid, inst.cx, inst.cz, c, s, hx, hz, 0.0f)
+                ) {
+                    removedIndices[i] = true
+                    removedPoints.add(inst.cx to inst.cz)
+                }
+                continue
+            }
+
+            if (isZoneKitNonBuildingSlabOrHoarding(id)) {
+                val wbe = worldExactBoxOf(inst, i)
+                val hit = hitsWorldBoxGrid(acceptedBldgExactGrid, wbe.cx, wbe.cz, wbe.cosYaw, wbe.sinYaw, wbe.hx, wbe.hz, marginM = 0.04f)
+                if (hit != null) {
+                    removedIndices[i] = true
+                    removedPoints.add(inst.cx to inst.cz)
+                    if (id == KeralaZone3KitBuilder.MODEL_NH544_FLEX_HOARDING) {
+                        removedHoardingCenters.add(inst.cx to inst.cz)
+                    }
+                }
+                continue
+            }
+
+            if (id.startsWith("prop_") && id != KeralaPropsMeshGenerator.MODEL_OVERHEAD_WIRE_SPAN) {
+                val hit = if (id == KeralaPropsMeshGenerator.MODEL_KSEB_ELECTRIC_POLE) {
+                    // Check the concrete post trunk (not the 6.35m overhead streetlight arm)
+                    val c = cos(inst.yawRad); val s = sin(inst.yawRad)
+                    hitsWorldBoxGrid(acceptedBldgExactGrid, inst.cx, inst.cz, c, s, 0.24f, 0.24f, marginM = 0.08f)
+                        ?: hitsWorldBoxGrid(acceptedZoneKitExactGrid, inst.cx, inst.cz, c, s, 0.24f, 0.24f, marginM = 0.08f)
+                } else {
+                    val wbe = worldExactBoxOf(inst, i)
+                    hitsWorldBoxGrid(acceptedBldgExactGrid, wbe.cx, wbe.cz, wbe.cosYaw, wbe.sinYaw, wbe.hx, wbe.hz, marginM = 0.04f)
+                        ?: hitsWorldBoxGrid(acceptedZoneKitExactGrid, wbe.cx, wbe.cz, wbe.cosYaw, wbe.sinYaw, wbe.hx, wbe.hz, marginM = 0.04f)
+                }
+                if (hit != null) {
+                    removedIndices[i] = true
+                    removedPoints.add(inst.cx to inst.cz)
+                    if (id == KeralaPropsMeshGenerator.MODEL_BUS_STOP_SHELTER) {
+                        removedBusShelterCenters.add(inst.cx to inst.cz)
+                    }
+                }
+                continue
+            }
+        }
+
+        // Pass 4: Purge any sign_hoarding_* / sign_bus_board_* / sign_fascia_* attached to removed structures or slicing through another building
+        for (i in 0 until instances.size) {
+            if (removedIndices[i]) continue
+            val inst = instances[i]
+            val id = inst.modelId
+            if (!id.startsWith("sign_")) continue
+
+            if (id.startsWith("sign_hoarding_")) {
+                var orphaned = false
+                for (j in 0 until removedHoardingCenters.size) {
+                    val hc = removedHoardingCenters[j]
+                    if (hypot(inst.cx - hc.first, inst.cz - hc.second) < 3.0f) {
+                        orphaned = true
+                        break
+                    }
+                }
+                if (orphaned) {
+                    removedIndices[i] = true
+                    continue
+                }
+                val wbe = worldExactBoxOf(inst, i)
+                val hit = hitsWorldBoxGrid(acceptedBldgExactGrid, wbe.cx, wbe.cz, wbe.cosYaw, wbe.sinYaw, wbe.hx, wbe.hz, marginM = 0.02f)
+                if (hit != null && inst.baseY < hit.maxY - 0.35f) {
+                    removedIndices[i] = true
+                }
+            } else if (id.startsWith("sign_busboard_")) {
+                for (j in 0 until removedBusShelterCenters.size) {
+                    val sc = removedBusShelterCenters[j]
+                    if (hypot(inst.cx - sc.first, inst.cz - sc.second) < 3.2f) {
+                        removedIndices[i] = true
+                        break
+                    }
+                }
+            } else if (id.startsWith("sign_fascia_")) {
+                val wbe = worldExactBoxOf(inst, i)
+                // A valid fascia mounts on the front exterior of its host building (within 4 indices); drop if it penetrates another building
+                val hit = hitsWorldBoxGrid(
+                    acceptedBldgExactGrid,
+                    wbe.cx, wbe.cz, wbe.cosYaw, wbe.sinYaw, wbe.hx, wbe.hz,
+                    marginM = -0.30f,
+                    excludeIdx = i,
+                    excludeNearRange = 4
+                )
+                if (hit != null) {
+                    removedIndices[i] = true
+                }
+            }
+        }
+
+        // Compact surviving instances
+        var writeIdx = 0
+        for (i in 0 until instances.size) {
+            if (!removedIndices[i]) {
+                instances[writeIdx++] = instances[i]
+            }
+        }
+        while (instances.size > writeIdx) {
+            instances.removeAt(instances.size - 1)
+        }
+
+        // Remove OBBs and circle colliders corresponding to purged instances
+        if (removedPoints.isNotEmpty()) {
+            val removedKeys = HashSet<Long>(removedPoints.size * 2)
+            for (p in removedPoints) {
+                removedKeys.add((floor(p.first * 2f).toLong() shl 32) or (floor(p.second * 2f).toLong() and 0xFFFFFFFFL))
+            }
+            fun ptKey(x: Float, z: Float): Long =
+                (floor(x * 2f).toLong() shl 32) or (floor(z * 2f).toLong() and 0xFFFFFFFFL)
+
+            var obbW = 0
+            for (i in 0 until buildingObbs.size) {
+                val o = buildingObbs[i]
+                if (ptKey(o.cx, o.cz) !in removedKeys) {
+                    buildingObbs[obbW++] = o
+                }
+            }
+            while (buildingObbs.size > obbW) buildingObbs.removeAt(buildingObbs.size - 1)
+
+            var colW = 0
+            for (i in 0 until colliders.size) {
+                val col = colliders[i]
+                if (ptKey(col.cx, col.cz) !in removedKeys) {
+                    colliders[colW++] = col
+                }
+            }
+            while (colliders.size > colW) colliders.removeAt(colliders.size - 1)
+        }
     }
 
     private fun packCell(gx: Int, gz: Int): Long =

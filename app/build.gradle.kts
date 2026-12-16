@@ -19,7 +19,7 @@ android {
     }
 
     androidResources {
-        noCompress += listOf("bin", "bbsk", "bbstex", "bbsc", "ktx2", "etc2")
+        noCompress += listOf("bbsc", "ktx2")
     }
 
     signingConfigs {

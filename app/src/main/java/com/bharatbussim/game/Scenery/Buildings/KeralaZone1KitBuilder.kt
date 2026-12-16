@@ -608,12 +608,12 @@ internal object KeralaZone1KitBuilder {
         val baseY = 0.06f
         // Main Colonial Building footprint ends at world X=-77.3 (clear of forecourt access road at X=-71.5);
         // East forecourt compound wall at X=-64.0 has wide open drive-through portals at Entry (Z=-168) and Exit (Z=-108).
-        instances.add(SceneryInstance(MODEL_RAIL_COLONIAL_STATION, -86.5f, baseY, -142.0f, 0f, 1.0f, halfX = 9.5f, halfZ = 52.0f))
+        instances.add(SceneryInstance(MODEL_RAIL_COLONIAL_STATION, -90.8f, baseY, -142.0f, 0f, 1.0f, halfX = 9.5f, halfZ = 52.0f))
         instances.add(SceneryInstance(MODEL_RAIL_PLATFORMS, -108.0f, baseY, -156.0f, 0f, 1.0f, halfX = 17.0f, halfZ = 64.0f))
         instances.add(SceneryInstance(MODEL_RAIL_FOB, -107.0f, baseY, -146.0f, 0f, 1.0f, halfX = 16.5f, halfZ = 3.0f))
         registerOcc(-96.0f, -150.0f, 45.0f, true)
 
-        buildingObbs.add(ObbObstacleInput(-88.0f, -141.0f, 1f, 0f, 5.6f, 52.0f, ImpactMaterial.CONCRETE_BUILDING, "Thrissur Central Railway Station"))
+        buildingObbs.add(ObbObstacleInput(-92.3f, -141.0f, 1f, 0f, 5.6f, 52.0f, ImpactMaterial.CONCRETE_BUILDING, "Thrissur Central Railway Station"))
         buildingObbs.add(ObbObstacleInput(-100.5f, -156.0f, 1f, 0f, 6.0f, 62.0f, ImpactMaterial.CONCRETE_BUILDING, "Thrissur Railway Platform 1"))
 
         // 25kV OHE Catenary Masts & Portals spanning the Southern Railway tracks
@@ -681,19 +681,19 @@ internal object KeralaZone1KitBuilder {
         instances.add(
             SceneryInstance(
                 modelId = KeralaBuildingMeshGenerator.MODEL_THATTUKADA_STALL,
-                cx = 37.0f, baseY = eastY, cz = -67.5f,
+                cx = 37.85f, baseY = eastY, cz = -67.5f,
                 yawRad = (-PI * 0.5).toFloat(), scale = 1.05f, halfX = 2.9f, halfZ = 2.3f
             )
         )
         instances.add(
             SceneryInstance(
                 modelId = KeralaScenerySignBaker.shopFasciaModelId(SignAtlasLayers.Z1_SIGN_MANIKANDANAL_THATTUKADA),
-                cx = 34.18f, baseY = eastY + 2.25f, cz = -67.5f,
+                cx = 35.03f, baseY = eastY + 2.25f, cz = -67.5f,
                 yawRad = (-PI * 0.5).toFloat(), scale = 0.85f, halfX = 2.2f, halfZ = 0.25f
             )
         )
-        buildingObbs.add(ObbObstacleInput(37.0f, -67.5f, 0f, -1f, 2.3f, 2.9f, ImpactMaterial.CONCRETE_BUILDING, "Manikandanal Thattukada"))
-        registerOcc(37.0f, -67.5f, 4.8f, true)
+        buildingObbs.add(ObbObstacleInput(37.85f, -67.5f, 0f, -1f, 2.3f, 2.9f, ImpactMaterial.CONCRETE_BUILDING, "Manikandanal Thattukada"))
+        registerOcc(37.85f, -67.5f, 4.8f, true)
 
         // Auto-Rickshaw Stand + 3 Parked Autos on West off-lane paved apron (facing East toward M.O. Road)
         instances.add(

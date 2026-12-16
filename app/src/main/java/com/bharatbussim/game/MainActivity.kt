@@ -49,6 +49,7 @@ class MainActivity : ComponentActivity() {
         StartupProfiler.markAppStart()
         val actSpan = StartupProfiler.begin("activity_onCreate", StartupProfiler.Category.UI)
         super.onCreate(savedInstanceState)
+        com.bharatbussim.game.model.BusTerminalRegistry.setAppContext(applicationContext)
         enableEdgeToEdge()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             val pm = getSystemService(PowerManager::class.java)

@@ -13,8 +13,7 @@ enum class ImpactMaterial(val displayLabel: String) {
     TREE_WOOD("Tree"),
     METAL_SIGN_POLE("Signboard Post"),
     STONE_WALL("Compound Wall"),
-    ROAD_KERB("Roadside Kerb"),
-    TRAFFIC_VEHICLE("Traffic Vehicle")
+    ROAD_KERB("Roadside Kerb")
 }
 
 data class CollisionResult(
@@ -495,7 +494,7 @@ object ThrissurCollisionSystem {
                 val dez = mz - t.entryPoint.z
                 val dxx = mx - t.exitPoint.x
                 val dxz = mz - t.exitPoint.z
-                if (dex * dex + dez * dez <= 8.5f * 8.5f || dxx * dxx + dxz * dxz <= 8.5f * 8.5f) {
+                if (dex * dex + dez * dez <= 11.0f * 11.0f || dxx * dxx + dxz * dxz <= 11.0f * 11.0f) {
                     skipNearTerminalGate = true
                     break
                 }
@@ -690,76 +689,6 @@ object ThrissurCollisionSystem {
                                     hitNormZ = pushZ / pLen
                                     bestMaterial = col.material
                                     bestLabel = col.label
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            // Dynamic AI Traffic Vehicle OBB Collision (keeps queued vehicles at toll plazas & railway gates 100% solid!)
-            val (trafficBuf, trafficCount) = ThrissurTrafficSystem.getReadSnapshot()
-            if (trafficCount > 0) {
-                for (tIdx in 0 until trafficCount) {
-                    val tv = trafficBuf[tIdx]
-                    val dxCenter = posX - tv.cx
-                    val dzCenter = posZ - tv.cz
-                    if (dxCenter * dxCenter + dzCenter * dzCenter > 17.5f * 17.5f) continue
-
-                    val cosV = cos(tv.headingRad)
-                    val sinV = sin(tv.headingRad)
-                    val vHalfX = (tv.halfX * 0.94f).coerceAtLeast(0.62f)
-                    val vHalfZ = (tv.halfZ * 0.95f).coerceAtLeast(1.15f)
-                    val vBoundR = sqrt(vHalfX * vHalfX + vHalfZ * vHalfZ) + BUS_CIRCLE_RADIUS
-
-                    for (sIdx in 0 until BUS_SPINE_OFFSETS_Z.size) {
-                        val offZ = BUS_SPINE_OFFSETS_Z[sIdx]
-                        val cx = posX + sinH * offZ
-                        val cz = posZ + cosH * offZ
-                        val relX = cx - tv.cx
-                        val relZ = cz - tv.cz
-                        if (relX * relX + relZ * relZ >= vBoundR * vBoundR) continue
-
-                        // Local frame matching headingRad = atan2(dirX, dirZ):
-                        // local +Z -> (+sinV, +cosV), local +X -> (+cosV, -sinV)
-                        val lx = relX * cosV - relZ * sinV
-                        val lz = relX * sinV + relZ * cosV
-                        val clampedX = lx.coerceIn(-vHalfX, vHalfX)
-                        val clampedZ = lz.coerceIn(-vHalfZ, vHalfZ)
-                        val dlx = lx - clampedX
-                        val dlz = lz - clampedZ
-                        val distSq = dlx * dlx + dlz * dlz
-                        if (distSq < BUS_CIRCLE_RADIUS * BUS_CIRCLE_RADIUS) {
-                            var localPushX = 0f
-                            var localPushZ = 0f
-                            if (distSq > 1e-6f) {
-                                val dist = sqrt(distSq)
-                                val pen = BUS_CIRCLE_RADIUS - dist
-                                localPushX = (dlx / dist) * pen
-                                localPushZ = (dlz / dist) * pen
-                            } else {
-                                val penX = vHalfX - abs(lx)
-                                val penZ = vHalfZ - abs(lz)
-                                if (penX < penZ) {
-                                    localPushX = if (lx >= 0f) penX + BUS_CIRCLE_RADIUS else -(penX + BUS_CIRCLE_RADIUS)
-                                } else {
-                                    localPushZ = if (lz >= 0f) penZ + BUS_CIRCLE_RADIUS else -(penZ + BUS_CIRCLE_RADIUS)
-                                }
-                            }
-                            val pushX = localPushX * cosV + localPushZ * sinV
-                            val pushZ = -localPushX * sinV + localPushZ * cosV
-                            val pSq = pushX * pushX + pushZ * pushZ
-                            if (pSq > 1e-7f) {
-                                posX += pushX
-                                posZ += pushZ
-                                iterPushed = true
-                                anyHit = true
-                                if (pSq > strongestPushSq) {
-                                    strongestPushSq = pSq
-                                    val pLen = sqrt(pSq)
-                                    hitNormX = pushX / pLen
-                                    hitNormZ = pushZ / pLen
-                                    bestMaterial = ImpactMaterial.TRAFFIC_VEHICLE
-                                    bestLabel = tv.label
                                 }
                             }
                         }

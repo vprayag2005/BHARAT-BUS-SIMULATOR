@@ -4,8 +4,6 @@ import com.bharatbussim.game.model.ThrissurLaneLayout
 import com.bharatbussim.game.model.RoadFrame
 import com.bharatbussim.game.model.ThrissurOsmRoad
 import com.bharatbussim.game.model.ThrissurRoadRepository
-import com.bharatbussim.game.model.ThrissurTrafficSystem
-import com.bharatbussim.game.model.TrafficRenderInstance
 import com.bharatbussim.game.model.TrafficSignalAspect
 import com.bharatbussim.game.model.Vec3
 import com.bharatbussim.game.ui.HighwayWBeamGuardrailRenderer
@@ -78,8 +76,7 @@ class Nh544Nh66VisualVerificationRenderTest {
             roadVerts: FloatArray,
             roadVertCount: Int,
             sceneryInstances: List<SceneryInstance>,
-            sceneryAssets: Map<String, SceneryModelAsset>,
-            trafficVehicles: Pair<Array<TrafficRenderInstance>, Int>
+            sceneryAssets: Map<String, SceneryModelAsset>
         ) {
             clear(0x7FA8D2, 0xDCEAF4)
             val isOverhead = abs(eye.y - target.y) > 45f && hypot(eye.x - target.x, eye.z - target.z) < 5f
@@ -358,14 +355,6 @@ class Nh544Nh66VisualVerificationRenderTest {
                 }
             }
 
-            // 4. Render active AI Traffic vehicles along lanes
-            val (tArr, tCount) = trafficVehicles
-            for (k in 0 until tCount) {
-                val tv = tArr[k]
-                val dx = tv.cx - eye.x; val dz = tv.cz - eye.z
-                if (dx * dx + dz * dz > maxDistSq) continue
-                drawBox(tv.cx, tv.baseY + 0.05f, tv.cz, tv.halfX, 1.65f, tv.halfZ, tv.headingRad, 0xFFD94B2B.toInt())
-            }
         }
     }
 
@@ -380,22 +369,6 @@ class Nh544Nh66VisualVerificationRenderTest {
         val roadById = roads.associateBy { it.id }
         val bundle = KeralaWorldSceneryProvider.buildContent(roads)
         val builtRoadNet = KeralaRoadMeshBuilder.build(roads)
-        ThrissurTrafficSystem.initializeForRoads(roads)
-        ThrissurTrafficSystem.step(
-            dt = 0.04f,
-            simTimeSec = 10f,
-            roads = roads,
-            playerPos = Vec3(0f, 0.06f, 0f),
-            playerHeadingRad = 0f,
-            manikandanalSignal = TrafficSignalAspect.Green,
-            muthuvaraLcPhase = MuthuvaraLcPhase.STATE_OPEN,
-            muthuvaraLcBarrierClosedFrac = 0f,
-            playerPaliyekkaraLane = 5,
-            playerPaliyekkaraOpenFrac = 1f,
-            playerNattikaLane = 4,
-            playerNattikaOpenFrac = 1f
-        )
-        val trafficSnap = ThrissurTrafficSystem.getReadSnapshot()
 
         val plans = KeralaMedianAndServiceBuilder.ensurePlans(roads)
         val nhSouth = roadById.getValue("ROAD_NH544_PALIYEKKARA_TO_CHALAKUDY")
@@ -558,8 +531,7 @@ class Nh544Nh66VisualVerificationRenderTest {
                 roadVerts = builtRoadNet.vertexFloats,
                 roadVertCount = builtRoadNet.vertexCount,
                 sceneryInstances = bundle.instances,
-                sceneryAssets = bundle.assets,
-                trafficVehicles = trafficSnap
+                sceneryAssets = bundle.assets
             )
             val img = BufferedImage(renderer.w, renderer.h, BufferedImage.TYPE_INT_ARGB)
             img.setRGB(0, 0, renderer.w, renderer.h, renderer.colorBuf, 0, renderer.w)

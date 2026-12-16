@@ -212,7 +212,7 @@ internal object KeralaBuildingAtlasBaker {
         FastAssetReader.computeAssetInputsHash(
             context = context,
             assetPaths = TERMINAL_PNG_ASSETS.values.sorted() + "terminals.json",
-            extraSalts = listOf("BBS_BLDG_1024_L${BuildingAtlasLayers.TOTAL_LAYERS}_V5")
+            extraSalts = listOf("BBS_BLDG_1024_L${BuildingAtlasLayers.TOTAL_LAYERS}_V6")
         )
 
     fun prebakeBuildingTextureArray(context: Context? = null): SceneryCompressedTexHelper.PrebakedCompressedTexArray {
@@ -258,7 +258,7 @@ internal object KeralaBuildingAtlasBaker {
         prebaked: SceneryCompressedTexHelper.PrebakedCompressedTexArray? = null,
         context: Context? = null
     ): Int {
-        val effAniso = maxAnisotropy.coerceAtMost(1.0f)
+        val effAniso = maxAnisotropy.coerceIn(1.0f, 8.0f)
         val compressedId = if (prebaked != null) {
             SceneryCompressedTexHelper.uploadPrebakedCompressedTex2DArray(prebaked, effAniso)
         } else {
@@ -330,6 +330,9 @@ internal object KeralaBuildingAtlasBaker {
         GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D_ARRAY, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_REPEAT)
         GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D_ARRAY, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_REPEAT)
         GLES30.glGenerateMipmap(GLES30.GL_TEXTURE_2D_ARRAY)
+        if (effAniso > 1.0f) {
+            GLES30.glTexParameterf(GLES30.GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAX_ANISOTROPY_EXT, effAniso)
+        }
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D_ARRAY, 0)
         return texId
     }
@@ -447,53 +450,76 @@ internal object KeralaBuildingAtlasBaker {
 
     private fun drawWeatheredPlaster(canvas: Canvas, rng: DeterministicRng, baseCol: Int, darkCol: Int, addPeeling: Boolean) {
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
-        p.shader = LinearGradient(0f, 0f, 0f, TEX_SIZE.toFloat(), darkCol, baseCol, Shader.TileMode.CLAMP)
-        canvas.drawRect(0f, 0f, TEX_SIZE.toFloat(), TEX_SIZE.toFloat(), p)
+        val sizeF = TEX_SIZE.toFloat()
+        // Smooth vertical architectural plaster tone (clean sunlit upper wall -> slightly shaded plinth zone)
+        p.shader = LinearGradient(0f, 0f, 0f, sizeF, baseCol, darkCol, Shader.TileMode.CLAMP)
+        canvas.drawRect(0f, 0f, sizeF, sizeF, p)
         p.shader = null
 
-        // Heavy Kerala monsoon dampness, cement grain & soot blotches
-        for (i in 0 until 210) {
-            val x = rng.range(0f, TEX_SIZE.toFloat())
-            val y = rng.range(0f, TEX_SIZE.toFloat())
-            val r = rng.range(5f, 30f)
-            p.color = if (rng.chance(0.62f)) Color.argb(34, 42, 46, 36) else Color.argb(24, 224, 218, 202)
+        // Subtle crisp stucco troweling grain (fine scale, never oversized blurry blotches)
+        for (i in 0 until 420) {
+            val x = rng.range(0f, sizeF)
+            val y = rng.range(0f, sizeF)
+            val r = rng.range(0.75f, 2.3f)
+            p.color = if (rng.chance(0.54f)) Color.argb(18, 36, 38, 32) else Color.argb(16, 240, 236, 224)
             canvas.drawCircle(x, y, r, p)
         }
 
-        // Exposed RCC floor slab band along top & dark monsoon splash grime at bottom
-        p.color = Color.argb(165, 84, 82, 76)
-        canvas.drawRect(0f, 0f, TEX_SIZE.toFloat(), 15f, p)
-        p.shader = LinearGradient(0f, TEX_SIZE - 44f, 0f, TEX_SIZE.toFloat(), Color.argb(0, 34, 38, 28), Color.argb(135, 38, 40, 30), Shader.TileMode.CLAMP)
-        canvas.drawRect(0f, TEX_SIZE - 44f, TEX_SIZE.toFloat(), TEX_SIZE.toFloat(), p)
+        // Crisp horizontal architectural stucco courses / expansion grooves (tile seamlessly across S)
+        p.style = Paint.Style.STROKE
+        p.strokeWidth = 0.9f
+        for (row in 1..3) {
+            val ry = row * (sizeF * 0.25f)
+            p.color = Color.argb(42, 48, 46, 42)
+            canvas.drawLine(0f, ry, sizeF, ry, p)
+            p.color = Color.argb(32, 244, 240, 228)
+            canvas.drawLine(0f, ry + 1.1f, sizeF, ry + 1.1f, p)
+        }
+        p.style = Paint.Style.FILL
+
+        // Clean RCC floor slab cornice trim along top with crisp highlight & cast drop shadow
+        p.color = Color.argb(170, 108, 105, 98)
+        canvas.drawRect(0f, 0f, sizeF, 12f, p)
+        p.color = Color.argb(95, 236, 232, 222)
+        canvas.drawRect(0f, 0f, sizeF, 2.5f, p)
+        p.shader = LinearGradient(0f, 12f, 0f, 22f, Color.argb(72, 24, 26, 22), Color.argb(0, 24, 26, 22), Shader.TileMode.CLAMP)
+        canvas.drawRect(0f, 12f, sizeF, 22f, p)
         p.shader = null
 
-        // Prominent Kerala monsoon vertical black-green mould & rainwater streaks
-        for (i in 0 until 68) {
-            val sx = rng.range(0f, TEX_SIZE.toFloat())
-            val len = rng.range(52f, 228f)
-            p.color = Color.argb(rng.nextInt(72) + 28, 30, 38, 24)
-            p.strokeWidth = rng.range(2f, 10f)
-            canvas.drawLine(sx, 0f, sx + rng.range(-6f, 6f), len, p)
+        // Clean architectural plinth dado skirt along bottom edge
+        p.color = Color.argb(115, 76, 74, 68)
+        canvas.drawRect(0f, sizeF - 20f, sizeF, sizeF, p)
+        p.color = Color.argb(85, 42, 40, 36)
+        canvas.drawRect(0f, sizeF - 21.5f, sizeF, sizeF - 20f, p)
+
+        // Restrained fine tropical weathering drips under cornice (thin & crisp, never smeared bars)
+        p.style = Paint.Style.STROKE
+        for (i in 0 until 22) {
+            val sx = rng.range(4f, sizeF - 4f)
+            val len = rng.range(18f, 64f)
+            p.color = Color.argb(rng.nextInt(32) + 14, 38, 44, 32)
+            p.strokeWidth = rng.range(0.8f, 2.0f)
+            canvas.drawLine(sx, 12f, sx + rng.range(-1.5f, 1.5f), 12f + len, p)
         }
 
-        // Subtle plaster hairline cracks & peeling cement patches
-        p.color = Color.argb(85, 58, 56, 50)
-        p.strokeWidth = 1.4f
-        for (i in 0 until 12) {
-            val cx = rng.range(12f, TEX_SIZE - 12f)
-            val cy = rng.range(16f, TEX_SIZE - 24f)
-            canvas.drawLine(cx, cy, cx + rng.range(-18f, 18f), cy + rng.range(12f, 38f), p)
+        // Fine hairline plaster seams
+        p.color = Color.argb(48, 60, 58, 52)
+        p.strokeWidth = 0.85f
+        for (i in 0 until 8) {
+            val cx = rng.range(16f, sizeF - 16f)
+            val cy = rng.range(24f, sizeF - 32f)
+            canvas.drawLine(cx, cy, cx + rng.range(-10f, 10f), cy + rng.range(8f, 22f), p)
         }
+        p.style = Paint.Style.FILL
         if (addPeeling) {
-            for (i in 0 until 14) {
-                val px = rng.range(14f, TEX_SIZE - 46f)
-                val py = rng.range(22f, TEX_SIZE - 44f)
-                val pw = rng.range(14f, 46f)
-                val ph = rng.range(10f, 34f)
-                p.color = Color.argb(155, 114, 110, 100)
-                canvas.drawOval(RectF(px, py, px + pw, py + ph), p)
-                p.color = Color.argb(120, 72, 68, 60)
-                canvas.drawOval(RectF(px + 3f, py + 3f, px + pw * 0.72f, py + ph * 0.72f), p)
+            // Subtle small rectangular plaster repair patches instead of giant blurry ovals
+            for (i in 0 until 6) {
+                val px = rng.range(16f, sizeF - 34f)
+                val py = rng.range(26f, sizeF - 40f)
+                val pw = rng.range(8f, 18f)
+                val ph = rng.range(5f, 12f)
+                p.color = Color.argb(58, 124, 120, 110)
+                canvas.drawRect(px, py, px + pw, py + ph, p)
             }
         }
     }

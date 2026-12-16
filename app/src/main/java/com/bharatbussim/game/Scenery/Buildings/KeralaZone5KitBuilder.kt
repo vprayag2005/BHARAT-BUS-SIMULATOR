@@ -200,9 +200,17 @@ internal object KeralaZone5KitBuilder {
             val faceZ = -f.right.z * side
             val signYaw = atan2(faceX, -faceZ)
             val yaw = atan2(-faceX, faceZ)
-            val baseY = KeralaGroundHeightSampler.sampleBuildingBaseY(px, pz, halfX * scale, halfZ * scale, yaw)
-            outInstances.add(SceneryInstance(modelId, px, baseY, pz, yaw, scale))
-            addSolidObb(px, pz, halfX * scale, halfZ * scale, yaw, label)
+            val cosY = cos(yaw); val sinY = sin(yaw)
+            val hx = halfX * scale; val hz = halfZ * scale
+            for (k in outObbs.indices) {
+                val o = outObbs[k]
+                if (KeralaGroundHeightSampler.obbsOverlap2D(px, pz, cosY, sinY, hx, hz, o.cx, o.cz, o.cosYaw, o.sinYaw, o.halfX, o.halfZ, 0.05f)) {
+                    return false
+                }
+            }
+            val baseY = KeralaGroundHeightSampler.sampleBuildingBaseY(px, pz, hx, hz, yaw)
+            outInstances.add(SceneryInstance(modelId, px, baseY, pz, yaw, scale, halfX = hx, halfZ = hz))
+            addSolidObb(px, pz, hx, hz, yaw, label)
             registerOcc(px, pz, clearR, true)
             if (signLayer >= 0) {
                 val (frontExtent, clearSignY) = when (modelId) {

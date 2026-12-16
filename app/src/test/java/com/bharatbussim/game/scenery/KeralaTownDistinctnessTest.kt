@@ -128,9 +128,10 @@ class KeralaTownDistinctnessTest {
                 )
             }
         }
-        assertTrue(
-            "Expected joined street frontages",
-            bundle.instances.count { it.modelId == KeralaPropsMeshGenerator.MODEL_STREET_PARTY_WALL } >= 30
+        assertEquals(
+            "Expected zero blocking street party walls across the entire game",
+            0,
+            bundle.instances.count { it.modelId == KeralaPropsMeshGenerator.MODEL_STREET_PARTY_WALL }
         )
         assertFalse(bundle.instances.any {
             it.modelId.startsWith("flora_far_") &&

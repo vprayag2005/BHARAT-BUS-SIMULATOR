@@ -69,9 +69,9 @@ private val GroundFarVerge = Color(0xFF6B6559)
 private val GroundMidVerge = Color(0xFF5B554A)
 private val GroundNearEarth = Color(0xFF4F4A40)
 
-private val MatAsphaltBase = Color(0xFF23272D)
-private val MatAsphaltCrown = Color(0xFF292E35)
-private val MatJunctionAsphalt = Color(0xFF23272D)
+private val MatAsphaltBase = Color(0xFF121212)
+private val MatAsphaltCrown = Color(0xFF161618)
+private val MatJunctionAsphalt = Color(0xFF121212)
 private val MatTerminalYardConcrete = Color(0xFF2B3037)
 
 private val MatShoulderLaterite = Color(0xFF684229)
@@ -1012,8 +1012,6 @@ internal object HinoRealMeshCache {
     @Volatile
     var usesCoachAtlases = false
         private set
-    var trafficCoachLods: Array<HinoRealIndexedMesh?> = emptyArray()
-        private set
 
     fun getOrLoad(context: android.content.Context): List<HinoRealMeshPoly> {
         if (cachedIndexedMesh != null || cachedMesh.isNotEmpty()) return cachedMesh
@@ -1025,7 +1023,6 @@ internal object HinoRealMeshCache {
                 val legacyRequested = com.bharatbussim.game.BuildConfig.USE_LEGACY_BUS_EXTERIOR
                 val indexed = if (legacyRequested) null else loadHinoRealIndexedMeshFromAssets(appCtx, "hino_rm2_real_mesh.bin")
                 if (indexed != null) {
-                    trafficCoachLods = Array(2) { loadHinoRealIndexedMeshFromAssets(appCtx, "hino_rm2_lod${it + 1}.bin") }
                     usesCoachAtlases = true
                     cachedIndexedMesh = indexed
                     emptyList()
@@ -1048,7 +1045,6 @@ internal object HinoRealMeshCache {
             cachedMesh = emptyList()
             cachedIndexedMesh = null
             usesCoachAtlases = false
-            trafficCoachLods = emptyArray()
         }
     }
 }
@@ -1559,6 +1555,21 @@ internal fun captureBuiltRoadNetwork(roads: List<ThrissurOsmRoad>): KeralaRoadMe
         )
     }
     return KeralaRoadMeshBuilder.build(roads, legacyPlaza8FloatVerts = captureLegacyRoadPlazas(roads))
+}
+
+internal fun captureBuiltRoadNetworkChunked(roads: List<ThrissurOsmRoad>): KeralaRoadMeshBuilder.BuiltRoadNetworkChunked {
+    if (roads.isEmpty()) {
+        return KeralaRoadMeshBuilder.BuiltRoadNetworkChunked(
+            vertexChunks = emptyList(),
+            totalFloats = 0,
+            vertexCount = 0,
+            corridorBarriers = emptyList(),
+            bellmouthCount = 0,
+            mergeGoreCount = 0,
+            endCapCount = 0
+        )
+    }
+    return KeralaRoadMeshBuilder.buildChunked(roads, legacyPlaza8FloatVerts = captureLegacyRoadPlazas(roads))
 }
 
 internal fun captureLegacyRoadPlazas(roads: List<ThrissurOsmRoad>): FloatArray {

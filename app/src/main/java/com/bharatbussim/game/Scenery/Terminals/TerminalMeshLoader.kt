@@ -35,26 +35,64 @@ internal object TerminalMeshLoader {
 
     fun loadAll(context: Context? = null): Map<String, SceneryModelAsset> = load(context).models
 
-    fun getLayout(terminalId: String): TerminalMeshLayout? = load(null).layouts[terminalId]
+    fun getLayout(terminalId: String, context: Context? = null): TerminalMeshLayout? =
+        load(context, allowCacheFallback = false).layouts[terminalId]
 
-    private fun load(context: Context?): CompiledTerminals {
+    private fun readAndParse(resolvedCtx: Context?): CompiledTerminals? {
+        val primaryAttempt = runCatching {
+            val bb = FastAssetReader.readAssetBuffer(resolvedCtx, ASSET_NAME)
+                ?: error("Could not locate assets/$ASSET_NAME (ctx=${resolvedCtx != null})")
+            parseAll(bb)
+        }
+        primaryAttempt.getOrNull()?.let { return it }
+
+        if (resolvedCtx != null) {
+            primaryAttempt.exceptionOrNull()?.let { err ->
+                runCatching { android.util.Log.w("TerminalMeshLoader", "Primary mmap read of $ASSET_NAME failed, retrying via stream", err) }
+            }
+            val streamAttempt = runCatching {
+                val bytes = resolvedCtx.assets.open(ASSET_NAME).use { it.readBytes() }
+                parseAll(ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN))
+            }
+            streamAttempt.getOrNull()?.let { return it }
+            streamAttempt.exceptionOrNull()?.let { err ->
+                runCatching { android.util.Log.e("TerminalMeshLoader", "Failed loading $ASSET_NAME; falling back to procedural builder", err) }
+            }
+        }
+        return null
+    }
+
+    private fun parseAll(bb: ByteBuffer): CompiledTerminals {
+        val models = parseKbs1(bb)
+        require(isCompleteModelSet(models))
+        val layouts = parseLayouts(bb)
+        require(layouts.values.all { layout -> layout.modelIds.all(models::containsKey) })
+        return CompiledTerminals(models, layouts)
+    }
+
+    private fun load(context: Context?, allowCacheFallback: Boolean = true): CompiledTerminals {
         cached?.let { return it }
         synchronized(this) {
             cached?.let { return it }
             val resolvedCtx = context ?: BusTerminalRegistry.getAppContext()
-            val parsed = runCatching {
-                val bb = FastAssetReader.readAssetBuffer(resolvedCtx, ASSET_NAME)
-                    ?: error("Could not locate assets/$ASSET_NAME")
-                val models = parseKbs1(bb)
-                require(isCompleteModelSet(models))
-                val layouts = parseLayouts(bb)
-                require(layouts.values.all { layout -> layout.modelIds.all(models::containsKey) })
-                CompiledTerminals(models, layouts)
-            }.getOrNull()
-
-            val result = parsed ?: CompiledTerminals(TerminalProceduralFallbackBuilder.buildAllModels(), emptyMap())
-            cached = result
-            return result
+            val parsed = readAndParse(resolvedCtx)
+            if (parsed != null) {
+                cached = parsed
+                return parsed
+            }
+            // Never permanently cache fallback when Android Context hasn't been registered yet!
+            if (resolvedCtx == null) {
+                return if (allowCacheFallback) {
+                    CompiledTerminals(TerminalProceduralFallbackBuilder.buildAllModels(), emptyMap())
+                } else {
+                    CompiledTerminals(emptyMap(), emptyMap())
+                }
+            }
+            val fallback = CompiledTerminals(TerminalProceduralFallbackBuilder.buildAllModels(), emptyMap())
+            if (allowCacheFallback) {
+                cached = fallback
+            }
+            return fallback
         }
     }
 

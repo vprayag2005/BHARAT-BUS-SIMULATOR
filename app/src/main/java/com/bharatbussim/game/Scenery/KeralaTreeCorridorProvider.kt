@@ -199,7 +199,12 @@ internal object KeralaTreeCorridorProvider : SceneryContentProvider {
         f: RoadFrame,
         sideSign: Float = 0f
     ): Float {
-        val hw = f.halfWidthM
+        val stripExtra = when {
+            sideSign > 0f -> com.bharatbussim.game.model.RoadBoardStripConfig.extraStripBeyondHalfWidth(road, f, 1f, ignoreEdgeCover = true)
+            sideSign < 0f -> com.bharatbussim.game.model.RoadBoardStripConfig.extraStripBeyondHalfWidth(road, f, -1f, ignoreEdgeCover = true)
+            else -> com.bharatbussim.game.model.RoadBoardStripConfig.maxExtraStripM(road, f)
+        }
+        val hw = f.halfWidthM + stripExtra
         val svc = when {
             sideSign > 0f -> com.bharatbussim.game.ui.KeralaMedianAndServiceBuilder.serviceRoadSideExtentM(road, f, 1f)
             sideSign < 0f -> com.bharatbussim.game.ui.KeralaMedianAndServiceBuilder.serviceRoadSideExtentM(road, f, -1f)
@@ -967,7 +972,10 @@ internal object KeralaTreeCorridorProvider : SceneryContentProvider {
                 val dz = f1.pos.z - f0.pos.z
                 val lenSq = dx * dx + dz * dz
                 if (lenSq < 0.01f) continue
-                val outerR = if (pavedOnly) max(f0.halfWidthM, f1.halfWidthM)
+                val outerR = if (pavedOnly) max(
+                    f0.halfWidthM + com.bharatbussim.game.model.RoadBoardStripConfig.maxExtraStripM(road, f0),
+                    f1.halfWidthM + com.bharatbussim.game.model.RoadBoardStripConfig.maxExtraStripM(road, f1)
+                )
                     else max(computeOuterShoulderOffsetM(road, f0), computeOuterShoulderOffsetM(road, f1))
                 val seg = RoadClearSeg(f0.pos.x, f0.pos.z, dx, dz, lenSq, outerR)
                 val pad = outerR + 3.0f

@@ -52,6 +52,7 @@ internal object Zone3Nh544SouthRenderer {
     const val TOLL_FLARE_SOUTH_END_Z = -1926.0f   // 120m South of toll center (smooth 92m Cosine S-curve taper)
     const val TOLL_OUTER_HALF_W = 40.2f
     const val NH544_SIX_LANE_HALF_W = 13.80f
+    private const val TOLL_APPROACH_HALF_W = 16.54f
     const val TOLL_LANE_COUNT = 12
     const val TOLL_LANE_PITCH = 5.40f          // 1.36m island + 4.04m clear unobstructed driving lane
     const val TOLL_ISLAND_HALF_W = 0.68f
@@ -105,7 +106,7 @@ internal object Zone3Nh544SouthRenderer {
     private val MatNeopreneBearing = Color(0xFF18181B)
     private val MatConcreteApron = Color(0xFF9DA5B0)       // Sunlit light-grey concrete plaza apron (matches photo!)
     private val MatTollLaneDark = Color(0xFF6B7280)        // Tire-wear dark concrete lane strip
-    private val MatServiceRoadAsphalt = Color(0xFF2D333D)
+    private val MatServiceRoadAsphalt = Color(0xFF121212)
     private val MatHazardYellow = Color(0xFFFACC15)
     private val MatHazardOrange = Color(0xFFEA580C)
     private val MatHazardBlack = Color(0xFF18181B)
@@ -168,19 +169,19 @@ internal object Zone3Nh544SouthRenderer {
      */
     fun paliyekkaraFlareHalfWidthAtZ(z: Float): Float {
         return when {
-            z >= TOLL_FLARE_NORTH_START_Z -> NH544_SIX_LANE_HALF_W
+            z >= TOLL_FLARE_NORTH_START_Z -> TOLL_APPROACH_HALF_W
             z > TOLL_PQC_NORTH_Z -> {
                 val u = ((TOLL_FLARE_NORTH_START_Z - z) / (TOLL_FLARE_NORTH_START_Z - TOLL_PQC_NORTH_Z)).coerceIn(0f, 1f)
                 val s = 0.5f - 0.5f * cos(u * PI.toFloat())
-                NH544_SIX_LANE_HALF_W + (TOLL_OUTER_HALF_W - NH544_SIX_LANE_HALF_W) * s
+                TOLL_APPROACH_HALF_W + (TOLL_OUTER_HALF_W - TOLL_APPROACH_HALF_W) * s
             }
             z >= TOLL_PQC_SOUTH_Z -> TOLL_OUTER_HALF_W
             z > TOLL_FLARE_SOUTH_END_Z -> {
                 val u = ((TOLL_PQC_SOUTH_Z - z) / (TOLL_PQC_SOUTH_Z - TOLL_FLARE_SOUTH_END_Z)).coerceIn(0f, 1f)
                 val s = 0.5f - 0.5f * cos(u * PI.toFloat())
-                TOLL_OUTER_HALF_W + (NH544_SIX_LANE_HALF_W - TOLL_OUTER_HALF_W) * s
+                TOLL_OUTER_HALF_W + (TOLL_APPROACH_HALF_W - TOLL_OUTER_HALF_W) * s
             }
-            else -> NH544_SIX_LANE_HALF_W
+            else -> TOLL_APPROACH_HALF_W
         }
     }
 

@@ -61,7 +61,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bharatbussim.game.scenery.RenderPerformanceTelemetry
 import com.bharatbussim.game.model.ThrissurOsmRoad
-import com.bharatbussim.game.model.ThrissurTrafficSystem
 import com.bharatbussim.game.model.TransmissionGear
 import com.bharatbussim.game.ui.theme.JetBrainsMonoFamily
 import com.bharatbussim.game.ui.theme.OutfitDisplayFamily
@@ -1199,39 +1198,72 @@ internal fun KeralaGpsMinimap(
             .border(1.1.dp, GlassBorderColor, RoundedCornerShape(13.dp))
             .testTag("radar_minimap_box")
     ) {
-        // Header bar: Pin icon + "Kerala"
+        // Header bar: Pin icon + "Kerala" + zoom controls (keeps map canvas 100% unobstructed)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(24.dp)
+                .height(28.dp)
                 .background(Color(0xEB232C3A))
-                .clickable(onClick = onTapMap)
-                .padding(horizontal = 8.dp),
+                .padding(horizontal = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Canvas(modifier = Modifier.size(13.dp)) {
-                val w = size.width
-                val h = size.height
-                pinPath.reset()
-                pinPath.moveTo(w * 0.5f, h * 0.94f)
-                pinPath.cubicTo(w * 0.14f, h * 0.56f, w * 0.12f, h * 0.12f, w * 0.5f, h * 0.10f)
-                pinPath.cubicTo(w * 0.88f, h * 0.12f, w * 0.86f, h * 0.56f, w * 0.5f, h * 0.94f)
-                pinPath.close()
-                drawPath(pinPath, color = Color.White)
-                drawCircle(color = Color(0xFF232C3A), radius = w * 0.15f, center = Offset(w * 0.5f, h * 0.39f))
-            }
-            Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .clickable(onClick = onTapMap),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Canvas(modifier = Modifier.size(12.dp)) {
+                    val w = size.width
+                    val h = size.height
+                    pinPath.reset()
+                    pinPath.moveTo(w * 0.5f, h * 0.94f)
+                    pinPath.cubicTo(w * 0.14f, h * 0.56f, w * 0.12f, h * 0.12f, w * 0.5f, h * 0.10f)
+                    pinPath.cubicTo(w * 0.88f, h * 0.12f, w * 0.86f, h * 0.56f, w * 0.5f, h * 0.94f)
+                    pinPath.close()
+                    drawPath(pinPath, color = Color.White)
+                    drawCircle(color = Color(0xFF232C3A), radius = w * 0.15f, center = Offset(w * 0.5f, h * 0.39f))
+                }
+                Spacer(modifier = Modifier.width(5.dp))
                 Text(
                     text = "Kerala",
                     color = Color.White,
                     fontFamily = OutfitDisplayFamily,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 0.5.sp,
+                    letterSpacing = 0.4.sp,
                     maxLines = 1
                 )
             }
-            Spacer(modifier = Modifier.width(13.dp))
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(21.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xD9334155))
+                        .border(0.8.dp, Color(0x80FFFFFF), CircleShape)
+                        .clickable { onZoomOut() }
+                        .testTag("minimap_zoom_out_button"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("−", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                }
+                Box(
+                    modifier = Modifier
+                        .size(21.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xD9334155))
+                        .border(0.8.dp, Color(0x80FFFFFF), CircleShape)
+                        .clickable { onZoomIn() }
+                        .testTag("minimap_zoom_in_button"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("+", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                }
+            }
         }
 
         // Map viewport + +/- buttons
@@ -1414,7 +1446,7 @@ internal fun KeralaGpsMinimap(
                     if (dx * dx + dz * dz > termRangeSq) continue
                     val rawX = cx + (dx * cosH - dz * sinH) * mapScale
                     val rawY = cy - (dx * sinH + dz * cosH) * mapScale
-                    val sx = rawX.coerceIn(badgeR + 3f, w - badgeR - 26f)
+                    val sx = rawX.coerceIn(badgeR + 3f, w - badgeR - 4f)
                     val sy = rawY.coerceIn(badgeR + 3f, h - badgeR - 3f)
                     val isNavTarget = term.id == state.activeNavTerminalId
                     drawCircle(
@@ -1433,13 +1465,13 @@ internal fun KeralaGpsMinimap(
                         topLeft = Offset(sx - badgeR * 0.42f, sy - badgeR * 0.34f),
                         size = androidx.compose.ui.geometry.Size(badgeR * 0.84f, badgeR * 0.62f)
                     )
-                    if (showTermLabels && rawX in 6f..(w - 28f) && rawY in 6f..(h - 6f)) {
+                    if (showTermLabels && rawX in 6f..(w - 6f) && rawY in 6f..(h - 6f)) {
                         termLabelPaint.textSize = 8.5.dp.toPx()
                         val shortName = term.englishName.removeSuffix(" Bus Stand")
                         val tw = termLabelPaint.measureText(shortName)
                         // Offset label away from center route line to prevent overlapping the bus/route
                         val offsetRight = sx <= cx
-                        val lx = if (offsetRight) (sx + badgeR + 3f).coerceAtMost(w - tw - 28f) else (sx - badgeR - tw - 5f).coerceAtLeast(3f)
+                        val lx = if (offsetRight) (sx + badgeR + 3f).coerceAtMost(w - tw - 6f) else (sx - badgeR - tw - 5f).coerceAtLeast(3f)
                         val ly = (sy + 3f).coerceIn(11f, h - 4f)
                         drawContext.canvas.nativeCanvas.drawRoundRect(
                             lx - 2.5f, ly - 9.5.dp.toPx(), lx + tw + 3.5f, ly + 2.5f,
@@ -1447,26 +1479,6 @@ internal fun KeralaGpsMinimap(
                         )
                         drawContext.canvas.nativeCanvas.drawText(shortName, lx, ly, termLabelPaint)
                     }
-                }
-
-                // Live AI Traffic & Toll/Railway-Gate Queue Blips (bright red = stopped in block, amber-white = flowing)
-                val (trafficBuf, trafficCount) = ThrissurTrafficSystem.getReadSnapshot()
-                val blipRadius = 2.1.dp.toPx()
-                val queuedRadius = 2.8.dp.toPx()
-                for (tIdx in 0 until trafficCount) {
-                    val tv = trafficBuf[tIdx]
-                    val dx = tv.cx - bx
-                    val dz = tv.cz - bz
-                    if (dx * dx + dz * dz > maxWorldRSq) continue
-                    val sx = cx + (dx * cosH - dz * sinH) * mapScale
-                    val sy = cy - (dx * sinH + dz * cosH) * mapScale
-                    if (sx < -6f || sx > w + 6f || sy < -6f || sy > h + 6f) continue
-                    val isBlocked = tv.isQueued || tv.brakeGlow > 0.5f
-                    drawCircle(
-                        color = if (isBlocked) Color(0xFFFF3B30) else Color(0xFFFDE68A),
-                        radius = if (isBlocked) queuedRadius else blipRadius,
-                        center = Offset(sx, sy)
-                    )
                 }
 
                 // Red 3D faceted navigation arrowhead pointing straight forward
@@ -1492,38 +1504,6 @@ internal fun KeralaGpsMinimap(
                 RenderPerformanceTelemetry.recordMinimapDrawMs((System.nanoTime() - mapDrawStartNs) * 1e-6f)
             }
 
-            // Stacked + and - circular zoom buttons on right edge
-            Column(
-                modifier = Modifier
-                    .align(Alignment.CenterEnd)
-                    .padding(end = 6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(22.dp)
-                        .clip(CircleShape)
-                        .background(Color(0xA62D3746))
-                        .border(0.8.dp, Color(0x66FFFFFF), CircleShape)
-                        .clickable { onZoomIn() }
-                        .testTag("minimap_zoom_in_button"),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text("+", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                }
-                Box(
-                    modifier = Modifier
-                        .size(22.dp)
-                        .clip(CircleShape)
-                        .background(Color(0xA62D3746))
-                        .border(0.8.dp, Color(0x66FFFFFF), CircleShape)
-                        .clickable { onZoomOut() }
-                        .testTag("minimap_zoom_out_button"),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text("−", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                }
-            }
         }
     }
 }

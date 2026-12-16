@@ -58,7 +58,9 @@ ARCH = 93                 # term_architecture_atlas.png
 GROUND = 94               # term_ground_atlas.png
 
 CUTOUT, GLOSS, EMIT, ROUGH = 1, 2, 4, 8
-PITCH, BAY, DECK, REAR = 4.2, 14.0, 20.6, 25.0
+PITCH, BAY, PLAT_EDGE, DECK, REAR = 4.2, 14.0, 14.75, 20.6, 25.0
+GATE_PILLAR_X = 5.75
+GATE_OPENING_HALF = 5.95
 SOFFIT = 5.55
 ROAD_Y = 0.06
 
@@ -79,20 +81,20 @@ class Design:
     shift: float = 0.0
 
 
-# Strictly <= 80m x 50m for every stand!
+# Compact district stands (up to 82.5m x 50m with >= 10.46m clear gates)
 DESIGNS = (
-    Design("triprayar", -math.pi / 2, -4.0, 76.0, 49.0, "straight", "flat_dark",
+    Design("triprayar", -math.pi / 2, -6.5, 76.0, 49.0, "straight", "flat_dark",
            ("2C353D", "C87D3B", "1E252B", "E6DFD3"),
-           ("Ticket", "Enquiry", "Tea", "Snacks", "Pharmacy"), "arch"),
+           ("Ticket", "Enquiry", "Tea", "Snacks", "Pharmacy"), "arch", shift=1.25),
     Design("chavakkad", 0.0, -15.5, 63.5, 49.0, "L", "barrel_coastal",
            ("D8E2E6", "1F6E7A", "2B5B6C", "EBF0F2"),
            ("Ticket", "Enquiry", "Tea", "Snacks", "Bookstall"), "coastal"),
-    Design("chalakudy", -math.pi / 2, -4.0, 76.0, 49.0, "arc", "sawtooth_green",
+    Design("chalakudy", -math.pi / 2, -6.5, 76.0, 49.0, "arc", "sawtooth_green",
            ("D2DCD6", "2D6A4F", "234F3B", "E8EFEA"),
-           ("Ticket", "Enquiry", "Tea", "Bookstall", "Pharmacy"), "green"),
-    Design("guruvayur", 0.0, -76.0, 4.0, 49.0, "straight", "flat_tile_edge",
+           ("Ticket", "Enquiry", "Tea", "Bookstall", "Pharmacy"), "green", shift=1.25),
+    Design("guruvayur", 0.0, -76.0, 6.5, 49.0, "straight", "flat_tile_edge",
            ("E8DEC8", "B8863B", "5C3D1E", "F2ECE1"),
-           ("Ticket", "Enquiry", "Flowers & Pooja", "Tea", "Snacks"), "carved"),
+           ("Ticket", "Enquiry", "Flowers & Pooja", "Tea", "Snacks"), "carved", shift=-1.25),
     Design("sakthan", math.pi, -36.0, 44.0, 50.0, "straight", "flat_white",
            ("2B3D52", "5C768D", "1C2836", "EAEFF2"),
            ("Ticket", "Enquiry", "Tea", "Bookstall", "Pharmacy", "Recharge"), "kerala", shift=4.0),
@@ -795,19 +797,19 @@ class Terminal:
             a, b = wing.bounds(i)
             m = (a + b) * 0.5
             stand_pose = wing.at(m)
-            deck_width = math.dist(wing.shape(a, BAY), wing.shape(b, BAY))
+            deck_width = math.dist(wing.shape(a, PLAT_EDGE), wing.shape(b, PLAT_EDGE))
 
             # Canopy & Platform footprints
             self.ceilings.append(self.volume_footprint(wing, a, b, profile[0][0], profile[-1][0]))
-            self.platform_polygons.append(self.volume_footprint(wing, a, b, BAY, DECK))
+            self.platform_polygons.append(self.volume_footprint(wing, a, b, PLAT_EDGE, DECK))
 
             # -----------------------------------------------------------------
-            # ZONE A: Bus Bay Floor (0 .. BAY = 14.0m)
+            # ZONE A: Bus Bay Floor (0 .. PLAT_EDGE = 14.75m, bay stop line at BAY = 14.0m)
             # Dark charcoal 1.0m x 1.0m pavers + tyre wear, white bay lines,
             # painted bay numbers (1-10), stainless slot drain at front,
-            # wheel stoppers at bay end, yellow kerb at platform edge
+            # leaving a 0.75m clearance buffer before the raised platform kerb
             # -----------------------------------------------------------------
-            self.band(ground, wing, a, b, 0.0, BAY, 0.005, zone_a_bay_mat, 0.94)
+            self.band(ground, wing, a, b, 0.0, PLAT_EDGE, 0.005, zone_a_bay_mat, 0.94)
             # Continuous stainless-steel linear slot drain along bay fronts (v = -0.35 .. 0.05)
             self.band(ground, wing, a, b, -0.35, 0.05, 0.008, drain_mat, 0.96)
             # Crisp white bay divider lines
@@ -821,7 +823,7 @@ class Terminal:
             ground.plane(-0.85, 1.15, 0.85, 2.85, 0.016, (L_STENCILS, flags, (u, V, U, v)), 0.96, stand_pose)
 
             # -----------------------------------------------------------------
-            # ZONE B: Canonical Platform & Concourse (BAY = 14.0m .. REAR = 25.0m)
+            # ZONE B: Canonical Platform & Concourse (PLAT_EDGE = 14.75m .. REAR = 25.0m)
             # Matches RoadPlatformConfig: 0.24m 2.0m-Y/B chamfered kerb (y=0.15m),
             # 0.62m recessed concrete drain (y=0.125m), interlocking pavers at +0.16m
             # -----------------------------------------------------------------
@@ -833,54 +835,54 @@ class Terminal:
                 kerb_mat = material(SAFETY, GROUND) if (stripe_idx % 2 == 0) else material(BLACK)
                 # Front kerb vertical riser (0.0 .. 0.10m) & chamfer slope (0.10 .. 0.15m)
                 platform.quad(
-                    (wing.shape(u0, BAY, 0.0), wing.shape(u1, BAY, 0.0),
-                     wing.shape(u1, BAY, 0.10), wing.shape(u0, BAY, 0.10)),
+                    (wing.shape(u0, PLAT_EDGE, 0.0), wing.shape(u1, PLAT_EDGE, 0.0),
+                     wing.shape(u1, PLAT_EDGE, 0.10), wing.shape(u0, PLAT_EDGE, 0.10)),
                     kerb_mat, 0.88
                 )
                 platform.quad(
-                    (wing.shape(u0, BAY, 0.10), wing.shape(u1, BAY, 0.10),
-                     wing.shape(u1, BAY + 0.05, 0.15), wing.shape(u0, BAY + 0.05, 0.15)),
+                    (wing.shape(u0, PLAT_EDGE, 0.10), wing.shape(u1, PLAT_EDGE, 0.10),
+                     wing.shape(u1, PLAT_EDGE + 0.05, 0.15), wing.shape(u0, PLAT_EDGE + 0.05, 0.15)),
                     kerb_mat, 0.95
                 )
                 # Kerb top face (y = 0.15m) & step down into drain trough
-                self.band(platform, wing, u0, u1, BAY + 0.05, BAY + 0.24, 0.15, kerb_mat, 0.96)
+                self.band(platform, wing, u0, u1, PLAT_EDGE + 0.05, PLAT_EDGE + 0.24, 0.15, kerb_mat, 0.96)
                 platform.quad(
-                    (wing.shape(u1, BAY + 0.24, 0.125), wing.shape(u0, BAY + 0.24, 0.125),
-                     wing.shape(u0, BAY + 0.24, 0.15), wing.shape(u1, BAY + 0.24, 0.15)),
+                    (wing.shape(u1, PLAT_EDGE + 0.24, 0.125), wing.shape(u0, PLAT_EDGE + 0.24, 0.125),
+                     wing.shape(u0, PLAT_EDGE + 0.24, 0.15), wing.shape(u1, PLAT_EDGE + 0.24, 0.15)),
                     kerb_mat, 0.85
                 )
                 # Concrete drain trough (0.62m wide @ +0.125m) & step riser to pavers
-                self.band(platform, wing, u0, u1, BAY + 0.24, BAY + 0.86, 0.125, drain_mat, 0.92)
+                self.band(platform, wing, u0, u1, PLAT_EDGE + 0.24, PLAT_EDGE + 0.86, 0.125, drain_mat, 0.92)
                 platform.quad(
-                    (wing.shape(u0, BAY + 0.86, 0.125), wing.shape(u1, BAY + 0.86, 0.125),
-                     wing.shape(u1, BAY + 0.86, 0.16), wing.shape(u0, BAY + 0.86, 0.16)),
+                    (wing.shape(u0, PLAT_EDGE + 0.86, 0.125), wing.shape(u1, PLAT_EDGE + 0.86, 0.125),
+                     wing.shape(u1, PLAT_EDGE + 0.86, 0.16), wing.shape(u0, PLAT_EDGE + 0.86, 0.16)),
                     stone_clad_mat, 0.86
                 )
                 # Tactile guide strip + staggered interlocking pavers at +0.16m
-                self.band(platform, wing, u0, u1, BAY + 0.86, BAY + 1.36, 0.16, tactile_mat, 0.95)
-                self.band(platform, wing, u0, u1, BAY + 1.36, DECK - 0.35, 0.16, zone_b_granite_mat, 0.94)
+                self.band(platform, wing, u0, u1, PLAT_EDGE + 0.86, PLAT_EDGE + 1.36, 0.16, tactile_mat, 0.95)
+                self.band(platform, wing, u0, u1, PLAT_EDGE + 1.36, DECK - 0.35, 0.16, zone_b_granite_mat, 0.94)
                 self.band(platform, wing, u0, u1, DECK - 0.35, DECK + 0.15, 0.16, border_granite_mat, 0.94)
                 self.band(platform, wing, u0, u1, DECK + 0.15, REAR - 0.30, 0.16, zone_b_granite_mat, 0.94)
 
             # Close exposed outer platform end skirts cleanly at wing extremities
             if i == 0:
                 platform.quad(
-                    (wing.shape(a, REAR - 0.30, 0.0), wing.shape(a, BAY, 0.0),
-                     wing.shape(a, BAY, 0.16), wing.shape(a, REAR - 0.30, 0.16)),
+                    (wing.shape(a, REAR - 0.30, 0.0), wing.shape(a, PLAT_EDGE, 0.0),
+                     wing.shape(a, PLAT_EDGE, 0.16), wing.shape(a, REAR - 0.30, 0.16)),
                     stone_clad_mat, 0.86
                 )
             if i == wing.count - 1:
                 platform.quad(
-                    (wing.shape(b, BAY, 0.0), wing.shape(b, REAR - 0.30, 0.0),
-                     wing.shape(b, REAR - 0.30, 0.16), wing.shape(b, BAY, 0.16)),
+                    (wing.shape(b, PLAT_EDGE, 0.0), wing.shape(b, REAR - 0.30, 0.0),
+                     wing.shape(b, REAR - 0.30, 0.16), wing.shape(b, PLAT_EDGE, 0.16)),
                     stone_clad_mat, 0.86
                 )
 
             # Metal expansion strip every ~6m across platform
             if i % 2 == 1:
-                self.band(platform, wing, a - 0.03, a + 0.03, BAY + 0.86, REAR - 0.30, 0.163, self.steel, 0.92)
+                self.band(platform, wing, a - 0.03, a + 0.03, PLAT_EDGE + 0.86, REAR - 0.30, 0.163, self.steel, 0.92)
 
-            self.collide("platform_deck", -deck_width / 2, BAY + 0.18, deck_width / 2, DECK, stand_pose, 1)
+            self.collide("platform_deck", -deck_width / 2, PLAT_EDGE + 0.18, deck_width / 2, DECK, stand_pose, 1)
 
             # -----------------------------------------------------------------
             # CONTINUOUS MODERN STEEL CANOPY (5.55m high, covers full 14m bus + platform)
@@ -936,7 +938,7 @@ class Terminal:
 
             # Slender steel columns every ~6m (on platform, clear of bus bay) with base plate & sleeve
             if i % 2 == 0:
-                for v in (BAY + 1.15, DECK + 0.15):
+                for v in (PLAT_EDGE + 1.15, DECK + 0.15):
                     # Base plate
                     roof.box(-0.28, 0.16, v - 0.28, 0.28, 0.20, v + 0.28, self.steel, 0.72, stand_pose)
                     # Bottom stainless cladding sleeve
@@ -1011,8 +1013,8 @@ class Terminal:
 
             self.collide("rear_wall", -deck_width / 2, REAR - 0.38, deck_width / 2, REAR + 0.02, stand_pose, 0)
 
-            # Update bay coordinates & heading in terminals.json
-            cx, _, cz = wing.shape(m, BAY / 2)
+            # Update bay coordinates & heading in terminals.json (12m bus centered at v=7.95m -> 0.80m gap to platform kerb at 14.75m)
+            cx, _, cz = wing.shape(m, 7.95)
             fx, _, fz = wing.shape(m, 0.0)
             dx, dz = rotate(fx - cx, fz - cz, self.design.yaw)
             entry = self.spec["bays"][bay_number - 1]
@@ -1068,8 +1070,8 @@ class Terminal:
         self.ceilings.append([(x1, z), (x2, z), (x2, z + REAR + 0.25), (x1, z + REAR + 0.25)])
         granite = pbr_mat(L_ZONE_B_GRANITE, 0, 0, 2, 2, GLOSS)
         for a, b, near, far in (
-            (x, x + sign * REAR, z + BAY, z + REAR),
-            (x + sign * BAY, x + sign * DECK, z, z + BAY)
+            (x, x + sign * REAR, z + PLAT_EDGE, z + REAR),
+            (x + sign * PLAT_EDGE, x + sign * DECK, z, z + PLAT_EDGE)
         ):
             inner, outer = sorted((a, b))
             deck.box(inner, 0.0, near, outer, 0.16, far, granite, 0.88)
@@ -1181,17 +1183,19 @@ class Terminal:
         stone = pbr_mat(L_STONE_CLAD, 0, 0, 1, 2)
         acm = pbr_mat(L_ACM_CLAD, 0, 0, 1, 1, GLOSS)
 
-        # Twin slim stone-and-steel portal columns (clear 9.0m opening between pillars)
+        # Twin slim stone-and-steel portal columns (>=10.46m visual / 10.58m collider clear opening)
         for s in (-1, 1):
-            cx = s * 4.95
+            cx = s * GATE_PILLAR_X
             wall.box(cx - 0.42, -0.12, -0.45, cx + 0.42, cap + 0.15, 0.45, stone, 0.88, pose)
             wall.box(cx - 0.52, 0.0, -0.55, cx + 0.52, 0.42, 0.55, acm, 0.90, pose)
             wall.box(cx - 0.48, cap - 0.24, -0.52, cx + 0.48, cap + 0.10, 0.52, self.accent, 0.94, pose)
             self.collide("gate_pillar", cx - 0.46, -0.50, cx + 0.46, 0.50, pose, 1)
 
-        # Slim cantilevered steel-and-ACM arch beam with double-sided stand name & LED under-glow
-        wall.box(-5.45, cap - 0.08, -0.48, 5.45, cap + 0.64, 0.48, acm, 0.94, pose, True)
-        wall.box(-4.40, cap - 0.11, -0.18, 4.40, cap - 0.08, 0.18, self.led, 1.0, pose, True)
+        # Slim cantilevered steel-and-ACM arch beam with double-sided stand name & LED under-glow (recentered)
+        beam_half = GATE_PILLAR_X + 0.50
+        led_half = GATE_PILLAR_X - 0.55
+        wall.box(-beam_half, cap - 0.08, -0.48, beam_half, cap + 0.64, 0.48, acm, 0.94, pose, True)
+        wall.box(-led_half, cap - 0.11, -0.18, led_half, cap - 0.08, 0.18, self.led, 1.0, pose, True)
         title_mat = board(title_rect(self.index), EMIT)
         signs.panel(0.0, -0.50, cap + 0.01, 7.80, 0.56, title_mat, pose)
         signs.quad(
@@ -1209,15 +1213,15 @@ class Terminal:
             gate_mat
         )
 
-        # Raised yellow-and-black speed bump across gate threshold (z = 1.8m inside gate)
-        for seg in range(8):
-            sx0 = -3.6 + seg * 0.90
+        # Raised yellow-and-black speed bump across widened gate threshold (z = 1.8m inside gate)
+        for seg in range(10):
+            sx0 = -4.5 + seg * 0.90
             smat = material(SAFETY, GROUND) if seg % 2 == 0 else material(BLACK)
             apron.box(sx0, 0.0, 1.65, sx0 + 0.86, 0.045, 2.05, smat, 0.94, pose)
 
         # Hatched yellow safety zone + STOP / BUS ONLY markings near gate
-        apron.plane(-4.2, 0.45, -2.9, 2.85, 0.014, stencil_mat(13), 0.96, pose)
-        apron.plane(2.9, 0.45, 4.2, 2.85, 0.014, stencil_mat(13), 0.96, pose)
+        apron.plane(-5.0, 0.45, -3.7, 2.85, 0.014, stencil_mat(13), 0.96, pose)
+        apron.plane(3.7, 0.45, 5.0, 2.85, 0.014, stencil_mat(13), 0.96, pose)
         apron.plane(-1.35, 3.10, 1.35, 5.10, 0.015, stencil_mat(11 if enter else 12), 0.96, pose)
 
     def perimeter(self):
@@ -1228,8 +1232,8 @@ class Terminal:
             pose = frame(0.0, z)
             current = d.left
             for x in sorted(gates):
-                self.wall_run(current, x - 5.15, pose)
-                current = x + 5.15
+                self.wall_run(current, x - GATE_OPENING_HALF, pose)
+                current = x + GATE_OPENING_HALF
             self.wall_run(current, d.right, pose)
         for x in (d.left, d.right):
             self.wall_run(0.0, d.depth, frame(x, 0.0, math.pi / 2))
@@ -1408,10 +1412,10 @@ class Terminal:
         raw_intervals = []
         x0 = d.left + 0.35
         for x in gate_positions + [d.right + 7.0]:
-            x1 = min(d.right - 0.35, x - 5.15)
+            x1 = min(d.right - 0.35, x - GATE_OPENING_HALF)
             if x1 - x0 > 2.5:
                 raw_intervals.append((x0, x1))
-            x0 = x + 5.15
+            x0 = x + GATE_OPENING_HALF
         intervals = []
         for x0, x1 in raw_intervals:
             if d.layout == "L":
@@ -1483,8 +1487,10 @@ class Terminal:
             mesh.plane(-0.82, -1.25, 0.82, 1.25, 0.015, material(slot, GROUND), 0.96, pose)
 
         # Pedestrian zebra crossing & running-bond footpath link to platform ramp
+        # For back-exit stands (Sakthan), place ramp on the non-exit (+side) end so exit corridor stays completely clear.
         wing = self.wings[0]
-        end, side = (wing.count / 2 * PITCH, 1) if d.mirror else (-wing.count / 2 * PITCH, -1)
+        place_positive_end = d.mirror or (self.exit_z > 0 and self.exit_x < 0)
+        end, side = (wing.count / 2 * PITCH, 1) if place_positive_end else (-wing.count / 2 * PITCH, -1)
         pose = wing.at(end)
         lo, hi = sorted((side * 0.35, side * 2.55))
         paint_mat = pbr_mat(L_ROAD_PAINT, 0, 0, 1, 1)
@@ -1496,8 +1502,8 @@ class Terminal:
         inner_y = 0.16 if side > 0 else 0.0
         outer_y = 0.0 if side > 0 else 0.16
         ramp.quad(
-            (pose(inner, BAY, inner_y), pose(outer, BAY, outer_y),
-             pose(outer, BAY + 2.6, outer_y), pose(inner, BAY + 2.6, inner_y)),
+            (pose(inner, PLAT_EDGE, inner_y), pose(outer, PLAT_EDGE, outer_y),
+             pose(outer, PLAT_EDGE + 2.6, outer_y), pose(inner, PLAT_EDGE + 2.6, inner_y)),
             pbr_mat(L_ZONE_B_GRANITE, 0, 0, 1, 1, GLOSS), 0.94, "top"
         )
 
@@ -1601,8 +1607,8 @@ class Terminal:
         self.build_facilities()
         self.perimeter()
         d = self.design
-        assert d.right - d.left <= 80.0 and d.depth <= 50.0, (d.prefix, d.right - d.left, d.depth)
-        assert d.left + 5.7 < self.exit_x < d.right - 5.7, (d.prefix, d.left, self.exit_x, d.right)
+        assert d.right - d.left <= 83.0 and d.depth <= 50.0, (d.prefix, d.right - d.left, d.depth)
+        assert d.left + 6.4 < self.exit_x < d.right - 6.4, (d.prefix, d.left, self.exit_x, d.right)
         assert math.hypot(self.exit_x, self.exit_z) >= 20.0, (d.prefix, self.exit_x, self.exit_z)
         self.spec["exitPoint"] = dict(self.world(self.exit_x, self.exit_z), y=ROAD_Y)
         self.spec["entryPoint"]["y"] = ROAD_Y

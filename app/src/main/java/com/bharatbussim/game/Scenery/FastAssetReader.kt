@@ -46,14 +46,10 @@ internal object FastAssetReader {
                     }
                 }
             }
-            // Fallback: single contiguous read into direct ByteBuffer
+            // Fallback (compressed asset): stream into a direct ByteBuffer without a giant heap ByteArray spike
             runCatching {
                 context.assets.open(assetPath).use { stream ->
-                    val bytes = stream.readBytes()
-                    val buf = ByteBuffer.allocateDirect(bytes.size).order(order)
-                    buf.put(bytes)
-                    buf.flip()
-                    return buf
+                    return readStreamIntoDirectBuffer(stream, order)
                 }
             }
         }
@@ -61,6 +57,109 @@ internal object FastAssetReader {
         // Local filesystem fallback (JVM unit tests & offline build-time baker)
         val localFile = resolveLocalAssetFile(assetPath) ?: return null
         return readFileBuffer(localFile, order)
+    }
+
+    private fun readStreamIntoDirectBuffer(
+        stream: java.io.InputStream,
+        order: ByteOrder
+    ): ByteBuffer? {
+        val headerSize = StartupBinaryCache.HEADER_BYTES
+        val header = ByteArray(headerSize)
+        var headerRead = 0
+        while (headerRead < headerSize) {
+            val n = stream.read(header, headerRead, headerSize - headerRead)
+            if (n < 0) break
+            headerRead += n
+        }
+        if (headerRead == 0) return ByteBuffer.allocateDirect(0).order(order)
+
+        if (headerRead == headerSize) {
+            val hbb = ByteBuffer.wrap(header).order(ByteOrder.LITTLE_ENDIAN)
+            val magic = hbb.int
+            hbb.position(40)
+            val payloadSize = hbb.int
+            if (magic == StartupBinaryCache.MAGIC_INT &&
+                payloadSize >= 0 &&
+                payloadSize <= 512 * 1024 * 1024
+            ) {
+                val expectedTotal = headerSize + payloadSize
+                val direct = ByteBuffer.allocateDirect(expectedTotal).order(order)
+                direct.put(header, 0, headerSize)
+                val scratch = ByteArray(65536)
+                var totalRead = headerSize
+                var overflowChunk: ByteArray? = null
+                var overflowLen = 0
+                while (true) {
+                    val rem = expectedTotal - totalRead
+                    if (rem <= 0) {
+                        val extra = stream.read(scratch)
+                        if (extra <= 0) break
+                        overflowChunk = scratch
+                        overflowLen = extra
+                        break
+                    }
+                    val n = stream.read(scratch, 0, minOf(scratch.size, rem))
+                    if (n < 0) break
+                    if (n > 0) {
+                        direct.put(scratch, 0, n)
+                        totalRead += n
+                    }
+                }
+                if (overflowChunk == null) {
+                    direct.flip()
+                    return direct
+                }
+                // Trailing bytes beyond declared BBSK payload: fall through cleanly via chunk list
+                val chunks = ArrayList<ByteArray>(8)
+                val first = ByteArray(totalRead)
+                direct.flip()
+                direct.get(first)
+                chunks.add(first)
+                chunks.add(overflowChunk.copyOf(overflowLen))
+                var grandTotal = totalRead + overflowLen
+                while (true) {
+                    val buf = ByteArray(256 * 1024)
+                    var off = 0
+                    while (off < buf.size) {
+                        val n = stream.read(buf, off, buf.size - off)
+                        if (n < 0) break
+                        off += n
+                    }
+                    if (off <= 0) break
+                    chunks.add(if (off == buf.size) buf else buf.copyOf(off))
+                    grandTotal += off
+                    if (off < buf.size) break
+                }
+                val out = ByteBuffer.allocateDirect(grandTotal).order(order)
+                for (c in chunks) out.put(c)
+                out.flip()
+                return out
+            }
+        }
+
+        // Generic chunked stream read for non-BBSK compressed assets
+        val chunks = ArrayList<ByteArray>(16)
+        chunks.add(if (headerRead == headerSize) header else header.copyOf(headerRead))
+        var total = headerRead
+        if (headerRead == headerSize) {
+            while (true) {
+                val buf = ByteArray(256 * 1024)
+                var off = 0
+                while (off < buf.size) {
+                    val n = stream.read(buf, off, buf.size - off)
+                    if (n < 0) break
+                    off += n
+                }
+                if (off <= 0) break
+                chunks.add(if (off == buf.size) buf else buf.copyOf(off))
+                total += off
+                if (off < buf.size) break
+            }
+        }
+        val out = ByteBuffer.allocateDirect(total).order(order)
+        for (c in chunks) out.put(c)
+        out.flip()
+        return out
     }
 
     /**

@@ -1597,6 +1597,7 @@ void main() {
             var maxX = Float.NEGATIVE_INFINITY
             var minZ = Float.POSITIVE_INFINITY
             var maxZ = Float.NEGATIVE_INFINITY
+            val isTreeModel = modelId.startsWith("tree_")
             for (i in 0 until list.size) {
                 val ins = list[i]
                 if (ins.cx < minX) minX = ins.cx
@@ -1611,8 +1612,8 @@ void main() {
                 floats[fi++] = ins.tintR
                 floats[fi++] = ins.tintG
                 floats[fi++] = ins.tintB
-                floats[fi++] = ins.leanX
-                floats[fi++] = ins.leanZ
+                floats[fi++] = if (isTreeModel) ins.leanX else 0f
+                floats[fi++] = if (isTreeModel) ins.leanZ else 0f
             }
             val bCx = (minX + maxX) * 0.5f
             val bCz = (minZ + maxZ) * 0.5f

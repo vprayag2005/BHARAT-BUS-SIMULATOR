@@ -171,6 +171,7 @@ internal object HighwayWBeamGuardrailRenderer {
         }
 
         ThrissurFuelStationSystem.ensurePlacements(roads)
+        val reservation = com.bharatbussim.game.model.RoadReservation.buildOrGet(roads)
         val clusters = ArrayList<GuardrailCluster>(128)
         for (road in roads) {
             if (road.id !in TARGET_HIGHWAY_IDS) continue
@@ -185,10 +186,16 @@ internal object HighwayWBeamGuardrailRenderer {
                     val f = frames[i]
                     if (!isExplicitlyClearForGuardrail(road.id, f)) continue
                     if (KeralaMedianAndServiceBuilder.serviceRoadSideExtentM(road, f, side) > 0.25f) continue
-                    val gx = f.pos.x + f.right.x * side * (f.halfWidthM + SHOULDER_OFFSET_M)
-                    val gz = f.pos.z + f.right.z * side * (f.halfWidthM + SHOULDER_OFFSET_M)
+                    val outerBase = com.bharatbussim.game.model.RoadBoardStripConfig.pavedOuterOffsetM(road, f, side)
+                    val gx = f.pos.x + f.right.x * side * (outerBase + SHOULDER_OFFSET_M)
+                    val gz = f.pos.z + f.right.z * side * (outerBase + SHOULDER_OFFSET_M)
                     if (!isClearOfIntersectingRoads(gx, gz, road.id, partnerId, roadAabbs)) continue
                     if (!ThrissurFuelStationSystem.isGuardrailClearOfFuelStations(gx, gz)) continue
+                    if (com.bharatbussim.game.model.BusTerminalRegistry.isInsideAnyTerminalPlot(gx, gz, marginM = 1.2f)) continue
+                    if (reservation.signedDistance(gx, gz, com.bharatbussim.game.model.ReservationZone.JUNCTION, 0f, road.id, partnerId) < 0.8f) continue
+                    if (reservation.signedDistance(gx, gz, com.bharatbussim.game.model.ReservationZone.PLATFORM, 0f, road.id, partnerId) < 0.5f) continue
+                    if (reservation.signedDistance(gx, gz, com.bharatbussim.game.model.ReservationZone.CARRIAGEWAY, 0f, road.id, partnerId) < 0.8f) continue
+                    if (reservation.signedDistance(gx, gz, com.bharatbussim.game.model.ReservationZone.BUS_STOP_BAY) < 0.5f) continue
                     validMask[i] = true
                 }
 
@@ -206,7 +213,7 @@ internal object HighwayWBeamGuardrailRenderer {
                     val runEnd = idx - 1
                     val runDist = frames[runEnd].cumulativeDist - frames[runStart].cumulativeDist
                     if (runEnd - runStart >= 3 && runDist >= MIN_RUN_LENGTH_M) {
-                        emitGuardrailRun(frames, runStart, runEnd, side, clusters)
+                        emitGuardrailRun(road, frames, runStart, runEnd, side, clusters)
                     }
                 }
             }
@@ -309,6 +316,7 @@ internal object HighwayWBeamGuardrailRenderer {
     }
 
     private fun emitGuardrailRun(
+        road: ThrissurOsmRoad,
         frames: List<RoadFrame>,
         runStart: Int,
         runEnd: Int,
@@ -345,8 +353,8 @@ internal object HighwayWBeamGuardrailRenderer {
                 val f0 = frames[i]
                 val f1 = frames[nextI]
 
-                val off0 = f0.halfWidthM + SHOULDER_OFFSET_M
-                val off1 = f1.halfWidthM + SHOULDER_OFFSET_M
+                val off0 = com.bharatbussim.game.model.RoadBoardStripConfig.pavedOuterOffsetM(road, f0, side) + SHOULDER_OFFSET_M
+                val off1 = com.bharatbussim.game.model.RoadBoardStripConfig.pavedOuterOffsetM(road, f1, side) + SHOULDER_OFFSET_M
                 val x0 = f0.pos.x + f0.right.x * side * off0
                 val z0 = f0.pos.z + f0.right.z * side * off0
                 val x1 = f1.pos.x + f1.right.x * side * off1
@@ -406,7 +414,7 @@ internal object HighwayWBeamGuardrailRenderer {
             if (chunkStart == runStart) {
                 val fStart = frames[runStart]
                 val fNext = frames[min(runEnd, runStart + 1)]
-                val off = fStart.halfWidthM + SHOULDER_OFFSET_M
+                val off = com.bharatbussim.game.model.RoadBoardStripConfig.pavedOuterOffsetM(road, fStart, side) + SHOULDER_OFFSET_M
                 val sx = fStart.pos.x + fStart.right.x * side * off
                 val sz = fStart.pos.z + fStart.right.z * side * off
                 val tx = fNext.pos.x - fStart.pos.x
@@ -429,7 +437,7 @@ internal object HighwayWBeamGuardrailRenderer {
             if (chunkEnd == runEnd) {
                 val fEnd = frames[runEnd]
                 val fPrev = frames[max(runStart, runEnd - 1)]
-                val off = fEnd.halfWidthM + SHOULDER_OFFSET_M
+                val off = com.bharatbussim.game.model.RoadBoardStripConfig.pavedOuterOffsetM(road, fEnd, side) + SHOULDER_OFFSET_M
                 val ex = fEnd.pos.x + fEnd.right.x * side * off
                 val ez = fEnd.pos.z + fEnd.right.z * side * off
                 val tx = fPrev.pos.x - fEnd.pos.x

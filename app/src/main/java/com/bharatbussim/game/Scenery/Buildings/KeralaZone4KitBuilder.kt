@@ -7,6 +7,7 @@ import com.bharatbussim.game.model.ObbObstacleInput
 import com.bharatbussim.game.model.ThrissurOsmRoad
 import com.bharatbussim.game.scenery.DeterministicRng
 import com.bharatbussim.game.scenery.KeralaGroundHeightSampler
+import com.bharatbussim.game.scenery.KeralaRoadLandUseMap
 import com.bharatbussim.game.scenery.SceneryAtlasGroup
 import com.bharatbussim.game.scenery.SceneryInstance
 import com.bharatbussim.game.scenery.SceneryMatFlags
@@ -112,6 +113,7 @@ internal object KeralaZone4KitBuilder {
         registerOcc: (Float, Float, Float, Boolean) -> Unit
     ) {
         val rng = DeterministicRng(40260755L)
+        val landUseMap = KeralaRoadLandUseMap.buildOrGet(roads)
         val sh22 = roads.find { it.id == "ROAD_THRISSUR_TO_SHORANUR" }
         val sh75 = roads.find { it.id == "ROAD_WEST_FORT_TO_KANJANI" }
         val sh69 = roads.find { it.id == "ROAD_SH69_THRISSUR_MUTHUVARA_GURUVAYUR" }
@@ -359,7 +361,14 @@ internal object KeralaZone4KitBuilder {
                 val yaw = atan2(f.tangent.x, f.tangent.z)
                 for (side in floatArrayOf(-1f, 1f)) {
                     // Inner paddy field mosaic (flooded / sprouting / lush emerald / golden harvest)
-                    val pOff = f.halfWidthM + 25.5f
+                    // Step behind village shop frontage when road edge is developed so paddy bunds never slice through shops
+                    val edgeProbeX = f.pos.x + f.right.x * side * (f.halfWidthM + 10.0f)
+                    val edgeProbeZ = f.pos.z + f.right.z * side * (f.halfWidthM + 10.0f)
+                    val pOff = if (landUseMap.isDevelopedStreetAt(edgeProbeX, edgeProbeZ)) {
+                        f.halfWidthM + 42.5f
+                    } else {
+                        f.halfWidthM + 25.5f
+                    }
                     val px = f.pos.x + f.right.x * side * pOff
                     val pz = f.pos.z + f.right.z * side * pOff
                     if (isRoadClear(px, pz, 18.0f) && isClearOfZone4Preserved(px, pz, 14.0f)) {
@@ -368,11 +377,11 @@ internal object KeralaZone4KitBuilder {
                             1 -> MODEL_KOLE_PADDY_SPROUT_LUSH
                             else -> MODEL_KOLE_PADDY_GOLDEN
                         }
-                        outInstances.add(SceneryInstance(stageModel, px, KeralaGroundHeightSampler.sampleGroundY(px, pz) + 0.02f, pz, yaw, 1.0f))
+                        outInstances.add(SceneryInstance(stageModel, px, KeralaGroundHeightSampler.sampleGroundY(px, pz) + 0.02f, pz, yaw, 1.0f, halfX = 16.4f, halfZ = 21.4f))
                     }
 
                     // Second deeper tier of Kole paddy plots stretching into horizon so zero bare flat land is visible
-                    val pOffFar = f.halfWidthM + 58.0f
+                    val pOffFar = f.halfWidthM + 64.0f
                     val fx = f.pos.x + f.right.x * side * pOffFar
                     val fz = f.pos.z + f.right.z * side * pOffFar
                     if (isRoadClear(fx, fz, 16.0f) && isClearOfZone4Preserved(fx, fz, 12.0f)) {
@@ -381,7 +390,7 @@ internal object KeralaZone4KitBuilder {
                             1 -> MODEL_KOLE_PADDY_FLOODED
                             else -> MODEL_KOLE_PADDY_SPROUT_LUSH
                         }
-                        outInstances.add(SceneryInstance(farStage, fx, KeralaGroundHeightSampler.sampleGroundY(fx, fz) + 0.02f, fz, yaw, 1.15f))
+                        outInstances.add(SceneryInstance(farStage, fx, KeralaGroundHeightSampler.sampleGroundY(fx, fz) + 0.02f, fz, yaw, 1.15f, halfX = 16.4f * 1.15f, halfZ = 21.4f * 1.15f))
                     }
 
                     // Rustic timber-and-laterite canal footbridge across the irrigation canal beside SH 75
@@ -403,8 +412,11 @@ internal object KeralaZone4KitBuilder {
                         if (isRoadClear(hx, hz, 10.5f) && isClearOfZone4Preserved(hx, hz, 8.0f)) {
                             val hYaw = atan2(-f.right.x * side, -f.right.z * side) + rng.range(-0.25f, 0.25f)
                             val hScale = rng.range(0.92f, 1.08f)
-                            outInstances.add(SceneryInstance(MODEL_KOLE_EGRET_HOMESTEAD, hx, KeralaGroundHeightSampler.sampleBuildingBaseY(hx, hz, 7.5f, 5.5f, hYaw), hz, hYaw, hScale, halfX = 7.5f * hScale, halfZ = 5.5f * hScale))
-                            registerOcc(hx, hz, 8.5f, true)
+                            val hHx = 8.45f * hScale
+                            val hHz = 6.55f * hScale
+                            outInstances.add(SceneryInstance(MODEL_KOLE_EGRET_HOMESTEAD, hx, KeralaGroundHeightSampler.sampleBuildingBaseY(hx, hz, hHx, hHz, hYaw), hz, hYaw, hScale, halfX = hHx, halfZ = hHz))
+                            outObbs.add(ObbObstacleInput(hx, hz, cos(hYaw), sin(hYaw), hHx, hHz, ImpactMaterial.CONCRETE_BUILDING, "Kole Homestead Cluster"))
+                            registerOcc(hx, hz, 9.5f, true)
                         }
                     }
 
@@ -463,13 +475,17 @@ internal object KeralaZone4KitBuilder {
                     1 -> MODEL_KOLE_PADDY_GOLDEN
                     else -> MODEL_KOLE_PADDY_FLOODED
                 }
-                outInstances.add(SceneryInstance(stage, px, KeralaGroundHeightSampler.sampleGroundY(px, pz) + 0.02f, pz, yaw, 1.0f))
+                outInstances.add(SceneryInstance(stage, px, KeralaGroundHeightSampler.sampleGroundY(px, pz) + 0.02f, pz, yaw, 1.0f, halfX = 16.4f, halfZ = 21.4f))
                 if (idx % 2 == 0) {
-                    val hx = f.pos.x - f.right.x * side * (f.halfWidthM + 24.0f)
-                    val hz = f.pos.z - f.right.z * side * (f.halfWidthM + 24.0f)
-                    if (isRoadClear(hx, hz, 10.0f) && isClearOfZone4Preserved(hx, hz, 8.0f)) {
+                    val hx = f.pos.x - f.right.x * side * (f.halfWidthM + 26.0f)
+                    val hz = f.pos.z - f.right.z * side * (f.halfWidthM + 26.0f)
+                    if (isRoadClear(hx, hz, 10.0f) && isClearOfZone4Preserved(hx, hz, 8.0f) && !landUseMap.isDevelopedStreetAt(hx, hz)) {
                         val hYaw = yaw + PI.toFloat() * 0.5f
-                        outInstances.add(SceneryInstance(MODEL_KOLE_EGRET_HOMESTEAD, hx, KeralaGroundHeightSampler.sampleBuildingBaseY(hx, hz, 7.5f, 5.5f, hYaw), hz, hYaw, 0.96f, halfX = 7.5f * 0.96f, halfZ = 5.5f * 0.96f))
+                        val hHx = 8.45f * 0.96f
+                        val hHz = 6.55f * 0.96f
+                        outInstances.add(SceneryInstance(MODEL_KOLE_EGRET_HOMESTEAD, hx, KeralaGroundHeightSampler.sampleBuildingBaseY(hx, hz, hHx, hHz, hYaw), hz, hYaw, 0.96f, halfX = hHx, halfZ = hHz))
+                        outObbs.add(ObbObstacleInput(hx, hz, cos(hYaw), sin(hYaw), hHx, hHz, ImpactMaterial.CONCRETE_BUILDING, "Kole Homestead Cluster"))
+                        registerOcc(hx, hz, 9.5f, true)
                     }
                 }
             }

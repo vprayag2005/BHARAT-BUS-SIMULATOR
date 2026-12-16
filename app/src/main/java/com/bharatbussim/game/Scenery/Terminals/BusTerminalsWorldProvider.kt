@@ -23,7 +23,7 @@ internal object BusTerminalsWorldProvider {
     @Volatile
     private var cachedBundle: BusTerminalsWorldBundle? = null
 
-    fun ensureBuilt(): BusTerminalsWorldBundle {
+    fun ensureBuilt(context: android.content.Context? = null): BusTerminalsWorldBundle {
         cachedBundle?.let { return it }
         synchronized(this) {
             cachedBundle?.let { return it }
@@ -38,10 +38,10 @@ internal object BusTerminalsWorldProvider {
 
             val ctx = TerminalBuildContext(models, instances, buildingObbs, circleObstacles, signatures)
 
-            for (spec in BusTerminalRegistry.allTerminals()) {
-                val layout = TerminalMeshLoader.getLayout(spec.id)
+            for (spec in BusTerminalRegistry.ensureLoaded(context)) {
+                val layout = TerminalMeshLoader.getLayout(spec.id, context)
                 if (layout != null) {
-                    layout.place(spec, ctx)
+                    layout.place(spec, ctx, context)
                     continue
                 }
                 when (spec.id) {
@@ -65,7 +65,8 @@ internal object BusTerminalsWorldProvider {
         }
     }
 
-    fun buildAllTerminalModels(): Map<String, SceneryModelAsset> = ensureBuilt().models
+    fun buildAllTerminalModels(context: android.content.Context? = null): Map<String, SceneryModelAsset> =
+        ensureBuilt(context).models
 
     fun getVisualSignatures(): Map<String, TerminalVisualSignature> = ensureBuilt().signatures
 }

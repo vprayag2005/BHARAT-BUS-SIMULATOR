@@ -125,11 +125,16 @@ internal object KeralaRoadsideGapFiller {
         }
 
         // Spatial grids maintained live as new items are appended
+        val exactBounds = KeralaWorldSceneryProvider.computeExactMeshBoundsMap(assets)
         val obbGrid = HashMap<Long, ArrayList<ObbObstacleInput>>(2048)
+        val structureGrid = HashMap<Long, ArrayList<ObbObstacleInput>>(2048)
+        val allBldgFrontGrid = HashMap<Long, ArrayList<ObbObstacleInput>>(2048)
+        val commercialFrontGrid = HashMap<Long, ArrayList<ObbObstacleInput>>(2048)
+        val wallGrid = HashMap<Long, ArrayList<ObbObstacleInput>>(2048)
         val treeGrid = HashMap<Long, ArrayList<TreePt>>(4096)
         val floraGrid = HashMap<Long, ArrayList<Pair<Float, Float>>>(4096)
 
-        fun registerObb(obb: ObbObstacleInput) {
+        fun insertIntoObbGrid(grid: HashMap<Long, ArrayList<ObbObstacleInput>>, obb: ObbObstacleInput) {
             val r = hypot(obb.halfX, obb.halfZ) + 2.5f
             val gx0 = floor((obb.cx - r) * INV_CELL).toInt()
             val gx1 = floor((obb.cx + r) * INV_CELL).toInt()
@@ -137,8 +142,82 @@ internal object KeralaRoadsideGapFiller {
             val gz1 = floor((obb.cz + r) * INV_CELL).toInt()
             for (gx in gx0..gx1) {
                 for (gz in gz0..gz1) {
-                    obbGrid.getOrPut(packCell(gx, gz)) { ArrayList(6) }.add(obb)
+                    grid.getOrPut(packCell(gx, gz)) { ArrayList(6) }.add(obb)
                 }
+            }
+        }
+
+        fun registerObb(obb: ObbObstacleInput) = insertIntoObbGrid(obbGrid, obb)
+
+        fun registerStructureInstance(inst: SceneryInstance) {
+            val b = exactBounds[inst.modelId]
+            val sx = inst.scale * inst.staticWidthScale
+            val sz = inst.scale
+            val minX = if (b != null) minOf(b.minX * sx, -inst.halfX) else -inst.halfX
+            val maxX = if (b != null) maxOf(b.maxX * sx, inst.halfX) else inst.halfX
+            val minZ = if (b != null) minOf(b.minZ * sz, -inst.halfZ) else -inst.halfZ
+            val maxZ = if (b != null) maxOf(b.maxZ * sz, inst.halfZ) else inst.halfZ
+            val lcx = (minX + maxX) * 0.5f
+            val lcz = (minZ + maxZ) * 0.5f
+            val hx = (maxX - minX) * 0.5f
+            val hz = (maxZ - minZ) * 0.5f
+            val c = cos(inst.yawRad)
+            val s = sin(inst.yawRad)
+            val wcx = inst.cx + lcx * c - lcz * s
+            val wcz = inst.cz + lcx * s + lcz * c
+            if (KeralaWorldSceneryProvider.isBuildingOrStructureModel(inst.modelId)) {
+                insertIntoObbGrid(
+                    structureGrid,
+                    ObbObstacleInput(wcx, wcz, c, s, hx, hz, ImpactMaterial.CONCRETE_BUILDING, inst.modelId)
+                )
+                if (inst.modelId.startsWith("bldg_")) {
+                    // Protect the deep 15.0m approach sightline in front of the building's local -Z facade
+                    val frontDepth = 15.0f
+                    val fzLocal = minZ - frontDepth * 0.5f
+                    val fcx = inst.cx + lcx * c - fzLocal * s
+                    val fcz = inst.cz + lcx * s + fzLocal * c
+                    val frontHx = (hx - 0.12f).coerceAtLeast(0.5f)
+                    val frontObb = ObbObstacleInput(
+                        fcx, fcz, c, s, frontHx, frontDepth * 0.5f,
+                        ImpactMaterial.CONCRETE_BUILDING, "${inst.modelId}_front"
+                    )
+                    insertIntoObbGrid(allBldgFrontGrid, frontObb)
+                    if (!KeralaWorldSceneryProvider.isResidentialHomesteadModel(inst.modelId)) {
+                        insertIntoObbGrid(commercialFrontGrid, frontObb)
+                    } else {
+                        // Also protect the immediate 2.8m front porch of residential homesteads
+                        val porchDepth = 2.8f
+                        val pzLocal = minZ - porchDepth * 0.5f
+                        val pcx = inst.cx + lcx * c - pzLocal * s
+                        val pcz = inst.cz + lcx * s + pzLocal * c
+                        insertIntoObbGrid(
+                            commercialFrontGrid,
+                            ObbObstacleInput(
+                                pcx, pcz, c, s, frontHx, porchDepth * 0.5f,
+                                ImpactMaterial.CONCRETE_BUILDING, "${inst.modelId}_porch"
+                            )
+                        )
+                    }
+                } else {
+                    // Protect front sightline of non-bldg structures (bus shelters, shrines, markets, terminals, zone kits)
+                    val frontDepth = 10.0f
+                    val fzLocal = minZ - frontDepth * 0.5f
+                    val fcx = inst.cx + lcx * c - fzLocal * s
+                    val fcz = inst.cz + lcx * s + fzLocal * c
+                    val frontObb = ObbObstacleInput(
+                        fcx, fcz, c, s, (hx - 0.12f).coerceAtLeast(0.5f), frontDepth * 0.5f,
+                        ImpactMaterial.CONCRETE_BUILDING, "${inst.modelId}_front"
+                    )
+                    insertIntoObbGrid(allBldgFrontGrid, frontObb)
+                    insertIntoObbGrid(commercialFrontGrid, frontObb)
+                }
+            } else if (inst.modelId == KeralaPropsMeshGenerator.MODEL_STREET_PARTY_WALL ||
+                inst.modelId == KeralaPropsMeshGenerator.MODEL_COMPOUND_WALL_GATE
+            ) {
+                insertIntoObbGrid(
+                    wallGrid,
+                    ObbObstacleInput(wcx, wcz, c, s, hx, hz, ImpactMaterial.STONE_WALL, inst.modelId)
+                )
             }
         }
 
@@ -163,20 +242,23 @@ internal object KeralaRoadsideGapFiller {
                 registerTree(inst.cx, inst.cz, crownR)
             } else if (inst.modelId.startsWith("flora_") && !inst.modelId.startsWith("flora_far_")) {
                 registerFlora(inst.cx, inst.cz)
+            } else {
+                registerStructureInstance(inst)
             }
         }
 
-        fun isClearOfAllObbs(
+        fun isClearOfGrid(
+            grid: HashMap<Long, ArrayList<ObbObstacleInput>>,
             cx: Float, cz: Float, cosYaw: Float, sinYaw: Float, halfX: Float, halfZ: Float, marginM: Float
         ): Boolean {
-            val r = hypot(halfX, halfZ) + marginM + 2.0f
+            val r = hypot(halfX, halfZ) + marginM + 2.5f
             val gx0 = floor((cx - r) * INV_CELL).toInt()
             val gx1 = floor((cx + r) * INV_CELL).toInt()
             val gz0 = floor((cz - r) * INV_CELL).toInt()
             val gz1 = floor((cz + r) * INV_CELL).toInt()
             for (gx in gx0..gx1) {
                 for (gz in gz0..gz1) {
-                    val list = obbGrid[packCell(gx, gz)] ?: continue
+                    val list = grid[packCell(gx, gz)] ?: continue
                     for (i in 0 until list.size) {
                         val o = list[i]
                         if (KeralaGroundHeightSampler.obbsOverlap2D(
@@ -188,6 +270,21 @@ internal object KeralaRoadsideGapFiller {
                     }
                 }
             }
+            return true
+        }
+
+        fun isClearOfAllObbs(
+            cx: Float, cz: Float, cosYaw: Float, sinYaw: Float, halfX: Float, halfZ: Float, marginM: Float
+        ): Boolean = isClearOfGrid(obbGrid, cx, cz, cosYaw, sinYaw, halfX, halfZ, marginM)
+
+        fun isWallClearOfBuildingsAndWalls(
+            cx: Float, cz: Float, cosYaw: Float, sinYaw: Float, halfX: Float, halfZ: Float, isPartyWall: Boolean
+        ): Boolean {
+            if (!isClearOfGrid(obbGrid, cx, cz, cosYaw, sinYaw, halfX, halfZ, marginM = 0.14f)) return false
+            if (!isClearOfGrid(structureGrid, cx, cz, cosYaw, sinYaw, halfX, halfZ, marginM = 0.14f)) return false
+            val frontGrid = if (isPartyWall) allBldgFrontGrid else commercialFrontGrid
+            if (!isClearOfGrid(frontGrid, cx, cz, cosYaw, sinYaw, halfX, halfZ, marginM = 0.02f)) return false
+            if (!isClearOfGrid(wallGrid, cx, cz, cosYaw, sinYaw, halfX, halfZ, marginM = 0.02f)) return false
             return true
         }
 
@@ -472,113 +569,68 @@ internal object KeralaRoadsideGapFiller {
             return true
         }
 
-        fun tryPlacePartyOrCompoundWall(
+        fun tryPlaceCompoundWallGate(
             x: Float,
             z: Float,
             yawRad: Float,
             widthM: Float,
-            useCompoundGate: Boolean,
             tintR: Float,
             tintG: Float,
             tintB: Float,
             allowTight: Boolean = false
         ): Boolean {
-            val w = widthM.coerceIn(0.95f, 8.5f)
+            val w = widthM.coerceIn(3.2f, 6.8f)
             val c = cos(yawRad)
             val s = sin(yawRad)
-            val hx = w * 0.5f
-            val hz = if (useCompoundGate) 0.35f else 0.08f
-            val roadClear = if (allowTight) 0.28f else 0.40f
+            val widthScale = (w / 6.5f).coerceIn(0.50f, 1.05f)
+            val hx = 3.25f * widthScale
+            val hz = 0.35f
+            val roadClear = if (allowTight) 0.32f else 0.45f
 
-            // Check center + both ends strictly clear of roads, junctions, rail, water, and aprons
+            // NEVER allow any wall to overlap, clip into, or block any building, roof, awning, shopfront, or wall!
+            if (!isWallClearOfBuildingsAndWalls(x, z, c, s, hx, hz, isPartyWall = false)) return false
+
+            // Check center + both ends strictly clear of roads, junctions, rail, water, aprons, and preserved landmarks
+            if (!KeralaTreeCorridorProvider.isClearOfPreservedLandmarks(x, z, allowPaddyZone = false)) return false
             if (!isPointClearOfAllRoads(x, z, roads, roadClear)) return false
             if (!KeralaTreeCorridorProvider.isFootprintClearOfRoadGrid(x, z, hx, hz, c, s, roadClear, roadGrid)) return false
-            if (!KeralaTreeCorridorProvider.isClearOfJunctions(x, z, 0.25f, junctions, mergeGores, endCaps)) return false
+            if (!KeralaTreeCorridorProvider.isClearOfJunctions(x, z, 0.35f, junctions, mergeGores, endCaps)) return false
             if (ShoranurRailwaySystem.computeRoadSurfaceY(x, z) > 0.40f) return false
-            if (ShoranurRailwaySystem.isNearRailwayTrack(x, z, 9.2f)) return false
-            if (KeralaGroundHeightSampler.isOverBridgeEmbankmentOrWater(x, z, 1.0f)) return false
-            if (isInsideTollOrFuelOrTerminal(x, z, fuelMargin = 0.20f, strictFuel = true)) return false
+            if (ShoranurRailwaySystem.isNearRailwayTrack(x, z, 9.5f)) return false
+            if (KeralaGroundHeightSampler.isOverBridgeEmbankmentOrWater(x, z, 1.2f)) return false
+            if (isInsideTollOrFuelOrTerminal(x, z, fuelMargin = 0.50f, strictFuel = true)) return false
 
-            val lxEnd = x + c * (hx * 0.92f)
-            val lzEnd = z + s * (hx * 0.92f)
-            val rxEnd = x - c * (hx * 0.92f)
-            val rzEnd = z - s * (hx * 0.92f)
-            if (!isPointClearOfAllRoads(lxEnd, lzEnd, roads, 0.25f) ||
-                !isPointClearOfAllRoads(rxEnd, rzEnd, roads, 0.25f)
+            val lxEnd = x + c * (hx * 0.94f)
+            val lzEnd = z + s * (hx * 0.94f)
+            val rxEnd = x - c * (hx * 0.94f)
+            val rzEnd = z - s * (hx * 0.94f)
+            if (!KeralaTreeCorridorProvider.isClearOfPreservedLandmarks(lxEnd, lzEnd, allowPaddyZone = false) ||
+                !KeralaTreeCorridorProvider.isClearOfPreservedLandmarks(rxEnd, rzEnd, allowPaddyZone = false)
+            ) return false
+            if (!isPointClearOfAllRoads(lxEnd, lzEnd, roads, 0.28f) ||
+                !isPointClearOfAllRoads(rxEnd, rzEnd, roads, 0.28f)
             ) return false
 
             val baseY = KeralaGroundHeightSampler.samplePropBaseY(x, z)
-            if (useCompoundGate) {
-                val widthScale = (w / 6.5f).coerceIn(0.45f, 1.35f)
-                val gateHx = 3.25f * widthScale
-                if (!passesPlacementGuard(KeralaPropsMeshGenerator.MODEL_COMPOUND_WALL_GATE, x, z, gateHx, 0.35f, yawRad, baseY, 1.0f)) {
-                    return false
-                }
-                instances.add(
-                    SceneryInstance(
-                        modelId = KeralaPropsMeshGenerator.MODEL_COMPOUND_WALL_GATE,
-                        cx = x,
-                        baseY = baseY,
-                        cz = z,
-                        yawRad = yawRad,
-                        scale = 1.0f,
-                        tintR = tintR,
-                        tintG = tintG,
-                        tintB = tintB,
-                        halfX = gateHx,
-                        halfZ = 0.35f,
-                        staticWidthScale = widthScale
-                    )
-                )
-                // Pair a full-height (3.25m) plastered privacy wall 0.32m behind compound gate so 2.2m eye rays don't leak over 1.85m gate!
-                val backX = x - s * 0.36f
-                val backZ = z + c * 0.36f
-                val backY = KeralaGroundHeightSampler.samplePropBaseY(backX, backZ)
-                if (isPointClearOfAllRoads(backX, backZ, roads, 0.25f) &&
-                    KeralaTreeCorridorProvider.isClearOfRoadGrid(backX, backZ, 0.15f, roadGrid) &&
-                    KeralaTreeCorridorProvider.isClearOfJunctions(backX, backZ, 0.15f, junctions, mergeGores, endCaps) &&
-                    ShoranurRailwaySystem.computeRoadSurfaceY(backX, backZ) <= 0.40f &&
-                    !ShoranurRailwaySystem.isNearRailwayTrack(backX, backZ, 9.0f) &&
-                    passesPlacementGuard(KeralaPropsMeshGenerator.MODEL_STREET_PARTY_WALL, backX, backZ, hx, 0.07f, yawRad, backY, 1.0f)
-                ) {
-                    instances.add(
-                        SceneryInstance(
-                            modelId = KeralaPropsMeshGenerator.MODEL_STREET_PARTY_WALL,
-                            cx = backX,
-                            baseY = backY,
-                            cz = backZ,
-                            yawRad = yawRad,
-                            scale = 1.0f,
-                            tintR = tintR,
-                            tintG = tintG,
-                            tintB = tintB,
-                            halfX = hx,
-                            halfZ = 0.07f,
-                            staticWidthScale = w
-                        )
-                    )
-                }
-            } else {
-                if (!passesPlacementGuard(KeralaPropsMeshGenerator.MODEL_STREET_PARTY_WALL, x, z, hx, 0.07f, yawRad, baseY, 1.0f)) {
-                    return false
-                }
-                instances.add(
-                    SceneryInstance(
-                        modelId = KeralaPropsMeshGenerator.MODEL_STREET_PARTY_WALL,
-                        cx = x,
-                        baseY = baseY,
-                        cz = z,
-                        yawRad = yawRad,
-                        scale = 1.0f,
-                        tintR = tintR,
-                        tintG = tintG,
-                        tintB = tintB,
-                        halfX = hx,
-                        halfZ = 0.07f,
-                        staticWidthScale = w
-                    )
-                )
+            if (!passesPlacementGuard(KeralaPropsMeshGenerator.MODEL_COMPOUND_WALL_GATE, x, z, hx, hz, yawRad, baseY, 1.0f)) {
+                return false
             }
+            val gateInst = SceneryInstance(
+                modelId = KeralaPropsMeshGenerator.MODEL_COMPOUND_WALL_GATE,
+                cx = x,
+                baseY = baseY,
+                cz = z,
+                yawRad = yawRad,
+                scale = 1.0f,
+                tintR = tintR,
+                tintG = tintG,
+                tintB = tintB,
+                halfX = hx,
+                halfZ = hz,
+                staticWidthScale = widthScale
+            )
+            instances.add(gateInst)
+            registerStructureInstance(gateInst)
             return true
         }
 
@@ -599,21 +651,23 @@ internal object KeralaRoadsideGapFiller {
             if (KeralaGroundHeightSampler.isOverBridgeEmbankmentOrWater(x, z, 1.0f)) return false
             if (isInsideTollOrFuelOrTerminal(x, z, fuelMargin = 3.5f)) return false
             if (!isClearOfAllObbs(x, z, c, s, asset.halfX, asset.halfZ, 0.15f)) return false
+            if (!isClearOfGrid(structureGrid, x, z, c, s, asset.halfX, asset.halfZ, 0.15f)) return false
+            if (!isClearOfGrid(wallGrid, x, z, c, s, asset.halfX, asset.halfZ, 0.15f)) return false
 
             val propY = KeralaGroundHeightSampler.samplePropBaseY(x, z)
             if (!passesPlacementGuard(modelId, x, z, asset.halfX, asset.halfZ, yawRad, propY, 1.0f)) return false
-            instances.add(
-                SceneryInstance(
-                    modelId = modelId,
-                    cx = x,
-                    baseY = propY,
-                    cz = z,
-                    yawRad = yawRad,
-                    scale = 1.0f,
-                    halfX = asset.halfX,
-                    halfZ = asset.halfZ
-                )
+            val propInst = SceneryInstance(
+                modelId = modelId,
+                cx = x,
+                baseY = propY,
+                cz = z,
+                yawRad = yawRad,
+                scale = 1.0f,
+                halfX = asset.halfX,
+                halfZ = asset.halfZ
             )
+            instances.add(propInst)
+            registerStructureInstance(propInst)
             return true
         }
 
@@ -689,8 +743,10 @@ internal object KeralaRoadsideGapFiller {
                 }
                 if (!cornersClear) continue
 
-                // Zero OBB overlap with existing buildings AND zero existing trees inside OBB + 1.70m margin!
+                // Zero OBB overlap with existing buildings/walls AND zero existing trees inside OBB + 1.70m margin!
                 if (!isClearOfAllObbs(footprintX, footprintZ, c, s, hw, footprintD, marginM = 0.08f)) continue
+                if (!isClearOfGrid(structureGrid, footprintX, footprintZ, c, s, hw, footprintD, marginM = 0.08f)) continue
+                if (!isClearOfGrid(wallGrid, footprintX, footprintZ, c, s, hw, footprintD, marginM = 0.15f)) continue
                 if (!isObbClearOfTrees(footprintX, footprintZ, c, s, hw, footprintD, marginM = 1.72f)) continue
 
                 val baseY = KeralaGroundHeightSampler.sampleBuildingBaseY(x, z, hw, hd, yawRad)
@@ -701,21 +757,21 @@ internal object KeralaRoadsideGapFiller {
                 val tG = pal?.g ?: 0.94f
                 val tB = pal?.b ?: 0.90f
 
-                instances.add(
-                    SceneryInstance(
-                        modelId = modelId,
-                        cx = x,
-                        baseY = baseY,
-                        cz = z,
-                        yawRad = yawRad,
-                        scale = scale,
-                        tintR = tR,
-                        tintG = tG,
-                        tintB = tB,
-                        halfX = hw,
-                        halfZ = hd + max(projection, rear)
-                    )
+                val bldgInst = SceneryInstance(
+                    modelId = modelId,
+                    cx = x,
+                    baseY = baseY,
+                    cz = z,
+                    yawRad = yawRad,
+                    scale = scale,
+                    tintR = tR,
+                    tintG = tG,
+                    tintB = tB,
+                    halfX = hw,
+                    halfZ = hd + max(projection, rear)
                 )
+                instances.add(bldgInst)
+                registerStructureInstance(bldgInst)
 
                 val obb = ObbObstacleInput(
                     cx = footprintX,
@@ -822,17 +878,13 @@ internal object KeralaRoadsideGapFiller {
 
                         when {
                             inInnerMaidan -> {
-                                var placed = false
                                 for (sb in floatArrayOf(4.2f, 6.5f, 9.0f, 12.0f)) {
                                     if (tryPlaceTree(
                                             road, edgeX + nx * sb, edgeZ + nz * sb, rng,
                                             preferredSpecies = MAIDAN_SPECIES, minSepM = 3.2f,
                                             maxCrownCapM = 6.0f, allowInnerMaidan = true
                                         )
-                                    ) {
-                                        placed = true
-                                        break
-                                    }
+                                    ) break
                                 }
                                 for (sb in floatArrayOf(1.8f, 3.4f, 5.2f)) {
                                     if (tryPlaceUnderstory(
@@ -840,30 +892,16 @@ internal object KeralaRoadsideGapFiller {
                                             preferBanana = rng.chance(0.35f), minSepM = 2.0f,
                                             allowInDevelopedStreet = true
                                         )
-                                    ) {
-                                        placed = true
-                                        break
-                                    }
+                                    ) break
                                 }
-                                if (!placed || pass >= 2) {
-                                    for (sb in floatArrayOf(1.2f, 2.4f, 4.0f)) {
-                                        if (tryPlacePartyOrCompoundWall(
-                                                edgeX + nx * sb, edgeZ + nz * sb, faceRoadYaw,
-                                                widthM = min(5.5f, max(2.2f, endLimit - cursor + 1.2f)),
-                                                useCompoundGate = false, tintR = 0.88f, tintG = 0.82f, tintB = 0.72f,
-                                                allowTight = pass >= 2
-                                            )
-                                        ) break
-                                    }
-                                }
-                                advance = if (pass == 1) 3.4f else 2.0f
+                                advance = if (pass == 1) 3.4f else 2.2f
                             }
 
                             isTownMode -> {
                                 val remLen = endLimit - cursor
                                 var placedBuildingW = 0f
-                                if (pass == 1 && remLen >= 5.2f) {
-                                    for (depth in floatArrayOf(7.2f, 8.8f, 10.5f)) {
+                                if (remLen >= 4.5f) {
+                                    for (depth in floatArrayOf(7.2f, 8.8f, 10.5f, 12.2f)) {
                                         placedBuildingW = tryPlaceTownBuilding(
                                             profile = profile,
                                             x = edgeX + nx * depth,
@@ -879,14 +917,14 @@ internal object KeralaRoadsideGapFiller {
                                 if (placedBuildingW > 0f) {
                                     advance = max(4.2f, placedBuildingW - 0.35f)
                                 } else {
-                                    val spanW = min(6.2f, max(2.4f, remLen + 1.0f))
                                     var closed = false
                                     var placedSpanW = 0f
-                                    if (pass == 1 && remLen in 2.2f..4.2f && rng.chance(0.28f)) {
-                                        val propId = when (rng.nextInt(3)) {
+                                    if (pass == 1 && remLen >= 2.2f && rng.chance(0.32f)) {
+                                        val propId = when (rng.nextInt(4)) {
                                             0 -> KeralaPropsMeshGenerator.MODEL_WAYSIDE_SHRINE_KURISHADI
                                             1 -> KeralaPropsMeshGenerator.MODEL_KSEB_TRANSFORMER
-                                            else -> KeralaPropsMeshGenerator.MODEL_BUS_STOP_SHELTER
+                                            2 -> KeralaPropsMeshGenerator.MODEL_BUS_STOP_SHELTER
+                                            else -> KeralaPropsMeshGenerator.MODEL_TELEPHONE_BOX
                                         }
                                         for (sb in floatArrayOf(2.0f, 3.2f, 4.5f)) {
                                             if (tryPlaceSmallTownProp(edgeX + nx * sb, edgeZ + nz * sb, faceRoadYaw, propId)) {
@@ -896,53 +934,12 @@ internal object KeralaRoadsideGapFiller {
                                             }
                                         }
                                     }
-                                    val useGate = !closed && spanW >= 3.6f && rng.chance(0.45f)
-                                    val wallSetbacks = floatArrayOf(1.1f, 2.0f, 3.2f, 4.8f, 6.8f, 9.2f, 12.0f, 14.0f)
-                                    for (sb in wallSetbacks) {
-                                        if (tryPlacePartyOrCompoundWall(
-                                                edgeX + nx * sb, edgeZ + nz * sb, faceRoadYaw,
-                                                widthM = spanW, useCompoundGate = useGate,
-                                                tintR = tintR, tintG = tintG, tintB = tintB,
-                                                allowTight = pass >= 2
-                                            )
-                                        ) {
-                                            closed = true
-                                            placedSpanW = spanW
-                                            break
-                                        }
-                                    }
-                                    if (!closed && pass >= 2) {
-                                        val narrowSetbacks = floatArrayOf(0.45f, 0.9f, 1.6f, 2.5f, 4.0f, 6.0f, 8.5f, 11.2f, 13.8f, 14.6f)
-                                        val alongNudges = if (pass >= 3) floatArrayOf(0f, -0.5f, 0.5f) else floatArrayOf(0f)
-                                        val yawModes = if (pass >= 3) floatArrayOf(faceRoadYaw, faceRoadYaw + 0.35f, faceRoadYaw - 0.35f) else floatArrayOf(faceRoadYaw)
-                                        narrowLoop@ for (nw in floatArrayOf(1.6f, 0.95f)) {
-                                            for (sb in narrowSetbacks) {
-                                                for (an in alongNudges) {
-                                                    val wx = edgeX + nx * sb + f.tangent.x * an
-                                                    val wz = edgeZ + nz * sb + f.tangent.z * an
-                                                    for (yw in yawModes) {
-                                                        if (tryPlacePartyOrCompoundWall(
-                                                                wx, wz, yw,
-                                                                widthM = nw, useCompoundGate = false,
-                                                                tintR = tintR, tintG = tintG, tintB = tintB,
-                                                                allowTight = true
-                                                            )
-                                                        ) {
-                                                            closed = true
-                                                            placedSpanW = nw
-                                                            break@narrowLoop
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
                                     if (!closed) {
-                                        val uMinSep = if (pass >= 2) 0.55f else 1.4f
+                                        val uMinSep = if (pass >= 2) 0.95f else 1.5f
                                         val tightBldg = pass >= 3
-                                        val preferModes = if (pass >= 3) booleanArrayOf(true, false) else booleanArrayOf(false)
+                                        val preferModes = if (pass >= 2) booleanArrayOf(true, false) else booleanArrayOf(false)
                                         underLoop@ for (prefB in preferModes) {
-                                            for (sb in floatArrayOf(0.6f, 1.4f, 2.6f, 4.2f, 6.4f, 9.0f, 11.8f, 14.2f)) {
+                                            for (sb in floatArrayOf(1.2f, 2.4f, 4.0f, 6.4f, 9.2f, 12.2f)) {
                                                 if (tryPlaceUnderstory(
                                                         edgeX + nx * sb, edgeZ + nz * sb, rng,
                                                         preferBanana = prefB, minSepM = uMinSep,
@@ -951,36 +948,22 @@ internal object KeralaRoadsideGapFiller {
                                                     )
                                                 ) {
                                                     closed = true
-                                                    placedSpanW = if (prefB) 1.8f else 1.0f
+                                                    placedSpanW = if (prefB) 2.2f else 1.5f
                                                     break@underLoop
                                                 }
                                             }
                                         }
                                     }
                                     advance = when {
-                                        shortPass2 -> 0.5f
-                                        closed -> max(0.8f, min(placedSpanW - 0.5f, 3.0f))
-                                        pass >= 2 -> 0.6f
-                                        else -> 1.2f
+                                        shortPass2 -> 1.2f
+                                        closed -> max(1.6f, min(placedSpanW, 3.0f))
+                                        else -> 2.0f
                                     }
                                 }
                             }
 
                             isSpecialMode -> {
-                                val spanW = min(6.0f, max(2.5f, endLimit - cursor + 1.0f))
                                 var placed = false
-                                for (sb in floatArrayOf(1.4f, 2.8f, 4.8f, 7.5f, 11.0f, 13.8f)) {
-                                    if (tryPlacePartyOrCompoundWall(
-                                            edgeX + nx * sb, edgeZ + nz * sb, faceRoadYaw,
-                                            widthM = spanW, useCompoundGate = rng.chance(0.35f),
-                                            tintR = 0.90f, tintG = 0.88f, tintB = 0.83f,
-                                            allowTight = pass >= 2
-                                        )
-                                    ) {
-                                        placed = true
-                                        break
-                                    }
-                                }
                                 for (sb in floatArrayOf(1.8f, 3.8f, 6.8f, 10.2f, 13.5f)) {
                                     if (tryPlaceUnderstory(
                                             edgeX + nx * sb, edgeZ + nz * sb, rng,
@@ -1001,7 +984,7 @@ internal object KeralaRoadsideGapFiller {
                                         ) break
                                     }
                                 }
-                                advance = if (placed) max(2.0f, spanW * 0.72f) else 1.6f
+                                advance = if (placed) 2.4f else 2.0f
                             }
 
                             isVillageMode -> {
@@ -1022,9 +1005,10 @@ internal object KeralaRoadsideGapFiller {
                                     }
                                 }
                                 if (placedW > 0f) {
-                                    tryPlacePartyOrCompoundWall(
+                                    // Low laterite Kerala homestead gate only (never a 3.25m concrete slab)
+                                    tryPlaceCompoundWallGate(
                                         edgeX + nx * 1.8f, edgeZ + nz * 1.8f, faceRoadYaw,
-                                        widthM = min(6.2f, placedW), useCompoundGate = true,
+                                        widthM = min(6.2f, placedW),
                                         tintR = 0.92f, tintG = 0.88f, tintB = 0.80f
                                     )
                                     advance = max(4.0f, placedW - 0.5f)
@@ -1037,30 +1021,15 @@ internal object KeralaRoadsideGapFiller {
                                             )
                                         ) break
                                     }
-                                    var uPlaced = false
                                     for (sb in floatArrayOf(1.6f, 3.2f, 5.4f, 8.2f, 11.4f, 13.8f)) {
                                         if (tryPlaceUnderstory(
                                                 edgeX + nx * sb, edgeZ + nz * sb, rng,
                                                 preferBanana = rng.chance(0.55f),
                                                 minSepM = if (pass == 1) 2.1f else 1.35f
                                             )
-                                        ) {
-                                            uPlaced = true
-                                            break
-                                        }
+                                        ) break
                                     }
-                                    if (!uPlaced && pass >= 2) {
-                                        for (sb in floatArrayOf(1.3f, 2.6f, 4.8f, 8.0f, 11.5f)) {
-                                            if (tryPlacePartyOrCompoundWall(
-                                                    edgeX + nx * sb, edgeZ + nz * sb, faceRoadYaw,
-                                                    widthM = 4.5f, useCompoundGate = true,
-                                                    tintR = 0.90f, tintG = 0.85f, tintB = 0.76f,
-                                                    allowTight = true
-                                                )
-                                            ) break
-                                        }
-                                    }
-                                    advance = if (pass == 1) 2.8f else 1.8f
+                                    advance = if (pass == 1) 2.8f else 2.0f
                                 }
                             }
 
@@ -1100,19 +1069,8 @@ internal object KeralaRoadsideGapFiller {
                                             )
                                         ) break
                                     }
-                                    if (pass >= 3) {
-                                        for (sb in floatArrayOf(1.2f, 2.6f, 5.2f, 9.0f, 13.0f)) {
-                                            if (tryPlacePartyOrCompoundWall(
-                                                    edgeX + nx * sb, edgeZ + nz * sb, faceRoadYaw,
-                                                    widthM = 4.5f, useCompoundGate = true,
-                                                    tintR = 0.88f, tintG = 0.84f, tintB = 0.76f,
-                                                    allowTight = true
-                                                )
-                                            ) break
-                                        }
-                                    }
                                 }
-                                advance = if (pass == 1) 2.8f else 1.7f
+                                advance = if (pass == 1) 2.8f else 2.0f
                             }
                         }
 
@@ -1165,14 +1123,12 @@ internal object KeralaRoadsideGapFiller {
                                     isVillageHomestead = false
                                 )
                                 if (row2W <= 0f) {
-                                    val pal = if (profile.palette.isNotEmpty()) profile.palette[rng.nextInt(profile.palette.size)] else null
-                                    for (depth in floatArrayOf(12.5f, 18.5f, 26.0f)) {
-                                        if (tryPlacePartyOrCompoundWall(
-                                                edgeX + nx * depth, edgeZ + nz * depth, faceRoadYaw,
-                                                widthM = 7.5f, useCompoundGate = false,
-                                                tintR = pal?.r ?: 0.93f, tintG = pal?.g ?: 0.90f, tintB = pal?.b ?: 0.85f
-                                            )
-                                        ) break
+                                    for (depth in floatArrayOf(18.0f, 26.0f)) {
+                                        tryPlaceTree(
+                                            road, edgeX + nx * depth, edgeZ + nz * depth, rng,
+                                            preferredSpecies = DENSE_OCCLUDER_SPECIES,
+                                            minSepM = 4.2f, maxCrownCapM = 7.5f
+                                        )
                                     }
                                 }
                                 if (!inDenseCityCore) {
@@ -1214,7 +1170,6 @@ internal object KeralaRoadsideGapFiller {
             // guaranteeing eye-height vertical coverage without blocking roads.
             // -----------------------------------------------------------------
             if (pass >= 2 && report.leakingRays.isNotEmpty()) {
-                val widthChoices = floatArrayOf(5.0f, 3.0f, 1.7f)
                 for (ray in report.leakingRays) {
                     val road = roadsById[ray.roadId] ?: continue
                     val rng = DeterministicRng(
@@ -1226,46 +1181,35 @@ internal object KeralaRoadsideGapFiller {
                     )
                     val profile = ray.townId?.let { KeralaTownProfiles.profileById(it) }
                         ?: KeralaTownProfiles.profileById(KeralaTownId.SWARAJ_ROUND)!!
-                    val pal = if (profile.palette.isNotEmpty()) profile.palette[rng.nextInt(profile.palette.size)] else null
-                    val tintR = pal?.r ?: 0.93f
-                    val tintG = pal?.g ?: 0.90f
-                    val tintB = pal?.b ?: 0.85f
                     val perpYaw = atan2(-ray.dx, ray.dz)
-                    val yawChoices = floatArrayOf(perpYaw, perpYaw + 0.65f, perpYaw - 0.65f)
                     val isTownRay = ray.primaryLandUse == LandUseSegmentType.TOWN_CORE
                     val isSpecialRay = ray.primaryLandUse == LandUseSegmentType.SPECIAL ||
                         ray.primaryLandUse == LandUseSegmentType.SPECIAL_TERMINAL
 
                     var placed = false
-                    var t = 2.5f
-                    val tStep = if (pass >= 4) 1.0f else 1.5f
+                    var t = 4.5f
+                    val tStep = if (pass >= 4) 1.5f else 2.0f
                     while (t <= 79.8f && !placed) {
                         val rx = ray.ox + ray.dx * t
                         val rz = ray.oz + ray.dz * t
                         val rxInMaidan = hypot(rx - 3.1f, rz - 18.0f) < 55.0f
                         val gY = KeralaGroundHeightSampler.sampleGroundY(rx, rz)
-                        val wallReachesEye = (gY + 3.20f) >= (ray.oy - 0.05f)
                         val bananaReachesEye = (gY + 4.10f) >= (ray.oy - 0.05f)
 
                         if ((isTownRay || isSpecialRay) && !rxInMaidan) {
-                            if (wallReachesEye) {
-                                outerWall@ for (w in widthChoices) {
-                                    for (yw in yawChoices) {
-                                        if (tryPlacePartyOrCompoundWall(
-                                                rx, rz, yw, widthM = w,
-                                                useCompoundGate = false, tintR = tintR, tintG = tintG, tintB = tintB,
-                                                allowTight = true
-                                            )
-                                        ) {
-                                            placed = true
-                                            break@outerWall
-                                        }
-                                    }
+                            if (t >= 12.0f) {
+                                val recent = ArrayDeque<String>(2)
+                                if (tryPlaceTownBuilding(
+                                        profile = profile, x = rx, z = rz, yawRad = perpYaw,
+                                        rng = rng, recentModels = recent, isVillageHomestead = false
+                                    ) > 0f
+                                ) {
+                                    placed = true
                                 }
                             }
                             if (!placed && bananaReachesEye) {
                                 if (tryPlaceUnderstory(
-                                        rx, rz, rng, preferBanana = true, minSepM = 1.15f,
+                                        rx, rz, rng, preferBanana = true, minSepM = 1.25f,
                                         allowInDevelopedStreet = true
                                     )
                                 ) {
@@ -1276,19 +1220,9 @@ internal object KeralaRoadsideGapFiller {
                                 if (tryPlaceTree(
                                         road, rx, rz, rng,
                                         preferredSpecies = DENSE_OCCLUDER_SPECIES,
-                                        minSepM = 1.65f, maxCrownCapM = 6.5f,
+                                        minSepM = 1.85f, maxCrownCapM = 6.5f,
                                         allowInnerMaidan = false
                                     )
-                                ) {
-                                    placed = true
-                                }
-                            }
-                            if (!placed && pass >= 3 && !wallReachesEye) {
-                                val recent = ArrayDeque<String>(2)
-                                if (tryPlaceTownBuilding(
-                                        profile = profile, x = rx, z = rz, yawRad = perpYaw,
-                                        rng = rng, recentModels = recent, isVillageHomestead = false
-                                    ) > 0f
                                 ) {
                                     placed = true
                                 }
@@ -1312,31 +1246,14 @@ internal object KeralaRoadsideGapFiller {
                                     placed = true
                                 }
                             }
-                            if (!placed && pass >= 3 && wallReachesEye) {
-                                outerRuralWall@ for (w in widthChoices) {
-                                    for (yw in yawChoices) {
-                                        if (tryPlacePartyOrCompoundWall(
-                                                rx, rz, yw, widthM = w,
-                                                useCompoundGate = false, tintR = 0.88f, tintG = 0.85f, tintB = 0.78f,
-                                                allowTight = true
-                                            )
-                                        ) {
-                                            placed = true
-                                            break@outerRuralWall
-                                        }
-                                    }
-                                }
-                            }
                         }
 
-                        // Pass 3..5 grazing-ray fallback: shift center slightly perpendicular to the ray
-                        // so a wall end, banana clump, or tree canopy crosses (rx, rz) while staying strictly off-road.
+                        // Pass 3..5 grazing-ray fallback: shift tree/banana clump laterally off the ray (never walls!)
                         if (!placed && pass >= 3) {
                             val pxN = -ray.dz
                             val pzN = ray.dx
                             for (latSign in floatArrayOf(1f, -1f)) {
                                 if (placed) break
-                                // 1. Offset broad-canopy tree (2.6..3.8m off ray so crown crosses ray without touching asphalt)
                                 if (!isTownRay || rxInMaidan) {
                                     for (lat in floatArrayOf(2.6f, 3.8f)) {
                                         val tx = rx + pxN * latSign * lat
@@ -1353,37 +1270,17 @@ internal object KeralaRoadsideGapFiller {
                                         }
                                     }
                                 }
-                                // 2. Offset tall banana clump (1.2..2.2m off ray, 2.6m radius reaches across ray)
                                 if (!placed && bananaReachesEye) {
                                     for (lat in floatArrayOf(1.2f, 1.8f, 2.2f)) {
                                         val bx = rx + pxN * latSign * lat
                                         val bz = rz + pzN * latSign * lat
                                         if (tryPlaceUnderstory(
-                                                bx, bz, rng, preferBanana = true, minSepM = 1.15f,
+                                                bx, bz, rng, preferBanana = true, minSepM = 1.25f,
                                                 allowInDevelopedStreet = true
                                             )
                                         ) {
                                             placed = true
                                             break
-                                        }
-                                    }
-                                }
-                                // 3. Offset wall center laterally so its span crosses (rx, rz) cleanly off-road
-                                if (!placed && wallReachesEye) {
-                                    outerLatWall@ for (lat in floatArrayOf(0.55f, 1.15f, 1.75f, 2.25f)) {
-                                        val wx = rx + pxN * latSign * lat
-                                        val wz = rz + pzN * latSign * lat
-                                        for (w in floatArrayOf(4.6f, 2.8f, 1.6f)) {
-                                            if (w * 0.5f < lat - 0.1f) continue
-                                            if (tryPlacePartyOrCompoundWall(
-                                                    wx, wz, perpYaw, widthM = w,
-                                                    useCompoundGate = false, tintR = tintR, tintG = tintG, tintB = tintB,
-                                                    allowTight = true
-                                                )
-                                            ) {
-                                                placed = true
-                                                break@outerLatWall
-                                            }
                                         }
                                     }
                                 }

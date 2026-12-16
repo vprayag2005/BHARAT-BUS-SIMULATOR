@@ -164,7 +164,6 @@ internal fun collectThrissurLandmarkSceneFaces(
     Zone4KoleRailHeritageRenderer.collectZone4FacesNearCamera(camEye, roads, outFaces)
     Zone5Nh66CoastalRenderer.collectZone5FacesNearCamera(camEye, roads, outFaces)
     HighwayWBeamGuardrailRenderer.collectGuardrailFacesNearCamera(camEye, roads, outFaces)
-    collectNhaiSignboardFaces(camEye, roads, outFaces)
 }
 
 internal fun collectAllStaticLandmarkAndSignFaces(
@@ -186,11 +185,6 @@ internal fun collectAllStaticLandmarkAndSignFaces(
     Zone5Nh66CoastalRenderer.collectAllZone5StaticFaces(roads, outFaces)
     // 7. W-Beam Highway Guardrails
     HighwayWBeamGuardrailRenderer.collectAllStaticGuardrailFaces(roads, outFaces)
-    // 8. PWD / NHAI Road Signboards
-    val signs = getOrBuildSignRenderCache(roads)
-    for (s in signs) {
-        outFaces.addAll(s.faces)
-    }
 }
 
 internal fun collectManikandanalDynamicSignalFaces(
@@ -1867,7 +1861,7 @@ private fun collectTriprayarFaces(
 // ============================================================================
 
 private val MatTollConcreteApron = Color(0xFF3E4652)
-private val MatTollLaneAsphalt = Color(0xFF2B313A)
+private val MatTollLaneAsphalt = Color(0xFF121212)
 private val MatTollRoofRed = Color(0xFFC84630)
 private val MatTollRoofRedDark = Color(0xFF9E3220)
 private val MatTollTrussDark = Color(0xFF1A202C)
@@ -2569,39 +2563,21 @@ internal fun addOrientedBeamFaces(
 }
 
 private fun getOrBuildSignRenderCache(roads: List<ThrissurOsmRoad>): List<CachedKeralaSignItem> =
-    KeralaRoadSignPrefabs.getOrBuildAllSigns(roads)
+    emptyList()
 
 private fun collectNhaiSignboardFaces(
     camEye: Vec3,
     roads: List<ThrissurOsmRoad>,
     outFaces: MutableList<QuadFace3D>
 ) {
-    KeralaRoadSignPrefabs.collectNearCamera(camEye, roads, outFaces)
+    // Legacy direction signboards removed globally; replaced by DirectionBoardSystem.
 }
 
-internal fun getZone1RoadSignClearancePoints(roads: List<ThrissurOsmRoad>): List<Pair<Float, Float>> {
-    if (roads.isEmpty()) return emptyList()
-    val items = getOrBuildSignRenderCache(roads)
-    val out = ArrayList<Pair<Float, Float>>(items.size)
-    for (item in items) {
-        if (item.midX in Zone1GDriveEnvironmentRenderer.ZONE1_MIN_X..Zone1GDriveEnvironmentRenderer.ZONE1_MAX_X &&
-            item.midZ in Zone1GDriveEnvironmentRenderer.ZONE1_MIN_Z..Zone1GDriveEnvironmentRenderer.ZONE1_MAX_Z
-        ) {
-            out.add(Pair(item.midX, item.midZ))
-        }
-    }
-    return out
-}
+internal fun getZone1RoadSignClearancePoints(roads: List<ThrissurOsmRoad>): List<Pair<Float, Float>> =
+    emptyList()
 
-internal fun getRoadSignPostColliders(roads: List<ThrissurOsmRoad>): List<Triple<Float, Float, Float>> {
-    if (roads.isEmpty()) return emptyList()
-    val items = getOrBuildSignRenderCache(roads)
-    val out = ArrayList<Triple<Float, Float, Float>>(items.size * 2)
-    for (item in items) {
-        out.addAll(item.postCoords)
-    }
-    return out
-}
+internal fun getRoadSignPostColliders(roads: List<ThrissurOsmRoad>): List<Triple<Float, Float, Float>> =
+    emptyList()
 
 internal fun getRoadsideTreeColliders(roads: List<ThrissurOsmRoad>): List<Triple<Float, Float, Float>> {
     if (roads.isEmpty()) return emptyList()

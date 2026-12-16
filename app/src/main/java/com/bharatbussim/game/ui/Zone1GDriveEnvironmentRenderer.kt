@@ -376,6 +376,71 @@ internal object Zone1GDriveEnvironmentRenderer {
         return grid
     }
 
+    private fun isObbClearOfRoadReservationAndTerminals(
+        cx: Float,
+        cz: Float,
+        cosYaw: Float,
+        sinYaw: Float,
+        hx: Float,
+        hz: Float,
+        category: Int,
+        reservation: com.bharatbussim.game.model.RoadReservation
+    ): Boolean {
+        val checkHx: Float
+        val checkHz: Float
+        val resMargin: Float
+        val termMargin: Float
+        when (category) {
+            CAT_BUILDING -> {
+                checkHx = hx + 0.45f
+                checkHz = hz + 0.45f
+                resMargin = 0.35f
+                termMargin = 1.50f
+            }
+            CAT_TREE -> {
+                // Keep tree trunks, root collars, and lower frond/canopy clearance strictly off all platforms & islands
+                checkHx = max(hx * 0.55f, 0.90f)
+                checkHz = max(hz * 0.55f, 0.90f)
+                resMargin = 0.45f
+                termMargin = 1.40f
+            }
+            else -> {
+                checkHx = hx + 0.25f
+                checkHz = hz + 0.25f
+                resMargin = 0.30f
+                termMargin = 0.90f
+            }
+        }
+        for (ptIdx in 0 until 9) {
+            val lx = when (ptIdx) {
+                0, 5, 6 -> 0f
+                1, 4, 7 -> -checkHx
+                else -> checkHx
+            }
+            val lz = when (ptIdx) {
+                0, 7, 8 -> 0f
+                1, 2, 5 -> -checkHz
+                else -> checkHz
+            }
+            val wx = cx + lx * cosYaw - lz * sinYaw
+            val wz = cz + lx * sinYaw + lz * cosYaw
+            if (com.bharatbussim.game.model.BusTerminalRegistry.isInsideAnyTerminalPlot(wx, wz, marginM = termMargin)) {
+                return false
+            }
+            if (reservation.isPointOnAnyPlatformOrIsland(
+                    x = wx,
+                    z = wz,
+                    marginM = resMargin,
+                    includeTerminals = false,
+                    includeRoadEnd = false
+                )
+            ) {
+                return false
+            }
+        }
+        return true
+    }
+
     private fun isFootprintClearOfAllRoadsAndZones(
         cx: Float,
         cz: Float,
@@ -387,11 +452,19 @@ internal object Zone1GDriveEnvironmentRenderer {
         roadSegGrid: HashMap<Long, ArrayList<RoadSeg2D>>,
         invSegCell: Float,
         signX: FloatArray,
-        signZ: FloatArray
+        signZ: FloatArray,
+        reservation: com.bharatbussim.game.model.RoadReservation
     ): Boolean {
         if (cx - hx < ZONE1_MIN_X || cx + hx > ZONE1_MAX_X ||
             cz - hz < ZONE1_MIN_Z || cz + hz > ZONE1_MAX_Z
         ) {
+            return false
+        }
+
+        if (!isObbClearOfRoadReservationAndTerminals(cx, cz, cosYaw, sinYaw, hx, hz, category, reservation)) {
+            return false
+        }
+        if (!ThrissurFuelStationSystem.isPointClearOfFuelStations(cx, cz, extraMargin = max(hx, hz) + 2.5f)) {
             return false
         }
 
@@ -526,6 +599,8 @@ internal object Zone1GDriveEnvironmentRenderer {
         signPoints: List<Pair<Float, Float>>
     ): List<PlacedInstance> {
         if (loaded.isEmpty() || roads.isEmpty()) return emptyList()
+        val reservation = com.bharatbussim.game.model.RoadReservation.buildOrGet(roads)
+        ThrissurFuelStationSystem.ensurePlacements(roads)
         val roadSegs = buildZone1RoadSegments(roads)
         cachedRoadSegs = roadSegs
 
@@ -565,7 +640,7 @@ internal object Zone1GDriveEnvironmentRenderer {
             val shx = model.halfX * scale
             val shz = model.halfZ * scale
             if (!isFootprintClearOfAllRoadsAndZones(
-                    cx, cz, cosY, sinY, shx, shz, model.category, roadSegGrid, invSegCell, signX, signZ
+                    cx, cz, cosY, sinY, shx, shz, model.category, roadSegGrid, invSegCell, signX, signZ, reservation
                 )
             ) {
                 return false
@@ -920,6 +995,7 @@ internal object Zone1GDriveEnvironmentRenderer {
             if (!allowAboveTunnel) {
                 val extraPad = if (model.category == CAT_TREE) max(shx, shz) * 0.45f + 1.2f else 0.5f
                 if (!isZone2PointClearOfRoads(cx, cz, extraPad)) return false
+                if (!isObbClearOfRoadReservationAndTerminals(cx, cz, cosY, sinY, shx, shz, model.category, reservation)) return false
                 // Keep Peechi Dam bus courtyard, forecourt & spillway wall clear of wild trees
                 if (cx in 3380f..3458f && cz in 89.0f..161.0f) return false
                 // Keep Peechi Wildlife Check-Post arches clear
@@ -1171,6 +1247,7 @@ internal object Zone1GDriveEnvironmentRenderer {
                 else -> 0.6f
             }
             if (!isZone3PointClearOfRoads(cx, cz, extraPad)) return false
+            if (!isObbClearOfRoadReservationAndTerminals(cx, cz, cosY, sinY, shx, shz, model.category, reservation)) return false
             if (!ThrissurFuelStationSystem.isPointClearOfFuelStations(cx, cz, extraMargin = extraPad + 4.0f)) return false
 
             val gcx = kotlin.math.floor(cx * invPlacedCell).toInt()

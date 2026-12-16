@@ -268,13 +268,13 @@ internal object KeralaMedianPropsAndFloraBuilder {
         val mb0 = SceneryMeshBuilder(128, 104)
         // Concrete flange base sunk 12cm cleanly into median soil/concrete
         mb0.addTexturedBox(-0.18f, -0.12f, -0.18f, 0.18f, 0.34f, 0.18f, baseMat)
-        // Central galvanized octagonal tapered mast (0.34m .. 7.35m)
+        // Central galvanized octagonal tapered mast (0.34m .. 7.35m, strictly vertical, zero wind sway)
         mb0.addCurvedTube(
             floatArrayOf(0f, 0f, 0f),
             floatArrayOf(0.32f, 4.2f, 7.35f),
             floatArrayOf(0f, 0f, 0f),
             floatArrayOf(0.105f, 0.075f, 0.055f),
-            sides = 5, packedMat = poleMat
+            sides = 5, packedMat = poleMat, windMax = 0f
         )
         // Optional feeder/junction cabinet mounted on lower mast
         if (withJunctionBox) {
@@ -287,7 +287,7 @@ internal object KeralaMedianPropsAndFloraBuilder {
                 floatArrayOf(6.65f, 7.22f, 7.48f, 7.42f),
                 floatArrayOf(0f, 0f, 0f, 0f),
                 floatArrayOf(0.045f, 0.040f, 0.036f, 0.032f),
-                sides = 4, packedMat = poleMat
+                sides = 4, packedMat = poleMat, windMax = 0f
             )
             // Cobra-head LED luminaire shell + warm downward night-emissive diffuser
             val hx0 = if (dir < 0f) dir * 2.15f else dir * 1.68f
@@ -520,72 +520,7 @@ internal object KeralaMedianPropsAndFloraBuilder {
                 }
             }
 
-            // 3. Median signage: Chevron hazard boards at bullnose ends, "U-Turn Ahead" upstream, "Keep Left" & Speed 80
-            for (op in plan.openings) {
-                for (edgeDist in floatArrayOf(op.startDistM - 0.6f, op.endDistM + 0.6f)) {
-                    val fIdx = sampleFrameIdxAtDist(frames, edgeDist.coerceIn(5f, totalLen - 5f))
-                    val f = frames[fIdx]
-                    if (f.pos.y > 0.35f || f.centerCovered) continue
-                    val yaw = atan2(f.tangent.x, f.tangent.z) + if (edgeDist > op.centerDistM) PI.toFloat() else 0f
-                    if (MODEL_MEDIAN_CHEVRON in assets) {
-                        instances.add(
-                            SceneryInstance(
-                                modelId = MODEL_MEDIAN_CHEVRON,
-                                cx = f.pos.x,
-                                baseY = f.pos.y + 0.18f,
-                                cz = f.pos.z,
-                                yawRad = yaw,
-                                scale = 1.0f
-                            )
-                        )
-                    }
-                }
-                if (!op.isPedestrianRefuge) {
-                    for (signDist in floatArrayOf(op.startDistM - 55f, op.endDistM + 55f)) {
-                        if (signDist !in 30f..(totalLen - 30f)) continue
-                        val f = frames[sampleFrameIdxAtDist(frames, signDist)]
-                        if (f.pos.y > 0.35f || f.centerCovered) continue
-                        val yaw = atan2(f.tangent.x, f.tangent.z) + if (signDist < op.centerDistM) PI.toFloat() else 0f
-                        if (MODEL_MEDIAN_SIGN_UTURN in assets) {
-                            instances.add(
-                                SceneryInstance(
-                                    modelId = MODEL_MEDIAN_SIGN_UTURN,
-                                    cx = f.pos.x,
-                                    baseY = f.pos.y + 0.18f,
-                                    cz = f.pos.z,
-                                    yawRad = yaw,
-                                    scale = 1.0f
-                                )
-                            )
-                        }
-                    }
-                }
-            }
-
-            if (road.roadClass == "A") {
-                var signDist = 160f
-                var toggle = 0
-                while (signDist < totalLen - 160f) {
-                    val f = frames[sampleFrameIdxAtDist(frames, signDist)]
-                    if (f.pos.y <= 0.35f && !f.centerCovered && !isInTollArea(road.id, f.pos.z) && plan.findOpeningAt(signDist) == null) {
-                        val modelId = if ((toggle and 1) == 0) MODEL_MEDIAN_SIGN_SPEED_80 else MODEL_MEDIAN_SIGN_KEEP_LEFT
-                        if (modelId in assets) {
-                            instances.add(
-                                SceneryInstance(
-                                    modelId = modelId,
-                                    cx = f.pos.x,
-                                    baseY = f.pos.y + 0.18f,
-                                    cz = f.pos.z,
-                                    yawRad = atan2(f.tangent.x, f.tangent.z),
-                                    scale = 1.0f
-                                )
-                            )
-                        }
-                        toggle++
-                    }
-                    signDist += 820f
-                }
-            }
+            // 3. Legacy median signboards removed globally (replaced by DirectionBoardSystem).
         }
 
         return instances to colliders

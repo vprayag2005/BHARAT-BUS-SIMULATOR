@@ -6,8 +6,6 @@ import com.bharatbussim.game.model.BusTerminalSpec
 import com.bharatbussim.game.model.ThrissurCollisionSystem
 import com.bharatbussim.game.model.ThrissurOsmRoad
 import com.bharatbussim.game.model.ThrissurRoadRepository
-import com.bharatbussim.game.model.ThrissurTrafficSystem
-import com.bharatbussim.game.model.TrafficMeshLoader
 import com.bharatbussim.game.scenery.buildings.KeralaBuildingAtlasBaker
 import com.bharatbussim.game.scenery.signs.KeralaScenerySignBaker
 import com.bharatbussim.game.scenery.trees.KeralaTreeAtlasBaker
@@ -112,6 +110,7 @@ internal object StartupOrchestrator {
 
     suspend fun runStage1Startup(appContext: Context): Stage1Result = coroutineScope {
         stage2Started.set(false)
+        BusTerminalRegistry.setAppContext(appContext)
         val firstTimeCache = StartupBinaryCache.isEnabled && (
             !hasAnyCacheOrAsset(appContext, WorldBakeSerializer.FILE_WORLD_SCENERY) ||
                 !hasAnyCacheOrAsset(appContext, KeralaTreeAtlasBaker.FILE_TREES_ETC2) ||
@@ -125,6 +124,13 @@ internal object StartupOrchestrator {
         )
 
         // Track A: Fast shipped/mmap binary loads (always lightweight & parallel)
+        val terminalMeshesDeferred = async(startupDispatcher) {
+            runCatching {
+                StartupProfiler.measure("orchestrator_terminal_meshes", StartupProfiler.Category.IO) {
+                    com.bharatbussim.game.scenery.terminals.TerminalMeshLoader.loadAll(appContext)
+                }
+            }
+        }
         val roadsDeferred = async(startupDispatcher) {
             StartupProfiler.measure("orchestrator_roads", StartupProfiler.Category.IO) {
                 ThrissurRoadRepository.loadFromAssetsOrBaked(appContext)
@@ -134,13 +140,6 @@ internal object StartupOrchestrator {
             runCatching {
                 StartupProfiler.measure("orchestrator_hino_mesh", StartupProfiler.Category.IO) {
                     HinoRealMeshCache.getOrLoad(appContext)
-                }
-            }
-        }
-        val trafficMeshDeferred = async(startupDispatcher) {
-            runCatching {
-                StartupProfiler.measure("orchestrator_traffic_meshes", StartupProfiler.Category.IO) {
-                    TrafficMeshLoader.ensureLoaded(appContext)
                 }
             }
         }
@@ -234,23 +233,39 @@ internal object StartupOrchestrator {
         // Lightweight fuel station math (no .bin I/O yet) so road guardrails/scenery stay unobstructed
         ThrissurFuelStationSystem.ensurePlacements(loadedRoads)
 
-        // Load shipped static road VBO + AI traffic init alongside scenery
+        // Load shipped static road VBO alongside scenery
         val staticWorldDeferred = async(startupDispatcher) {
             StartupProfiler.measure("orchestrator_static_world", StartupProfiler.Category.IO) {
                 ThrissurPrebuiltWorldCache.buildOrLoadFromCache(appContext, loadedRoads)
             }
         }
-        val trafficInitDeferred = async(startupDispatcher) {
-            StartupProfiler.measure("orchestrator_traffic_ai_init", StartupProfiler.Category.CPU) {
-                ThrissurTrafficSystem.initializeForRoads(loadedRoads)
+
+        var prebuiltStatic = staticWorldDeferred.await()
+        hinoDeferred.await()
+        terminalMeshesDeferred.await()
+        terrainSplatDeferred.await()
+
+        // During first-time cache generation, the static road mesh (~120 MB in chunks) has just been
+        // streamed to `baked_static_world.bbsk` on disk. Release its RAM buffers BEFORE building the
+        // 80k+ scenery instances and baking textures so peak mobile ART heap never combines both!
+        // `ThrissurGlWorldRenderer.ensureRoadAndLandmarkVbos` will fast-reload it from disk cache on GPU upload.
+        if (firstTimeCache && StartupBinaryCache.isEnabled) {
+            val cachedStaticFile = StartupBinaryCache.cacheFile(appContext, WorldBakeSerializer.FILE_STATIC_WORLD)
+            if (cachedStaticFile != null && cachedStaticFile.isFile && cachedStaticFile.length() > 48L) {
+                val keptBarriers = prebuiltStatic.corridorBarriers
+                val keptRoadCount = prebuiltStatic.roadCount
+                ThrissurPrebuiltWorldCache.releaseCachedBuffersKeepBarriers()
+                prebuiltStatic = PrebuiltStaticWorldData(
+                    roadCount = keptRoadCount,
+                    roadFloatChunks = emptyList(),
+                    roadFloatCount = 0,
+                    corridorBarriers = keptBarriers,
+                    landmarkFloats = FloatArray(0),
+                    landmarkFloatCount = 0,
+                    signboardFaces = emptyList()
+                )
             }
         }
-
-        val prebuiltStatic = staticWorldDeferred.await()
-        trafficInitDeferred.await()
-        hinoDeferred.await()
-        trafficMeshDeferred.await()
-        terrainSplatDeferred.await()
 
         updateProgress(
             0.34f,

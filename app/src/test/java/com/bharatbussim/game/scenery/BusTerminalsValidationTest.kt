@@ -373,8 +373,8 @@ class BusTerminalsValidationTest {
                 assertTrue("${road.id}: threshold must be level", abs(threshold.pos.y - gate.y) < 0.001f)
                 assertTrue("${road.id}: road must be square to the gate",
                     threshold.tangent.dotXZ(Vec3(sin(heading), 0f, cos(heading))) > 0.999f)
-                assertTrue("${road.id}: expected 7–9m of pavement between the gate pillars",
-                    threshold.halfWidthM in 4.15f..4.25f)
+                assertTrue("${road.id}: expected >=10m of pavement between the widened gate pillars",
+                    threshold.halfWidthM in 5.05f..5.15f)
                 val outside = if (isEntry) gateIndex - 1 else gateIndex + 1
                 val gateApproach = road.frames[outside]
                 assertTrue("${road.id}: the approach surface must meet the apron at grade",

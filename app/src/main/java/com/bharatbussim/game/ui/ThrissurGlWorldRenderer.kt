@@ -15,10 +15,7 @@ import com.bharatbussim.game.model.CameraViewMode
 import com.bharatbussim.game.model.HeadlightBeamMode
 import com.bharatbussim.game.model.RoadsideBarrierInput
 import com.bharatbussim.game.model.ThrissurOsmRoad
-import com.bharatbussim.game.model.ThrissurTrafficSystem
-import com.bharatbussim.game.model.TrafficMeshLoader
 import com.bharatbussim.game.model.TrafficSignalAspect
-import com.bharatbussim.game.model.TrafficVehicleCatalog
 import com.bharatbussim.game.model.TransmissionGear
 import com.bharatbussim.game.model.Vec3
 import android.util.Log
@@ -81,7 +78,8 @@ import kotlin.math.tan
  */
 internal data class PrebuiltStaticWorldData(
     val roadCount: Int,
-    val roadFloats: FloatArray,
+    val roadFloatChunks: List<FloatArray>,
+    val roadFloatCount: Int,
     val corridorBarriers: List<RoadsideBarrierInput>,
     val landmarkFloats: FloatArray,
     val landmarkFloatCount: Int,
@@ -102,9 +100,14 @@ internal object ThrissurPrebuiltWorldCache {
     }
 
     @Synchronized
+    fun releaseCachedBuffersKeepBarriers() {
+        cachedData = null
+    }
+
+    @Synchronized
     fun buildOrLoadFromCache(context: Context?, roads: List<ThrissurOsmRoad>): PrebuiltStaticWorldData {
         val existing = cachedData
-        if (existing != null && existing.roadCount == roads.size) return existing
+        if (existing != null && existing.roadCount == roads.size && existing.roadFloatCount > 0) return existing
 
         if (StartupBinaryCache.isEnabled && roads.isNotEmpty()) {
             val inputHash = WorldBakeSerializer.computeStaticWorldInputHash(context)
@@ -115,8 +118,8 @@ internal object ThrissurPrebuiltWorldCache {
                 expectedInputHash = inputHash
             )
             if (payload != null) {
-                val baked = runCatching { WorldBakeSerializer.deserializeStaticWorld(payload) }.getOrNull()
-                if (baked != null && baked.roadCount == roads.size && baked.roadFloats.isNotEmpty()) {
+                val baked = runCatching { WorldBakeSerializer.deserializeStaticWorldChunked(payload) }.getOrNull()
+                if (baked != null && baked.roadCount == roads.size && baked.roadFloatCount > 0) {
                     latestCorridorBarriers = baked.corridorBarriers
                     if (baked.waterSurfaceVertexCount > 0 || baked.waterMistVertexCount > 0) {
                         ThrissurAnimatedWaterBuilder.installBakedBuffers(
@@ -141,12 +144,28 @@ internal object ThrissurPrebuiltWorldCache {
                         }
                     // The JVM baker has no Android Canvas for the preserved plazas.
                     // Device-built caches include this geometry and the static landmark mesh.
-                    val roadFloats = if (context != null && baked.landmarkFloatCount == 0) {
-                        KeralaRoadMeshBuilder.convertLegacyPlazas(captureLegacyRoadPlazas(roads)) + baked.roadFloats
-                    } else baked.roadFloats
+                    val roadChunks: List<FloatArray>
+                    val roadFloatCount: Int
+                    if (context != null && baked.landmarkFloatCount == 0) {
+                        val legacyPlazas = KeralaRoadMeshBuilder.convertLegacyPlazas(captureLegacyRoadPlazas(roads))
+                        if (legacyPlazas.isNotEmpty()) {
+                            roadChunks = ArrayList<FloatArray>(baked.roadChunks.size + 1).apply {
+                                add(legacyPlazas)
+                                addAll(baked.roadChunks)
+                            }
+                            roadFloatCount = legacyPlazas.size + baked.roadFloatCount
+                        } else {
+                            roadChunks = baked.roadChunks
+                            roadFloatCount = baked.roadFloatCount
+                        }
+                    } else {
+                        roadChunks = baked.roadChunks
+                        roadFloatCount = baked.roadFloatCount
+                    }
                     val data = PrebuiltStaticWorldData(
                         roadCount = baked.roadCount,
-                        roadFloats = roadFloats,
+                        roadFloatChunks = roadChunks,
+                        roadFloatCount = roadFloatCount,
                         corridorBarriers = baked.corridorBarriers,
                         landmarkFloats = landmarkFloats,
                         landmarkFloatCount = landmarkFloatCount,
@@ -159,10 +178,15 @@ internal object ThrissurPrebuiltWorldCache {
             val built = buildIfNeeded(roads)
             runCatching {
                 val water = ThrissurAnimatedWaterBuilder.buildIfNeeded()
-                val bytes = WorldBakeSerializer.serializeStaticWorld(
-                    WorldBakeSerializer.BakedStaticWorldBundle(
+                WorldBakeSerializer.writeStaticWorldChunksToCache(
+                    context = context,
+                    fileName = WorldBakeSerializer.FILE_STATIC_WORLD,
+                    version = WorldBakeSerializer.VERSION_STATIC_WORLD,
+                    inputHash = inputHash,
+                    bundle = WorldBakeSerializer.BakedStaticWorldChunkedBundle(
                         roadCount = built.roadCount,
-                        roadFloats = built.roadFloats,
+                        roadChunks = built.roadFloatChunks,
+                        roadFloatCount = built.roadFloatCount,
                         corridorBarriers = built.corridorBarriers,
                         landmarkFloats = built.landmarkFloats,
                         landmarkFloatCount = built.landmarkFloatCount,
@@ -171,13 +195,6 @@ internal object ThrissurPrebuiltWorldCache {
                         waterMistFloats = water.mistFloats,
                         waterMistVertexCount = water.mistVertexCount
                     )
-                )
-                StartupBinaryCache.writeToCache(
-                    context = context,
-                    fileName = WorldBakeSerializer.FILE_STATIC_WORLD,
-                    version = WorldBakeSerializer.VERSION_STATIC_WORLD,
-                    inputHash = inputHash,
-                    payloadBytes = bytes
                 )
             }
             return built
@@ -188,15 +205,15 @@ internal object ThrissurPrebuiltWorldCache {
     @Synchronized
     fun buildIfNeeded(roads: List<ThrissurOsmRoad>): PrebuiltStaticWorldData {
         val existing = cachedData
-        if (existing != null && existing.roadCount == roads.size) return existing
+        if (existing != null && existing.roadCount == roads.size && existing.roadFloatCount > 0) return existing
 
-        val builtRoadNet = captureBuiltRoadNetwork(roads)
-        val roadFloats = builtRoadNet.vertexFloats
+        val builtRoadNet = captureBuiltRoadNetworkChunked(roads)
         latestCorridorBarriers = builtRoadNet.corridorBarriers
         val (landmarkFloats, cursor, signFaces) = buildLandmarkFloatsAndSigns(roads)
         val built = PrebuiltStaticWorldData(
             roadCount = roads.size,
-            roadFloats = roadFloats,
+            roadFloatChunks = builtRoadNet.vertexChunks,
+            roadFloatCount = builtRoadNet.totalFloats,
             corridorBarriers = builtRoadNet.corridorBarriers,
             landmarkFloats = landmarkFloats,
             landmarkFloatCount = cursor,
@@ -337,7 +354,6 @@ internal class ThrissurGlWorldRenderer(
     private var waterProg = 0
     private var hinoBusProg = 0
     private var hinoBusShadowProg = 0
-    private var trafficVehicleProg = 0
     private var fuelWorkerProg = 0
     private var kuthiranEnvProg = 0
 
@@ -355,7 +371,6 @@ internal class ThrissurGlWorldRenderer(
     private val signboardCamLocs = CamUniformLocs()
     private val waterCamLocs = CamUniformLocs()
     private val hinoBusCamLocs = CamUniformLocs()
-    private val trafficCamLocs = CamUniformLocs()
     private val fuelWorkerCamLocs = CamUniformLocs()
     private val kuthiranEnvCamLocs = CamUniformLocs()
 
@@ -365,7 +380,6 @@ internal class ThrissurGlWorldRenderer(
     private var uFuelBaseTexLoc = -1
     private var uFuelWideTexLoc = -1
     private var uFuelTallTexLoc = -1
-    private var uTrafficTexArrayLoc = -1
     private var uSignTexLoc = -1
     private var uSignBiasLoc = -1
     private var uWaterTimeLoc = -1
@@ -447,15 +461,6 @@ internal class ThrissurGlWorldRenderer(
     private var builtBusMeshSize = -1
     // Indexed UV-mapped HRM4 Hino RM2 GPU Bus buffers & textures (16 floats/vertex = 64B stride)
     private var busIdxVbo = 0
-    private val coachLodVbos = IntArray(2)
-    private val coachLodIbos = IntArray(2)
-    private val coachLodCounts = IntArray(2)
-    private val coachLodShadowCounts = IntArray(2)
-    private var coachInstanceVbo = 0
-    private val coachInstanceCounts = IntArray(2)
-    private val coachInstances = Array(2) { FloatArray(96 * 8) }
-    private val coachInstanceBuffer = ByteBuffer.allocateDirect(96 * 8 * 4)
-        .order(ByteOrder.nativeOrder()).asFloatBuffer()
     private var busOpaqueCullIbo = 0
     private var busOpaqueDoubleIbo = 0
     private var busGlassIbo = 0
@@ -580,23 +585,6 @@ internal class ThrissurGlWorldRenderer(
         .order(ByteOrder.nativeOrder())
         .asFloatBuffer()
 
-    // 13 Google Drive Real .glb Traffic Vehicles Hardware GPU Instancing (zero-allocation per frame)
-    private var trafficAtlasTexArrayId = 0
-    private val gpuTrafficModels = arrayOfNulls<GpuInstancedModel>(TrafficVehicleCatalog.MODEL_COUNT)
-    private var builtTrafficModels = false
-    private val trafficBucketIndices = Array(TrafficVehicleCatalog.MODEL_COUNT) { IntArray(72) }
-    private val trafficBucketCounts = IntArray(TrafficVehicleCatalog.MODEL_COUNT)
-    private val trafficInstFloatsScratch = FloatArray(72 * 7)
-    private val trafficInstBuf: FloatBuffer = ByteBuffer
-        .allocateDirect(trafficInstFloatsScratch.size * 4)
-        .order(ByteOrder.nativeOrder())
-        .asFloatBuffer()
-    private val trafficShadowFloats = FloatArray(96 * 6 * 8)
-    private val trafficShadowBuf: FloatBuffer = ByteBuffer
-        .allocateDirect(trafficShadowFloats.size * 4)
-        .order(ByteOrder.nativeOrder())
-        .asFloatBuffer()
-
     // Kuthiran Twin Tunnel Entrance & Drivable Interior (7 separate meshes + dual 1024x1024 atlases)
     private class GpuKuthiranPart(
         val name: String,
@@ -616,6 +604,8 @@ internal class ThrissurGlWorldRenderer(
     private val keralaEnvGl = KeralaEnvironmentGlSystem()
     // Cascaded Shadow Maps (2 cascades max) + HDR FBO + Half-Res Bloom + Half-Res Depth SSAO + ACES Filmic Tonemap
     private val keralaPostFx = KeralaPostProcessGlPipeline()
+    // Global data-driven Kerala direction board system (Type A roadside, Type B gantry, Type C place name; instanced pillars + shared textures)
+    private val directionBoardGl = DirectionBoardGlRenderer()
     private var renderFrameIndex = 0L
 
     // Zero-allocation per-frame performance telemetry counters (published at 4 Hz to HUD & 0.2 Hz to KeralaPerf logcat)
@@ -670,6 +660,7 @@ internal class ThrissurGlWorldRenderer(
         keralaSceneryGl.resetGpuHandles()
         keralaEnvGl.resetGpuHandles()
         keralaPostFx.resetGpuHandles()
+        directionBoardGl.resetGpuHandles()
         gpuProfiler.reset()
         GLES30.glClearColor(0.17f, 0.36f, 0.55f, 1.0f)
         GLES30.glEnable(GLES30.GL_DEPTH_TEST)
@@ -690,8 +681,7 @@ internal class ThrissurGlWorldRenderer(
                     GlShaderProgramCache.ShaderSpec("world_signboard", SIGNBOARD_VS, SIGNBOARD_FS),
                     GlShaderProgramCache.ShaderSpec("world_water", WATER_VS, WATER_FS),
                     GlShaderProgramCache.ShaderSpec("world_hino_bus", HINO_BUS_VS, HINO_BUS_FS),
-                    GlShaderProgramCache.ShaderSpec("world_hino_shadow", HINO_BUS_SHADOW_VS, HINO_BUS_SHADOW_FS),
-                    GlShaderProgramCache.ShaderSpec("world_traffic", TRAFFIC_VEHICLE_VS, TRAFFIC_VEHICLE_FS)
+                    GlShaderProgramCache.ShaderSpec("world_hino_shadow", HINO_BUS_SHADOW_VS, HINO_BUS_SHADOW_FS)
                 )
             )
             skyProg = coreProgs[0]
@@ -702,7 +692,6 @@ internal class ThrissurGlWorldRenderer(
             waterProg = coreProgs[5]
             hinoBusProg = coreProgs[6]
             hinoBusShadowProg = coreProgs[7]
-            trafficVehicleProg = coreProgs[8]
             fuelWorkerProg = 0
             kuthiranEnvProg = 0
 
@@ -716,6 +705,7 @@ internal class ThrissurGlWorldRenderer(
             )
             keralaPostFx.initGl()
             keralaSceneryGl.initGl()
+            directionBoardGl.initGl(maxSupportedAnisotropy)
             TreeRenderSelfTest.reset()
 
             // Cache core shader uniform locations once (zero driver lookup overhead per frame!)
@@ -725,7 +715,6 @@ internal class ThrissurGlWorldRenderer(
             cacheCamUniformLocs(signboardProg, signboardCamLocs)
             cacheCamUniformLocs(waterProg, waterCamLocs)
             cacheCamUniformLocs(hinoBusProg, hinoBusCamLocs)
-            cacheCamUniformLocs(trafficVehicleProg, trafficCamLocs)
 
             uSkyHorizonFracLoc = GLES30.glGetUniformLocation(skyProg, "uHorizonFrac")
             uSkyOvercastLoc = GLES30.glGetUniformLocation(skyProg, "uOvercastBlend")
@@ -733,7 +722,6 @@ internal class ThrissurGlWorldRenderer(
             uFuelBaseTexLoc = GLES30.glGetUniformLocation(fuelStationProg, "uBaseTexArray")
             uFuelWideTexLoc = GLES30.glGetUniformLocation(fuelStationProg, "uWideSignArray")
             uFuelTallTexLoc = GLES30.glGetUniformLocation(fuelStationProg, "uTallSignArray")
-            uTrafficTexArrayLoc = GLES30.glGetUniformLocation(trafficVehicleProg, "uTexArray")
             uSignTexLoc = GLES30.glGetUniformLocation(signboardProg, "uSignTex")
             uSignBiasLoc = GLES30.glGetUniformLocation(signboardProg, "uBiasOffset")
             uWaterTimeLoc = GLES30.glGetUniformLocation(waterProg, "uTimeSec")
@@ -831,11 +819,6 @@ internal class ThrissurGlWorldRenderer(
         busStaticGlassVertCount = 0
         builtBusMeshSize = -1
         busIdxVbo = 0
-        coachLodVbos.fill(0)
-        coachLodIbos.fill(0)
-        coachLodCounts.fill(0)
-        coachLodShadowCounts.fill(0)
-        coachInstanceVbo = 0
         busOpaqueCullIbo = 0
         busOpaqueDoubleIbo = 0
         busGlassIbo = 0
@@ -865,9 +848,6 @@ internal class ThrissurGlWorldRenderer(
         gpuRailwayStaticTrack = null
         gpuRailwayDynamicModels.clear()
         builtRailwayModels = false
-        trafficAtlasTexArrayId = 0
-        gpuTrafficModels.fill(null)
-        builtTrafficModels = false
         gpuKuthiranParts.clear()
         kuthiranExtAtlasTexId = 0
         kuthiranIntAtlasTexId = 0
@@ -960,7 +940,7 @@ internal class ThrissurGlWorldRenderer(
         // stream 1 zone per frame AFTER the first playable frame (or immediately if camera teleports nearby).
         if (state.roads.isNotEmpty()) {
             ensureRoadAndLandmarkVbos(state.roads)
-            ensureTrafficVehicleMeshes()
+            directionBoardGl.ensureBuilt(context, state.roads)
 
             val nearKuthiran = state.busPos.x > 1200f && state.busPos.z > 400f
             val nearRailway = state.busPos.z > 850f || (state.busPos.x < -40f && state.busPos.z in -140f..220f)
@@ -978,9 +958,9 @@ internal class ThrissurGlWorldRenderer(
             }
         }
 
-        // Compute CameraRig identical to Thrissur3DRoadViewport (bypass clip clamp during cinematic refuel cutscene!)
+        // Compute CameraRig identical to Thrissur3DRoadViewport (bypass clip clamp during cinematic refuel cutscene or pre-load!)
         val lookTarget = state.camFocusPos
-        val camEye = if (state.refuel.isCutsceneActive) {
+        val camEye = if (state.refuel.isCutsceneActive || state.roads.isEmpty()) {
             state.camEyePos
         } else {
             ThrissurSimViewModel.preventRoadMeshCameraClip(
@@ -1332,26 +1312,9 @@ internal class ThrissurGlWorldRenderer(
         }
         gpuProfiler.endPassTimer(GpuTimerQueryProfiler.PASS_OPAQUE_SCENERY)
 
-        // 4. Render 3D AI Traffic Vehicles & Hino RM2 Bus (opaque depth written before Early-Z Sky!)
+        // 4. Render Player Hino RM2 Bus (opaque depth written before Early-Z Sky!)
         gpuProfiler.beginPassTimer(GpuTimerQueryProfiler.PASS_BUS_TRAFFIC)
-        val trfStartNs = System.nanoTime()
-        if (builtTrafficModels && trafficAtlasTexArrayId != 0) {
-            GpuTimerQueryProfiler.traceBegin("BBS_TrafficDraw")
-            drawInstancedTrafficVehicles(
-                camEye = camEye,
-                right = right,
-                up = up,
-                fwd = fwd,
-                projScaleX = projScaleX,
-                projScaleY = projScaleY,
-                depthA = depthA,
-                depthB = depthB,
-                coachOvercast = kuthiranOvercast
-            )
-            GpuTimerQueryProfiler.traceEnd()
-        }
-        val trfMs = (System.nanoTime() - trfStartNs) * 1e-6f
-        emaTrafficMs = emaTrafficMs * 0.88f + trfMs * 0.12f
+        emaTrafficMs = 0f
 
         if (hinoIndexedMesh == null && hinoMesh.isEmpty()) {
             HinoRealMeshCache.cachedIndexedMesh?.let { hinoIndexedMesh = it }
@@ -1384,6 +1347,24 @@ internal class ThrissurGlWorldRenderer(
         val busMs = (System.nanoTime() - busStartNs) * 1e-6f
         emaBusMs = emaBusMs * 0.88f + busMs * 0.12f
         gpuProfiler.endPassTimer(GpuTimerQueryProfiler.PASS_BUS_TRAFFIC)
+
+        // 4B. Global Data-Driven Kerala Direction Boards (Type A, Type B Gantry, Type C Name — instanced pillars + crisp single-sided panels)
+        if (!overdrawDebug) {
+            directionBoardGl.draw(
+                camEye = camEye,
+                right = right,
+                up = up,
+                fwd = fwd,
+                projScaleX = projScaleX,
+                projScaleY = projScaleY,
+                depthA = depthA,
+                depthB = depthB,
+                overcastBlend = kuthiranOvercast
+            )
+            frameDrawCalls += directionBoardGl.lastDrawCalls
+            frameTriangles += directionBoardGl.lastTriangles
+            frameSignboardDraws += directionBoardGl.lastDrawCalls
+        }
 
         // 5. Atmospheric Sky Dome AFTER all opaque terrain/roads/buildings/trunks/bus/traffic:
         //    Hardware Early-Z rejects every occluded sky fragment before running the cloud/Rayleigh shader!
@@ -1524,7 +1505,7 @@ internal class ThrissurGlWorldRenderer(
         }
         if (syncGpuStage) GLES30.glFinish()
         val mainTotalMs = (System.nanoTime() - mainStartNs) * 1e-6f
-        val mainWithoutSubStagesMs = (mainTotalMs - keralaSceneryGl.lastCullMs - keralaSceneryGl.lastFoliageDrawMs - trfMs - busMs).coerceAtLeast(0f)
+        val mainWithoutSubStagesMs = (mainTotalMs - keralaSceneryGl.lastCullMs - keralaSceneryGl.lastFoliageDrawMs - busMs).coerceAtLeast(0f)
         emaMainPassMs = emaMainPassMs * 0.88f + mainWithoutSubStagesMs * 0.12f
         GpuTimerQueryProfiler.traceEnd() // BBS_MainPass
 
@@ -2461,7 +2442,7 @@ internal class ThrissurGlWorldRenderer(
             tollBarrierOpenFrac = tollBarrierOpenFrac,
             camEye = camEye,
             outFaces = dynamicBarrierFaces,
-            laneOpenFracs = ThrissurTrafficSystem.latestTelemetry.paliyekkaraLaneOpenFracs
+            laneOpenFracs = null
         )
         if (dynamicBarrierFaces.isEmpty()) return
 
@@ -2568,7 +2549,7 @@ internal class ThrissurGlWorldRenderer(
             nattikaBarrierOpenFrac = nattikaBarrierOpenFrac,
             camEye = camEye,
             outFaces = dynamicBarrierFaces,
-            laneOpenFracs = ThrissurTrafficSystem.latestTelemetry.nattikaLaneOpenFracs
+            laneOpenFracs = null
         )
         if (dynamicBarrierFaces.isEmpty()) return
 
@@ -4669,37 +4650,6 @@ internal class ThrissurGlWorldRenderer(
             }
         }
         builtBusIndexedVertCount = mesh.vertexCount
-        uploadTrafficCoachLods()
-    }
-
-    private fun uploadTrafficCoachLods() {
-        val lods = HinoRealMeshCache.trafficCoachLods
-        if (lods.size != 2 || lods.any { it == null }) return
-        val ids = IntArray(5)
-        GLES30.glGenBuffers(ids.size, ids, 0)
-        coachInstanceVbo = ids[4]
-        for (level in lods.indices) {
-            val lod = lods[level] ?: continue
-            coachLodVbos[level] = ids[level * 2]
-            coachLodIbos[level] = ids[level * 2 + 1]
-            val bytes = lod.vertexFloats.size * 4
-            val vertices = ByteBuffer.allocateDirect(bytes).order(ByteOrder.nativeOrder()).asFloatBuffer()
-            vertices.put(lod.vertexFloats).flip()
-            GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, coachLodVbos[level])
-            GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, bytes, vertices, GLES30.GL_STATIC_DRAW)
-            val single = lod.opaqueCullIndices
-            val double = lod.opaqueDoubleIndices
-            val glass = lod.glassIndices
-            coachLodShadowCounts[level] = single.size
-            coachLodCounts[level] = single.size + double.size + glass.size
-            val indexBytes = coachLodCounts[level] * 4
-            val indices = ByteBuffer.allocateDirect(indexBytes).order(ByteOrder.nativeOrder()).asIntBuffer()
-            indices.put(single).put(double).put(glass).flip()
-            GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, coachLodIbos[level])
-            GLES30.glBufferData(GLES30.GL_ELEMENT_ARRAY_BUFFER, indexBytes, indices, GLES30.GL_STATIC_DRAW)
-        }
-        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
-        GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, 0)
     }
 
     private fun bindCoachVertexAttributes(vbo: Int) {
@@ -4802,10 +4752,9 @@ internal class ThrissurGlWorldRenderer(
             ?: return 0
         ensureBusIndexedVbos(idxMesh)
         if (busIdxVbo == 0 || busOpaqueCullIbo == 0 || busOpaqueCullIdxCount <= 0) return 0
-        val useLod = coachLodVbos[1] != 0 && coachLodIbos[1] != 0 && coachLodShadowCounts[1] > 0
-        val shadowVbo = if (useLod) coachLodVbos[1] else busIdxVbo
-        val shadowIbo = if (useLod) coachLodIbos[1] else busOpaqueCullIbo
-        val shadowCount = if (useLod) coachLodShadowCounts[1] else busOpaqueCullIdxCount
+        val shadowVbo = busIdxVbo
+        val shadowIbo = busOpaqueCullIbo
+        val shadowCount = busOpaqueCullIdxCount
 
         GLES30.glUseProgram(hinoBusShadowProg)
         GLES30.glUniformMatrix4fv(uBusShLightVpLoc, 1, false, keralaPostFx.lightMatrices, cascadeIdx * 16)
@@ -5230,6 +5179,155 @@ internal class ThrissurGlWorldRenderer(
         return Pair(uploadedTris * 3, chunks)
     }
 
+    private fun uploadSpatialChunkedVboChunks(
+        vboId: Int,
+        srcChunks: List<FloatArray>,
+        floatCount: Int,
+        floatsPerVert: Int,
+        cellSize: Float
+    ): Pair<Int, List<SpatialDrawChunk>> {
+        val triFloats = 3 * floatsPerVert
+        val triCount = floatCount / triFloats
+        if (triCount <= 0 || srcChunks.isEmpty()) return Pair(0, emptyList())
+
+        // Build per-chunk triangle prefix offsets (every chunk contains exact whole triangles)
+        val chunkCount = srcChunks.size
+        val chunkStartTri = IntArray(chunkCount)
+        var accTris = 0
+        for (i in 0 until chunkCount) {
+            chunkStartTri[i] = accTris
+            accTris += srcChunks[i].size / triFloats
+        }
+        val effectiveTriCount = min(triCount, accTris)
+        if (effectiveTriCount <= 0) return Pair(0, emptyList())
+
+        val cellToIdx = HashMap<Long, Int>(256)
+        var capCells = 256
+        var numCells = 0
+        var cellHead = IntArray(capCells) { -1 }
+        var cellCounts = IntArray(capCells)
+        var minX = FloatArray(capCells) { Float.POSITIVE_INFINITY }
+        var maxX = FloatArray(capCells) { Float.NEGATIVE_INFINITY }
+        var minZ = FloatArray(capCells) { Float.POSITIVE_INFINITY }
+        var maxZ = FloatArray(capCells) { Float.NEGATIVE_INFINITY }
+        val nextTri = IntArray(effectiveTriCount)
+        val invCell = 1f / cellSize
+
+        // Iterate backward so singly-linked lists preserve exact original forward draw order!
+        var curChunkIdx = chunkCount - 1
+        while (curChunkIdx > 0 && chunkStartTri[curChunkIdx] >= effectiveTriCount) curChunkIdx--
+        for (t in effectiveTriCount - 1 downTo 0) {
+            while (curChunkIdx > 0 && t < chunkStartTri[curChunkIdx]) curChunkIdx--
+            val src = srcChunks[curChunkIdx]
+            val base = (t - chunkStartTri[curChunkIdx]) * triFloats
+            val x0 = src[base]
+            val z0 = src[base + 2]
+            val x1 = src[base + floatsPerVert]
+            val z1 = src[base + floatsPerVert + 2]
+            val x2 = src[base + 2 * floatsPerVert]
+            val z2 = src[base + 2 * floatsPerVert + 2]
+            val cx = (x0 + x1 + x2) * (1f / 3f)
+            val cz = (z0 + z1 + z2) * (1f / 3f)
+            val gx = kotlin.math.floor((cx * invCell).toDouble()).toInt()
+            val gz = kotlin.math.floor((cz * invCell).toDouble()).toInt()
+            val key = (gx.toLong() shl 32) or (gz.toLong() and 0xFFFFFFFFL)
+
+            var cIdx = cellToIdx[key] ?: -1
+            if (cIdx < 0) {
+                cIdx = numCells++
+                if (cIdx >= capCells) {
+                    val newCap = capCells * 2
+                    cellHead = cellHead.copyOf(newCap).also { arr ->
+                        for (k in capCells until newCap) arr[k] = -1
+                    }
+                    cellCounts = cellCounts.copyOf(newCap)
+                    minX = minX.copyOf(newCap).also { arr -> for (k in capCells until newCap) arr[k] = Float.POSITIVE_INFINITY }
+                    maxX = maxX.copyOf(newCap).also { arr -> for (k in capCells until newCap) arr[k] = Float.NEGATIVE_INFINITY }
+                    minZ = minZ.copyOf(newCap).also { arr -> for (k in capCells until newCap) arr[k] = Float.POSITIVE_INFINITY }
+                    maxZ = maxZ.copyOf(newCap).also { arr -> for (k in capCells until newCap) arr[k] = Float.NEGATIVE_INFINITY }
+                    capCells = newCap
+                }
+                cellToIdx[key] = cIdx
+            }
+
+            nextTri[t] = cellHead[cIdx]
+            cellHead[cIdx] = t
+            cellCounts[cIdx]++
+
+            if (x0 < minX[cIdx]) minX[cIdx] = x0; if (x0 > maxX[cIdx]) maxX[cIdx] = x0
+            if (x1 < minX[cIdx]) minX[cIdx] = x1; if (x1 > maxX[cIdx]) maxX[cIdx] = x1
+            if (x2 < minX[cIdx]) minX[cIdx] = x2; if (x2 > maxX[cIdx]) maxX[cIdx] = x2
+            if (z0 < minZ[cIdx]) minZ[cIdx] = z0; if (z0 > maxZ[cIdx]) maxZ[cIdx] = z0
+            if (z1 < minZ[cIdx]) minZ[cIdx] = z1; if (z1 > maxZ[cIdx]) maxZ[cIdx] = z1
+            if (z2 < minZ[cIdx]) minZ[cIdx] = z2; if (z2 > maxZ[cIdx]) maxZ[cIdx] = z2
+        }
+
+        val totalBytes = effectiveTriCount * triFloats * 4
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, vboId)
+        GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, totalBytes, null, GLES30.GL_STATIC_DRAW)
+
+        val stageMaxTris = 4096
+        val stageFloats = FloatArray(stageMaxTris * triFloats)
+        val stageBuf = ByteBuffer.allocateDirect(stageFloats.size * 4)
+            .order(ByteOrder.nativeOrder())
+            .asFloatBuffer()
+        var stageCursor = 0
+        var uploadedBytes = 0
+
+        fun flushStage() {
+            if (stageCursor <= 0) return
+            stageBuf.clear()
+            stageBuf.put(stageFloats, 0, stageCursor)
+            stageBuf.position(0)
+            GLES30.glBufferSubData(GLES30.GL_ARRAY_BUFFER, uploadedBytes, stageCursor * 4, stageBuf)
+            uploadedBytes += stageCursor * 4
+            stageCursor = 0
+        }
+
+        fun findChunkForTri(triIdx: Int): Int {
+            var lo = 0
+            var hi = chunkCount - 1
+            while (lo < hi) {
+                val mid = (lo + hi + 1) ushr 1
+                if (chunkStartTri[mid] <= triIdx) lo = mid else hi = mid - 1
+            }
+            return lo
+        }
+
+        val chunks = ArrayList<SpatialDrawChunk>(numCells)
+        var uploadedTris = 0
+        for (c in 0 until numCells) {
+            val countTris = cellCounts[c]
+            if (countTris <= 0) continue
+            val firstVertex = uploadedTris * 3
+            var t = cellHead[c]
+            while (t != -1) {
+                if (stageCursor + triFloats > stageFloats.size) flushStage()
+                val ci = findChunkForTri(t)
+                val localOff = (t - chunkStartTri[ci]) * triFloats
+                System.arraycopy(srcChunks[ci], localOff, stageFloats, stageCursor, triFloats)
+                stageCursor += triFloats
+                t = nextTri[t]
+            }
+            uploadedTris += countTris
+            val centerX = (minX[c] + maxX[c]) * 0.5f
+            val centerZ = (minZ[c] + maxZ[c]) * 0.5f
+            val radius = hypot((maxX[c] - minX[c]) * 0.5f, (maxZ[c] - minZ[c]) * 0.5f)
+            chunks.add(
+                SpatialDrawChunk(
+                    firstVertex = firstVertex,
+                    vertexCount = countTris * 3,
+                    centerX = centerX,
+                    centerZ = centerZ,
+                    radius = radius
+                )
+            )
+        }
+        flushStage()
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
+        return Pair(uploadedTris * 3, chunks)
+    }
+
     private fun ensureRoadAndLandmarkVbos(roads: List<ThrissurOsmRoad>) {
         if (builtRoadCount == roads.size && roadVbo != 0 && builtLandmarksForRoads == roads.size && landmarkVbo != 0) {
             return
@@ -5237,17 +5335,16 @@ internal class ThrissurGlWorldRenderer(
         val prebuilt = ThrissurPrebuiltWorldCache.buildOrLoadFromCache(context, roads)
 
         if (builtRoadCount != roads.size || roadVbo == 0) {
-            val roadFloats = prebuilt.roadFloats
-            if (roadFloats.isNotEmpty()) {
+            if (prebuilt.roadFloatCount > 0 && prebuilt.roadFloatChunks.isNotEmpty()) {
                 if (roadVbo == 0) {
                     val ids = IntArray(1)
                     GLES30.glGenBuffers(1, ids, 0)
                     roadVbo = ids[0]
                 }
-                val (vCount, chunks) = uploadSpatialChunkedVbo(
+                val (vCount, chunks) = uploadSpatialChunkedVboChunks(
                     roadVbo,
-                    roadFloats,
-                    roadFloats.size,
+                    prebuilt.roadFloatChunks,
+                    prebuilt.roadFloatCount,
                     KeralaRoadMeshBuilder.FLOATS_PER_VERTEX,
                     100f
                 )
@@ -6179,361 +6276,6 @@ internal class ThrissurGlWorldRenderer(
         GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, 0)
         GLES30.glEnable(GLES30.GL_BLEND)
-    }
-
-    private fun uploadTrafficFallbackAtlasArray(): Int {
-        val tileSize = 256
-        val texIds = IntArray(1)
-        GLES30.glGenTextures(1, texIds, 0)
-        val tid = texIds[0]
-        if (tid == 0) return 0
-
-        val pixels = com.bharatbussim.game.model.TrafficProceduralFallbackBuilder.buildFallbackAtlasTileArgb(tileSize)
-        val rgbaBytes = ByteBuffer.allocateDirect(tileSize * tileSize * 4).order(ByteOrder.nativeOrder())
-        val rgbaInts = rgbaBytes.asIntBuffer()
-        packArgbPixelsToRgbaBuffer(
-            pixels = pixels,
-            rgbaBytes = rgbaBytes,
-            rgbaInts = rgbaInts,
-            isLittleEndian = ByteOrder.nativeOrder() == ByteOrder.LITTLE_ENDIAN
-        )
-
-        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D_ARRAY, tid)
-        GLES30.glTexImage3D(
-            GLES30.GL_TEXTURE_2D_ARRAY,
-            0,
-            GLES30.GL_RGBA8,
-            tileSize,
-            tileSize,
-            1,
-            0,
-            GLES30.GL_RGBA,
-            GLES30.GL_UNSIGNED_BYTE,
-            null
-        )
-        GLES30.glTexSubImage3D(
-            GLES30.GL_TEXTURE_2D_ARRAY,
-            0,
-            0, 0, 0,
-            tileSize, tileSize, 1,
-            GLES30.GL_RGBA,
-            GLES30.GL_UNSIGNED_BYTE,
-            rgbaBytes
-        )
-        GLES30.glGenerateMipmap(GLES30.GL_TEXTURE_2D_ARRAY)
-        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D_ARRAY, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR_MIPMAP_LINEAR)
-        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D_ARRAY, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
-        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D_ARRAY, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_REPEAT)
-        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D_ARRAY, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_REPEAT)
-        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D_ARRAY, 0)
-        return tid
-    }
-
-    private fun ensureTrafficVehicleMeshes() {
-        if (builtTrafficModels) return
-        val models = TrafficMeshLoader.ensureLoaded(context)
-        if (models.isEmpty()) return
-
-        if (trafficAtlasTexArrayId == 0) {
-            trafficAtlasTexArrayId = uploadAtlasTextureArray("thrissur_traffic_atlas.png")
-            if (trafficAtlasTexArrayId == 0) {
-                trafficAtlasTexArrayId = uploadTrafficFallbackAtlasArray()
-            }
-        }
-        if (trafficAtlasTexArrayId == 0) return
-
-        var uploadedCount = 0
-        for (i in models.indices) {
-            val m = models[i]
-            if (m.modelIndex !in gpuTrafficModels.indices) continue
-            if (m.gpuVertexFloats.isEmpty() || m.gpuIndicesShorts.isEmpty()) continue
-
-            val bufs = IntArray(3)
-            GLES30.glGenBuffers(3, bufs, 0)
-            val vboId = bufs[0]
-            val iboId = bufs[1]
-            val instVboId = bufs[2]
-
-            val vBuf: FloatBuffer = ByteBuffer.allocateDirect(m.gpuVertexFloats.size * 4)
-                .order(ByteOrder.nativeOrder())
-                .asFloatBuffer()
-                .apply { put(m.gpuVertexFloats); position(0) }
-            GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, vboId)
-            GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, m.gpuVertexFloats.size * 4, vBuf, GLES30.GL_STATIC_DRAW)
-
-            val iBuf: ShortBuffer = ByteBuffer.allocateDirect(m.gpuIndicesShorts.size * 2)
-                .order(ByteOrder.nativeOrder())
-                .asShortBuffer()
-                .apply { put(m.gpuIndicesShorts); position(0) }
-            GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, iboId)
-            GLES30.glBufferData(GLES30.GL_ELEMENT_ARRAY_BUFFER, m.gpuIndicesShorts.size * 2, iBuf, GLES30.GL_STATIC_DRAW)
-
-            gpuTrafficModels[m.modelIndex] = GpuInstancedModel(
-                modelIndex = m.modelIndex,
-                vboId = vboId,
-                iboId = iboId,
-                instanceVboId = instVboId,
-                indexCount = m.gpuIndicesShorts.size,
-                instanceCount = 0,
-                maxDrawDist = 290f
-            )
-            uploadedCount++
-        }
-
-        GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, 0)
-        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
-        builtTrafficModels = uploadedCount > 0
-    }
-
-    private fun drawInstancedTrafficVehicles(
-        camEye: Vec3,
-        right: Vec3,
-        up: Vec3,
-        fwd: Vec3,
-        projScaleX: Float,
-        projScaleY: Float,
-        depthA: Float,
-        depthB: Float,
-        coachOvercast: Float
-    ) {
-        val (snapshotBuf, snapshotCount) = ThrissurTrafficSystem.getReadSnapshot()
-        if (snapshotCount <= 0) return
-
-        trafficBucketCounts.fill(0)
-        coachInstanceCounts.fill(0)
-        val coachReady = coachInstanceVbo != 0 && coachLodVbos[0] != 0 && coachLodVbos[1] != 0 &&
-            coachLodIbos[0] != 0 && coachLodIbos[1] != 0 && hinoBusProg != 0
-        var shadowFloatCursor = 0
-        val ex = camEye.x; val ez = camEye.z
-        val fx = fwd.x; val fz = fwd.z
-        val rx = right.x; val rz = right.z
-        val maxDistSq = 285f * 285f
-        val shadowMaxDistSq = 135f * 135f
-
-        for (i in 0 until snapshotCount) {
-            val tv = snapshotBuf[i]
-            val mIdx = tv.modelIndex
-            if (mIdx !in 0 until TrafficVehicleCatalog.MODEL_COUNT) continue
-
-            val dx = tv.cx - ex
-            val dz = tv.cz - ez
-            val dSq = dx * dx + dz * dz
-            if (dSq > maxDistSq) continue
-
-            val camZ = dx * fx + dz * fz
-            if (camZ < -(tv.halfZ + 4.5f)) continue
-            val camX = abs(dx * rx + dz * rz)
-            if (camZ > 0f && camX > camZ * 1.46f + tv.halfZ + 6.0f) continue
-
-            val coach = coachReady && mIdx in TrafficVehicleCatalog.MODEL_KSRTC_RED..TrafficVehicleCatalog.MODEL_PRIVATE_BUS_3
-            val lod = if (dSq < 32f * 32f) 0 else 1
-            val coachCount = coachInstanceCounts[lod]
-            val cnt = trafficBucketCounts[mIdx]
-            if (coach && coachCount < coachInstances[lod].size / 8) {
-                val pose = coachInstances[lod]
-                val off = coachCount * 8
-                pose[off] = tv.cx
-                pose[off + 1] = tv.baseY
-                pose[off + 2] = tv.cz
-                pose[off + 3] = cos(tv.headingRad)
-                pose[off + 4] = sin(tv.headingRad)
-                pose[off + 5] = tv.pitchRad
-                pose[off + 6] = (mIdx - TrafficVehicleCatalog.MODEL_KSRTC_RED + 1).toFloat()
-                pose[off + 7] = tv.brakeGlow
-                coachInstanceCounts[lod]++
-            } else if (cnt < 72) {
-                trafficBucketIndices[mIdx][cnt] = i
-                trafficBucketCounts[mIdx] = cnt + 1
-            }
-
-            // Ground contact shadow quad under nearby vehicles for crisp grounded realism
-            if (dSq < shadowMaxDistSq && shadowFloatCursor + 48 <= trafficShadowFloats.size) {
-                val c = cos(tv.headingRad)
-                val s = sin(tv.headingRad)
-                val sx = tv.halfX * 1.06f
-                val sz = tv.halfZ * 1.03f
-                val sy = tv.baseY + 0.025f
-
-                val x0 = tv.cx - sx * c - sz * s; val z0 = tv.cz + sx * s - sz * c
-                val x1 = tv.cx + sx * c - sz * s; val z1 = tv.cz - sx * s - sz * c
-                val x2 = tv.cx + sx * c + sz * s; val z2 = tv.cz - sx * s + sz * c
-                val x3 = tv.cx - sx * c + sz * s; val z3 = tv.cz + sx * s + sz * c
-
-                val sr = 0.03f; val sg = 0.04f; val sb = 0.05f; val sa = 0.44f; val bias = -0.008f
-                var p = shadowFloatCursor
-                trafficShadowFloats[p++] = x0; trafficShadowFloats[p++] = sy; trafficShadowFloats[p++] = z0; trafficShadowFloats[p++] = sr; trafficShadowFloats[p++] = sg; trafficShadowFloats[p++] = sb; trafficShadowFloats[p++] = sa; trafficShadowFloats[p++] = bias
-                trafficShadowFloats[p++] = x1; trafficShadowFloats[p++] = sy; trafficShadowFloats[p++] = z1; trafficShadowFloats[p++] = sr; trafficShadowFloats[p++] = sg; trafficShadowFloats[p++] = sb; trafficShadowFloats[p++] = sa; trafficShadowFloats[p++] = bias
-                trafficShadowFloats[p++] = x2; trafficShadowFloats[p++] = sy; trafficShadowFloats[p++] = z2; trafficShadowFloats[p++] = sr; trafficShadowFloats[p++] = sg; trafficShadowFloats[p++] = sb; trafficShadowFloats[p++] = sa; trafficShadowFloats[p++] = bias
-                trafficShadowFloats[p++] = x0; trafficShadowFloats[p++] = sy; trafficShadowFloats[p++] = z0; trafficShadowFloats[p++] = sr; trafficShadowFloats[p++] = sg; trafficShadowFloats[p++] = sb; trafficShadowFloats[p++] = sa; trafficShadowFloats[p++] = bias
-                trafficShadowFloats[p++] = x2; trafficShadowFloats[p++] = sy; trafficShadowFloats[p++] = z2; trafficShadowFloats[p++] = sr; trafficShadowFloats[p++] = sg; trafficShadowFloats[p++] = sb; trafficShadowFloats[p++] = sa; trafficShadowFloats[p++] = bias
-                trafficShadowFloats[p++] = x3; trafficShadowFloats[p++] = sy; trafficShadowFloats[p++] = z3; trafficShadowFloats[p++] = sr; trafficShadowFloats[p++] = sg; trafficShadowFloats[p++] = sb; trafficShadowFloats[p++] = sa; trafficShadowFloats[p++] = bias
-                shadowFloatCursor = p
-            }
-        }
-
-        // 1. Draw soft blended contact shadows first (depth write off so wheels/chassis sit cleanly on top)
-        if (shadowFloatCursor > 0) {
-            trafficShadowBuf.clear()
-            trafficShadowBuf.put(trafficShadowFloats, 0, shadowFloatCursor)
-            trafficShadowBuf.position(0)
-            val trfShadowVbo = uploadOrphanedDynamicColorVbo(trafficShadowBuf, shadowFloatCursor * 4)
-
-            GLES30.glEnable(GLES30.GL_BLEND)
-            GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA)
-            GLES30.glDepthMask(false)
-            drawStaticColorVbo(
-                vbo = trfShadowVbo,
-                vertexCount = shadowFloatCursor / 8,
-                camEye = camEye,
-                right = right,
-                up = up,
-                fwd = fwd,
-                projScaleX = projScaleX,
-                projScaleY = projScaleY,
-                depthA = depthA,
-                depthB = depthB
-            )
-            GLES30.glDepthMask(true)
-            GLES30.glDisable(GLES30.GL_BLEND)
-        }
-
-        // 2. Draw all visible vehicles via hardware instancing (1 draw call per visible vehicle model)
-        GLES30.glDisable(GLES30.GL_BLEND)
-        GLES30.glUseProgram(trafficVehicleProg)
-        setCameraUniforms(trafficCamLocs, camEye, right, up, fwd, projScaleX, projScaleY, depthA, depthB)
-
-        GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
-        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D_ARRAY, trafficAtlasTexArrayId)
-        GLES30.glUniform1i(uTrafficTexArrayLoc, 0)
-
-        val vertStride = 9 * 4
-        val instStride = 7 * 4
-
-        for (mIdx in 0 until TrafficVehicleCatalog.MODEL_COUNT) {
-            val count = trafficBucketCounts[mIdx]
-            if (count <= 0) continue
-            val gm = gpuTrafficModels[mIdx] ?: continue
-            if (gm.indexCount <= 0) continue
-
-            val bucket = trafficBucketIndices[mIdx]
-            var p = 0
-            for (k in 0 until count) {
-                val tv = snapshotBuf[bucket[k]]
-                trafficInstFloatsScratch[p++] = tv.cx
-                trafficInstFloatsScratch[p++] = tv.baseY
-                trafficInstFloatsScratch[p++] = tv.cz
-                trafficInstFloatsScratch[p++] = tv.headingRad
-                trafficInstFloatsScratch[p++] = tv.pitchRad
-                trafficInstFloatsScratch[p++] = tv.brakeGlow
-                trafficInstFloatsScratch[p++] = tv.sirenPhase
-            }
-
-            trafficInstBuf.clear()
-            trafficInstBuf.put(trafficInstFloatsScratch, 0, p)
-            trafficInstBuf.position(0)
-
-            GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, gm.instanceVboId)
-            GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, p * 4, trafficInstBuf, GLES30.GL_STREAM_DRAW)
-
-            GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, gm.vboId)
-            GLES30.glEnableVertexAttribArray(0)
-            GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, vertStride, 0)
-            GLES30.glVertexAttribDivisor(0, 0)
-
-            GLES30.glEnableVertexAttribArray(1)
-            GLES30.glVertexAttribPointer(1, 3, GLES30.GL_FLOAT, false, vertStride, 3 * 4)
-            GLES30.glVertexAttribDivisor(1, 0)
-
-            GLES30.glEnableVertexAttribArray(2)
-            GLES30.glVertexAttribPointer(2, 3, GLES30.GL_FLOAT, false, vertStride, 6 * 4)
-            GLES30.glVertexAttribDivisor(2, 0)
-
-            GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, gm.instanceVboId)
-            GLES30.glEnableVertexAttribArray(3)
-            GLES30.glVertexAttribPointer(3, 3, GLES30.GL_FLOAT, false, instStride, 0)
-            GLES30.glVertexAttribDivisor(3, 1)
-
-            GLES30.glEnableVertexAttribArray(4)
-            GLES30.glVertexAttribPointer(4, 2, GLES30.GL_FLOAT, false, instStride, 3 * 4)
-            GLES30.glVertexAttribDivisor(4, 1)
-
-            GLES30.glEnableVertexAttribArray(5)
-            GLES30.glVertexAttribPointer(5, 2, GLES30.GL_FLOAT, false, instStride, 5 * 4)
-            GLES30.glVertexAttribDivisor(5, 1)
-
-            GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, gm.iboId)
-            GLES30.glDrawElementsInstanced(
-                GLES30.GL_TRIANGLES,
-                gm.indexCount,
-                GLES30.GL_UNSIGNED_SHORT,
-                0,
-                count
-            )
-            frameDrawCalls++
-            frameBusAndTrafficDraws++
-            frameTriangles += (gm.indexCount / 3) * count
-        }
-
-        // Reset attribute divisors cleanly for subsequent draw passes
-        GLES30.glVertexAttribDivisor(3, 0)
-        GLES30.glVertexAttribDivisor(4, 0)
-        GLES30.glVertexAttribDivisor(5, 0)
-        GLES30.glDisableVertexAttribArray(5)
-        GLES30.glDisableVertexAttribArray(4)
-        GLES30.glDisableVertexAttribArray(3)
-        GLES30.glDisableVertexAttribArray(2)
-        GLES30.glDisableVertexAttribArray(1)
-        GLES30.glDisableVertexAttribArray(0)
-        GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, 0)
-        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
-        if (coachReady) {
-            drawTrafficCoachBatches(camEye, right, up, fwd, projScaleX, projScaleY, depthA, depthB, coachOvercast)
-        }
-    }
-
-    private fun drawTrafficCoachBatches(
-        camEye: Vec3, right: Vec3, up: Vec3, fwd: Vec3,
-        scaleX: Float, scaleY: Float, depthA: Float, depthB: Float, overcast: Float
-    ) {
-        if (coachInstanceCounts[0] + coachInstanceCounts[1] == 0) return
-        GLES30.glUseProgram(hinoBusProg)
-        setCameraUniforms(hinoBusCamLocs, camEye, right, up, fwd, scaleX, scaleY, depthA, depthB)
-        GLES30.glUniform1i(uTrafficCoachLoc, 1)
-        GLES30.glUniform4f(uLightFlagsLoc, 0f, 0f, 0f, 0f)
-        GLES30.glUniform2f(uLightFlags2Loc, 0f, 0f)
-        bindCoachMaterials(overcast)
-        GLES30.glEnable(GLES30.GL_CULL_FACE)
-        GLES30.glFrontFace(GLES30.GL_CCW)
-        GLES30.glCullFace(GLES30.GL_BACK)
-        val stride = 8 * 4
-        for (level in coachLodVbos.indices) {
-            val count = coachInstanceCounts[level]
-            if (count == 0) continue
-            bindCoachVertexAttributes(coachLodVbos[level])
-            GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, coachInstanceVbo)
-            coachInstanceBuffer.clear()
-            coachInstanceBuffer.put(coachInstances[level], 0, count * 8).flip()
-            GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, count * stride, coachInstanceBuffer, GLES30.GL_STREAM_DRAW)
-            GLES30.glEnableVertexAttribArray(5)
-            GLES30.glVertexAttribPointer(5, 4, GLES30.GL_FLOAT, false, stride, 0)
-            GLES30.glVertexAttribDivisor(5, 1)
-            GLES30.glEnableVertexAttribArray(6)
-            GLES30.glVertexAttribPointer(6, 4, GLES30.GL_FLOAT, false, stride, 4 * 4)
-            GLES30.glVertexAttribDivisor(6, 1)
-            GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, coachLodIbos[level])
-            GLES30.glDrawElementsInstanced(GLES30.GL_TRIANGLES, coachLodCounts[level], GLES30.GL_UNSIGNED_INT, 0, count)
-            frameDrawCalls++
-            frameBusAndTrafficDraws++
-            frameTriangles += coachLodCounts[level] / 3 * count
-        }
-        GLES30.glVertexAttribDivisor(5, 0)
-        GLES30.glVertexAttribDivisor(6, 0)
-        for (attribute in 0..6) GLES30.glDisableVertexAttribArray(attribute)
-        GLES30.glDisable(GLES30.GL_CULL_FACE)
-        GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, 0)
-        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
-        GLES30.glUniform1i(uTrafficCoachLoc, 0)
-        unbindCoachMaterials()
     }
 
     /**
@@ -8392,184 +8134,6 @@ internal class ThrissurGlWorldRenderer(
         private const val HINO_BUS_SHADOW_FS = """#version 300 es
             precision mediump float;
             void main() {
-            }
-        """
-
-        // =========================================================================
-        // HARDWARE-INSTANCED 3D TRAFFIC VEHICLE SHADER (13 Google Drive .glb Models)
-        // Supports automotive clearcoat, glossy tinted glass, bright headlights,
-        // dynamic brake lights (glowing bright crimson in toll/railway blocks!),
-        // and alternating red/blue strobing emergency beacons on Ambulance & Police!
-        // =========================================================================
-        private const val TRAFFIC_VEHICLE_VS = """#version 300 es
-            precision highp float;
-            layout(location = 0) in vec3 aLocalPos;
-            layout(location = 1) in vec3 aLocalNormal;
-            layout(location = 2) in vec3 aUvMat;         // (u, v, packedMat = texLayer * 8 + matFlag)
-            layout(location = 3) in vec3 aInstPos;       // (cx, baseY, cz)
-            layout(location = 4) in vec2 aInstYawPitch;  // (headingRad, pitchRad)
-            layout(location = 5) in vec2 aInstLight;     // (brakeGlow 0..1, sirenPhase sec)
-
-            uniform vec3 uCamEye;
-            uniform vec3 uCamRight;
-            uniform vec3 uCamUp;
-            uniform vec3 uCamFwd;
-            uniform vec4 uProjParams;
-
-            out vec2 vUv;
-            flat out int vTexLayer;
-            flat out int vMatFlag;
-            out vec3 vWorldNorm;
-            out vec3 vViewDir;
-            out float vLocalY;
-            flat out vec2 vLightState;
-
-            void main() {
-                float h = aInstYawPitch.x;
-                float p = aInstYawPitch.y;
-                float ch = cos(h);
-                float sh = sin(h);
-                float cp = cos(p);
-                float sp = sin(p);
-
-                // Pitch around local X (positive pitch lifts +Z front nose uphill)
-                vec3 pitched = vec3(
-                    aLocalPos.x,
-                    aLocalPos.y * cp + aLocalPos.z * sp,
-                    -aLocalPos.y * sp + aLocalPos.z * cp
-                );
-                // Heading rotation matching busHeadingRad = atan2(dirX, dirZ):
-                // local +Z -> (+sinH, +cosH), local +X -> (+cosH, -sinH)
-                vec3 rotPos = vec3(
-                    pitched.x * ch + pitched.z * sh,
-                    pitched.y,
-                    -pitched.x * sh + pitched.z * ch
-                );
-
-                vec3 rel = (aInstPos - uCamEye) + rotPos;
-                float cx = dot(rel, uCamRight);
-                float cy = dot(rel, uCamUp);
-                float cz = dot(rel, uCamFwd);
-                gl_Position = vec4(
-                    cx * uProjParams.x,
-                    cy * uProjParams.y,
-                    cz * uProjParams.z + uProjParams.w,
-                    cz
-                );
-
-                vec3 pNorm = vec3(
-                    aLocalNormal.x,
-                    aLocalNormal.y * cp + aLocalNormal.z * sp,
-                    -aLocalNormal.y * sp + aLocalNormal.z * cp
-                );
-                vWorldNorm = normalize(vec3(
-                    pNorm.x * ch + pNorm.z * sh,
-                    pNorm.y,
-                    -pNorm.x * sh + pNorm.z * ch
-                ));
-                vViewDir = normalize(-rel);
-                vUv = aUvMat.xy;
-                int packed = int(aUvMat.z + 0.5);
-                vTexLayer = packed >> 3;
-                vMatFlag = packed & 7;
-                vLocalY = aLocalPos.y;
-                vLightState = aInstLight;
-            }
-        """
-
-        private const val TRAFFIC_VEHICLE_FS = """#version 300 es
-            precision mediump float;
-            precision mediump sampler2DArray;
-
-            in vec2 vUv;
-            flat in int vTexLayer;
-            flat in int vMatFlag;
-            in vec3 vWorldNorm;
-            in vec3 vViewDir;
-            in float vLocalY;
-            flat in vec2 vLightState;
-
-            uniform sampler2DArray uTexArray;
-            out vec4 fragColor;
-
-            void main() {
-                vec3 baseRgb = texture(uTexArray, vec3(vUv, float(vTexLayer))).rgb;
-                vec3 n = normalize(vWorldNorm);
-                vec3 v = normalize(vViewDir);
-                vec3 sunDir = normalize(vec3(-0.398, 0.777, 0.478));
-
-                float ndotl = dot(n, sunDir);
-                float wrappedDiff = clamp((ndotl + 0.46) / 1.46, 0.0, 1.0);
-                float ndotv = clamp(abs(dot(n, v)), 0.05, 1.0);
-                float f1 = 1.0 - ndotv;
-                float f2 = f1 * f1;
-                float f4 = f2 * f2;
-                vec3 halfV = normalize(sunDir + v);
-                float ndoth = max(0.0, dot(n, halfV));
-                float refY = clamp(2.0 * ndotv * n.y - v.y, -1.0, 1.0);
-
-                // Emissive headlights / DRL / illuminated bus destination boards
-                if (vMatFlag == 3) {
-                    vec3 emCol = mix(baseRgb, vec3(1.0, 0.98, 0.92), 0.35) * (0.92 + 0.16 * ndotv);
-                    fragColor = vec4(clamp(emCol, 0.0, 1.0), 1.0);
-                    return;
-                }
-
-                // Dynamic rear brake & taillights (bright glowing crimson when braking/queued!)
-                if (vMatFlag == 4) {
-                    float brk = vLightState.x;
-                    vec3 tailIdle = vec3(0.42, 0.03, 0.03) * (0.65 + 0.35 * wrappedDiff) + vec3(pow(ndoth, 36.0) * 0.25);
-                    vec3 tailBrake = vec3(1.0, 0.10 + 0.16 * ndotv, 0.06 + 0.08 * ndotv);
-                    fragColor = vec4(clamp(mix(tailIdle, tailBrake, brk), 0.0, 1.0), 1.0);
-                    return;
-                }
-
-                // Amber marker / turn lamps
-                if (vMatFlag == 5) {
-                    vec3 ambCol = vec3(0.98, 0.56, 0.08) * (0.78 + 0.22 * ndotv);
-                    fragColor = vec4(clamp(ambCol, 0.0, 1.0), 1.0);
-                    return;
-                }
-
-                // Flashing emergency roof beacons (108 Ambulance & Kerala Police SUV)
-                if (vMatFlag == 6 || vMatFlag == 7) {
-                    float t = vLightState.y;
-                    float pulse = step(0.0, sin(t * 16.0 + (vMatFlag == 6 ? 0.0 : 3.14159)));
-                    vec3 onCol = (vMatFlag == 6) ? vec3(0.12, 0.55, 1.0) : vec3(1.0, 0.12, 0.10);
-                    vec3 offCol = (vMatFlag == 6) ? vec3(0.04, 0.12, 0.28) : vec3(0.28, 0.04, 0.04);
-                    vec3 col = mix(offCol, onCol, (t > 0.01) ? pulse : 0.35);
-                    fragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
-                    return;
-                }
-
-                // Tinted automotive windshields & passenger windows (sleek sky Fresnel reflection)
-                if (vMatFlag == 2) {
-                    float skyGrad = clamp((refY + 0.12) / 1.12, 0.0, 1.0);
-                    vec3 envCol = vec3(0.16, 0.22, 0.29) + vec3(0.56, 0.63, 0.70) * skyGrad;
-                    float reflFrac = clamp(0.16 + 0.54 * f2, 0.14, 0.72);
-                    float glint = pow(ndoth, 48.0) * 0.85;
-                    vec3 col = mix(vec3(0.05, 0.08, 0.11), envCol, reflFrac) + vec3(glint);
-                    fragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
-                    return;
-                }
-
-                float skyBounce = clamp((n.y + 1.0) * 0.5, 0.0, 1.0);
-                vec3 amb = vec3(0.58 + 0.34 * skyBounce, 0.58 + 0.38 * skyBounce, 0.57 + 0.42 * skyBounce);
-                float ao = clamp(0.80 + 0.20 * clamp(vLocalY / 0.85, 0.0, 1.0), 0.80, 1.0);
-                vec3 lit = baseRgb * amb * (0.64 + 0.38 * wrappedDiff) * ao;
-
-                if (vMatFlag == 1) {
-                    // Glossy automotive paint / clearcoat
-                    float skyEnv = clamp((refY + 0.10) / 1.10, 0.0, 1.0);
-                    vec3 envCol = vec3(0.24, 0.27, 0.32) + vec3(0.54, 0.60, 0.66) * skyEnv;
-                    float ccRefl = 0.04 + 0.26 * f4 + 0.06 * f2;
-                    float spec = pow(ndoth, 38.0) * 0.34 + pow(ndoth, 10.0) * 0.08;
-                    fragColor = vec4(clamp(mix(lit, envCol, ccRefl) + vec3(spec, spec * 0.99, spec * 0.96), 0.0, 1.0), 1.0);
-                } else {
-                    // Matte trim / tires / cargo sacks
-                    float spec = pow(ndoth, 12.0) * 0.08;
-                    fragColor = vec4(clamp(lit + vec3(spec), 0.0, 1.0), 1.0);
-                }
             }
         """
     }

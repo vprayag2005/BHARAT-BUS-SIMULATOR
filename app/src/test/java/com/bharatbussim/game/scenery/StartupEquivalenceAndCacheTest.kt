@@ -7,7 +7,6 @@ import com.bharatbussim.game.model.ObbObstacleInput
 import com.bharatbussim.game.model.ThrissurCollisionSystem
 import com.bharatbussim.game.model.ThrissurOsmRoad
 import com.bharatbussim.game.model.ThrissurRoadRepository
-import com.bharatbussim.game.model.ThrissurTrafficSystem
 import com.bharatbussim.game.scenery.buildings.KeralaBuildingMeshGenerator
 import com.bharatbussim.game.scenery.buildings.KeralaZone1KitBuilder
 import com.bharatbussim.game.scenery.buildings.KeralaZone2KitBuilder
@@ -240,7 +239,7 @@ class StartupEquivalenceAndCacheTest {
             buildingObbCount = buildingObbs.size,
             circleColliderCount = circleColliders.size,
             collisionGridStats = ThrissurCollisionSystem.getGridStatsForTests(),
-            trafficSummary = ThrissurTrafficSystem.getInitializationSummaryForTests()
+            trafficSummary = Triple(0, 0, 0L)
         )
     }
 
@@ -271,7 +270,6 @@ class StartupEquivalenceAndCacheTest {
             StartupBinaryCache.forceEnabledOverride = false
             StartupBinaryCache.testCacheDirOverride = null
             KeralaWorldSceneryProvider.clearCacheForTests()
-            ThrissurTrafficSystem.reset()
 
             val roadJson = File(assetsDir, "thrissur_osm_roads.json").readText(Charsets.UTF_8)
             val termJson = File(assetsDir, "terminals.json").readText(Charsets.UTF_8)
@@ -289,7 +287,6 @@ class StartupEquivalenceAndCacheTest {
                 CircleObstacleInput(it.first, it.second, it.third, ImpactMaterial.METAL_SIGN_POLE, "Direction Signboard")
             }
             ThrissurCollisionSystem.rebuild(oldWp.buildingObbs, oldWp.colliders, oldSignPosts, oldRoadMesh.corridorBarriers)
-            ThrissurTrafficSystem.initializeForRoads(oldRoads)
 
             val oldSnap = summarizeSnapshot(
                 roads = oldRoads,
@@ -333,7 +330,6 @@ class StartupEquivalenceAndCacheTest {
 
             // Release old objects before benchmarking optimized warm startup
             KeralaWorldSceneryProvider.clearCacheForTests()
-            ThrissurTrafficSystem.reset()
             System.gc()
             Thread.sleep(60)
 
@@ -445,10 +441,6 @@ class StartupEquivalenceAndCacheTest {
             }
             val stagedGridStats = ThrissurCollisionSystem.getGridStatsForTests()
 
-            // 6. AI traffic init
-            StartupProfiler.measure("after_traffic_ai_init", StartupProfiler.Category.CPU) {
-                ThrissurTrafficSystem.initializeForRoads(bakedRoadBundle.roads)
-            }
             sampleHeap()
 
             val stage1TotalMs = (System.nanoTime() - totalStartNs) / 1e6

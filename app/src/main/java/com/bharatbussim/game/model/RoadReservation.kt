@@ -95,12 +95,12 @@ class RoadReservation internal constructor(
 ) {
     companion object {
         // Derived from Hino RM 2 bus (W_bus = 2.480 m, L_bus = 12.100 m, H_bus = 3.626 m)
-        const val BUS_WIDTH_M = 2.480f
+        const val BUS_WIDTH_M = ThrissurRoadRepository.BUS_WIDTH_M
         const val BUS_LENGTH_M = 12.100f
         const val BUS_HEIGHT_M = 3.626f
-        const val MIN_LANE_WIDTH_M = 3.720f
+        const val MIN_LANE_WIDTH_M = ThrissurRoadRepository.MIN_LANE_WIDTH_M
         const val MIN_VERTICAL_CLEARANCE_M = 4.500f
-        const val CLEARANCE_LATERAL_MARGIN_M = 0.500f
+        const val CLEARANCE_LATERAL_MARGIN_M = 0.650f
 
         // Platform, kerb, drain, buffer, and walkway widths (from KeralaRoadMeshBuilder & IRC:103)
         const val KERB_WIDTH_M = 0.24f
@@ -272,11 +272,30 @@ class RoadReservation internal constructor(
         val medianHalfWidthM: Float
     )
 
+    private class BellmouthCornerEntry(
+        val trunkRoadId: String,
+        val branchRoadId: String,
+        val ax: Float,
+        val az: Float,
+        val bx: Float,
+        val bz: Float,
+        val dx: Float,
+        val dz: Float,
+        val lenSq: Float,
+        val outX: Float,
+        val outZ: Float,
+        val platformWidthM: Float
+    )
+
     private val segmentGrid = HashMap<Long, ArrayList<SegmentEntry>>(2048)
     private val allSegments = ArrayList<SegmentEntry>(4096)
+    private val bellmouthCorners = ArrayList<BellmouthCornerEntry>(512)
+    private val roadById = HashMap<String, ThrissurOsmRoad>(64)
 
     init {
+        for (r in roads) roadById[r.id] = r
         buildSpatialIndex()
+        buildBellmouthCornerEntries()
     }
 
     private fun packCell(gx: Int, gz: Int): Long =
@@ -300,11 +319,15 @@ class RoadReservation internal constructor(
                 if (road.id.endsWith("_TUBE")) 0f
                 else com.bharatbussim.game.ui.KeralaMedianAndServiceBuilder.serviceRoadSideExtentM(road, frames[idx], 1f)
             }
-            val hasDividedMedian = (road.roadType == "nh" || road.roadType == "sh" || road.roadType == "urban_arterial") &&
+            val isHighwayOrArterial = road.roadType == "nh" ||
+                road.roadType == "national_highway" ||
+                road.roadType == "sh" ||
+                road.roadType == "urban_arterial"
+            val defaultDividedMedian = isHighwayOrArterial &&
                 road.lanes >= 4 && !road.oneWayClockwise && !road.id.endsWith("_TUBE")
-            val medianHw = when {
-                !hasDividedMedian -> 0f
-                road.roadType == "nh" -> 0.85f
+            val defaultMedianHw = when {
+                !defaultDividedMedian -> 0f
+                road.roadType == "nh" || road.roadType == "national_highway" -> 0.85f
                 else -> 0.45f
             }
 
@@ -316,6 +339,15 @@ class RoadReservation internal constructor(
                 val lenSq = dx * dx + dz * dz
                 if (lenSq < 1e-4f) continue
                 val lenM = sqrt(lenSq)
+                val strip0 = RoadBoardStripConfig.maxExtraStripM(road, f0)
+                val strip1 = RoadBoardStripConfig.maxExtraStripM(road, f1)
+                val hw0 = f0.halfWidthM
+                val hw1 = f1.halfWidthM
+                val pw0 = if (platWidths[i] > 0.05f) platWidths[i] + strip0 else 0f
+                val pw1 = if (platWidths[i + 1] > 0.05f) platWidths[i + 1] + strip1 else 0f
+                val frameMedianHw = max(f0.medianHalfWidthM, f1.medianHalfWidthM)
+                val segMedianHw = if (road.id.endsWith("_TUBE") || road.oneWayClockwise) 0f else max(defaultMedianHw, frameMedianHw)
+                val segHasMedian = segMedianHw > 0.05f
                 val seg = SegmentEntry(
                     road = road,
                     frameIdx = i,
@@ -331,22 +363,22 @@ class RoadReservation internal constructor(
                     rz0 = f0.right.z,
                     rx1 = f1.right.x,
                     rz1 = f1.right.z,
-                    hw0 = f0.halfWidthM,
-                    hw1 = f1.halfWidthM,
+                    hw0 = hw0,
+                    hw1 = hw1,
                     urban0 = urbanFlags[i],
                     urban1 = urbanFlags[i + 1],
-                    platformWidth0 = platWidths[i],
-                    platformWidth1 = platWidths[i + 1],
+                    platformWidth0 = pw0,
+                    platformWidth1 = pw1,
                     svcLeft0 = svcLeft[i],
                     svcLeft1 = svcLeft[i + 1],
                     svcRight0 = svcRight[i],
                     svcRight1 = svcRight[i + 1],
-                    hasMedian = hasDividedMedian,
-                    medianHalfWidthM = medianHw
+                    hasMedian = segHasMedian,
+                    medianHalfWidthM = segMedianHw
                 )
                 allSegments.add(seg)
                 val maxSvc = max(max(svcLeft[i], svcLeft[i + 1]), max(svcRight[i], svcRight[i + 1]))
-                val maxReach = max(f0.halfWidthM, f1.halfWidthM) + max(BUS_STOP_PLATFORM_TOTAL_WIDTH_M, maxSvc) + RURAL_SHOULDER_WIDTH_M + RURAL_BUFFER_WIDTH_M + 8.0f
+                val maxReach = max(hw0 + pw0, hw1 + pw1) + max(BUS_STOP_PLATFORM_TOTAL_WIDTH_M, maxSvc) + RURAL_SHOULDER_WIDTH_M + RURAL_BUFFER_WIDTH_M + 8.0f
                 val gx0 = floor((min(f0.pos.x, f1.pos.x) - maxReach) * INV_CELL_SIZE).toInt()
                 val gx1 = floor((max(f0.pos.x, f1.pos.x) + maxReach) * INV_CELL_SIZE).toInt()
                 val gz0 = floor((min(f0.pos.z, f1.pos.z) - maxReach) * INV_CELL_SIZE).toInt()
@@ -360,11 +392,113 @@ class RoadReservation internal constructor(
         }
     }
 
+    private fun buildBellmouthCornerEntries() {
+        for (bm in bellmouths) {
+            val trunkRoad = roadById[bm.trunkRoadId]
+            val trunkAfterRoad = if (bm.trunkRoadIdAfter.isNotEmpty()) roadById[bm.trunkRoadIdAfter] else trunkRoad
+            val branchRoad = roadById[bm.branchRoadId]
+            if (branchRoad != null && branchRoad.id.endsWith("_TUBE")) continue
+            if (bm.bThroat.pos.y > 0.45f) continue
+
+            for (isBefore in booleanArrayOf(true, false)) {
+                val tf = if (isBefore) bm.tBefore else bm.tAfter
+                val tSign = if (isBefore) bm.trunkBeforeSideSign else bm.trunkAfterSideSign
+                val bSign = if (isBefore) bm.bBeforeSign else bm.bAfterSign
+                val tOwner = if (isBefore) trunkRoad else (trunkAfterRoad ?: trunkRoad)
+
+                val tEdge = if (tOwner != null) {
+                    RoadBoardStripConfig.curbInnerOffsetM(tOwner, tf, tSign)
+                } else {
+                    tf.halfWidthM
+                }
+                val bEdge = if (branchRoad != null) {
+                    RoadBoardStripConfig.curbInnerOffsetM(branchRoad, bm.bThroat, bSign)
+                } else {
+                    bm.bThroat.halfWidthM
+                }
+
+                val tIsl = if (tOwner != null) RoadBoardStripConfig.islandWidthM(tOwner, tf, tSign) else 0f
+                val bIsl = if (branchRoad != null) RoadBoardStripConfig.islandWidthM(branchRoad, bm.bThroat, bSign) else 0f
+                val cornerPlatW = URBAN_PLATFORM_TOTAL_WIDTH_M + max(tIsl, bIsl)
+
+                val p0x = tf.pos.x + tf.right.x * (tSign * tEdge)
+                val p0z = tf.pos.z + tf.right.z * (tSign * tEdge)
+                val p2x = bm.bThroat.pos.x + bm.bThroat.right.x * (bSign * bEdge)
+                val p2z = bm.bThroat.pos.z + bm.bThroat.right.z * (bSign * bEdge)
+
+                // Midpoint control pulled gently toward the outer corner intersection so the quadratic arc
+                // matches the rendered bellmouth corner fillet kerb/island/footpath ribbon
+                val nStartX = tf.right.x * tSign
+                val nStartZ = tf.right.z * tSign
+                val nEndX = bm.bThroat.right.x * bSign
+                val nEndZ = bm.bThroat.right.z * bSign
+                val avgNx = nStartX + nEndX
+                val avgNz = nStartZ + nEndZ
+                val avgLen = hypot(avgNx, avgNz).coerceAtLeast(1e-4f)
+                val chordLen = hypot(p2x - p0x, p2z - p0z)
+                if (chordLen < 0.4f) continue
+                val pull = (chordLen * 0.14f).coerceIn(0.4f, 2.8f)
+                val p1x = (p0x + p2x) * 0.5f - (avgNx / avgLen) * pull
+                val p1z = (p0z + p2z) * 0.5f - (avgNz / avgLen) * pull
+
+                val steps = 12
+                var prevX = p0x
+                var prevZ = p0z
+                for (s in 1..steps) {
+                    val u = s.toFloat() / steps.toFloat()
+                    val omt = 1f - u
+                    val nx = omt * omt * p0x + 2f * omt * u * p1x + u * u * p2x
+                    val nz = omt * omt * p0z + 2f * omt * u * p1z + u * u * p2z
+                    val dx = nx - prevX
+                    val dz = nz - prevZ
+                    val lenSq = dx * dx + dz * dz
+                    if (lenSq > 1e-4f) {
+                        val um = (s - 0.5f) / steps.toFloat()
+                        val refX = nStartX * (1f - um) + nEndX * um
+                        val refZ = nStartZ * (1f - um) + nEndZ * um
+                        val invLen = 1f / sqrt(lenSq)
+                        var ox = dz * invLen
+                        var oz = -dx * invLen
+                        if (ox * refX + oz * refZ < 0f) {
+                            ox = -ox
+                            oz = -oz
+                        }
+                        bellmouthCorners.add(
+                            BellmouthCornerEntry(
+                                trunkRoadId = bm.trunkRoadId,
+                                branchRoadId = bm.branchRoadId,
+                                ax = prevX,
+                                az = prevZ,
+                                bx = nx,
+                                bz = nz,
+                                dx = dx,
+                                dz = dz,
+                                lenSq = lenSq,
+                                outX = ox,
+                                outZ = oz,
+                                platformWidthM = cornerPlatW
+                            )
+                        )
+                    }
+                    prevX = nx
+                    prevZ = nz
+                }
+            }
+        }
+    }
+
     /**
      * Returns true if world coordinate `(x, z)` lies inside [zone] (accurate to <= 10 cm).
      */
-    fun pointInZone(x: Float, z: Float, zone: ReservationZone, queryHeightY: Float = 0f): Boolean {
-        return signedDistance(x, z, zone, queryHeightY) <= 0.0f
+    fun pointInZone(
+        x: Float,
+        z: Float,
+        zone: ReservationZone,
+        queryHeightY: Float = 0f,
+        excludeRoadId: String? = null,
+        excludePartnerRoadId: String? = null
+    ): Boolean {
+        return signedDistance(x, z, zone, queryHeightY, excludeRoadId, excludePartnerRoadId) <= 0.0f
     }
 
     /**
@@ -373,7 +507,14 @@ class RoadReservation internal constructor(
      * - `= 0`: on the exact boundary
      * - `> 0`: outside the zone (magnitude = clearance distance to boundary)
      */
-    fun signedDistance(x: Float, z: Float, zone: ReservationZone, queryHeightY: Float = 0f): Float {
+    fun signedDistance(
+        x: Float,
+        z: Float,
+        zone: ReservationZone,
+        queryHeightY: Float = 0f,
+        excludeRoadId: String? = null,
+        excludePartnerRoadId: String? = null
+    ): Float {
         if (zone == ReservationZone.CLEARANCE_VOLUME && queryHeightY >= MIN_VERTICAL_CLEARANCE_M) {
             return queryHeightY - MIN_VERTICAL_CLEARANCE_M
         }
@@ -386,6 +527,9 @@ class RoadReservation internal constructor(
                 val bucket = segmentGrid[packCell(gx + ox, gz + oz)] ?: continue
                 for (i in 0 until bucket.size) {
                     val seg = bucket[i]
+                    if (excludeRoadId != null && (seg.road.id == excludeRoadId || seg.road.id == excludePartnerRoadId)) {
+                        continue
+                    }
                     val t = (((x - seg.x0) * seg.dx + (z - seg.z0) * seg.dz) / seg.lenSq).coerceIn(0f, 1f)
                     val px = seg.x0 + seg.dx * t
                     val pz = seg.z0 + seg.dz * t
@@ -454,6 +598,7 @@ class RoadReservation internal constructor(
         if (zone == ReservationZone.BUS_STOP_BAY) {
             for (i in 0 until busStopBays.size) {
                 val bay = busStopBays[i]
+                if (excludeRoadId != null && (bay.roadId == excludeRoadId || bay.roadId == excludePartnerRoadId)) continue
                 val dx = x - bay.cx
                 val dz = z - bay.cz
                 if (dx * dx + dz * dz > 36f * 36f) continue
@@ -476,58 +621,180 @@ class RoadReservation internal constructor(
             }
         }
 
-        // Include Bellmouth Junctions + Sight Triangles
-        if (zone == ReservationZone.JUNCTION || zone == ReservationZone.CARRIAGEWAY || zone == ReservationZone.CLEARANCE_VOLUME) {
+        // Include Bellmouth Junctions (center + throat capsule + curved corner platforms/islands) & Merge Gores
+        if (zone == ReservationZone.JUNCTION ||
+            zone == ReservationZone.CARRIAGEWAY ||
+            zone == ReservationZone.CLEARANCE_VOLUME ||
+            zone == ReservationZone.PLATFORM
+        ) {
             for (i in 0 until bellmouths.size) {
                 val bm = bellmouths[i]
                 val dCenter = hypot(x - bm.centerPos.x, z - bm.centerPos.z)
-                val baseR = when (zone) {
-                    ReservationZone.CARRIAGEWAY -> bm.bThroat.halfWidthM + 1.2f
-                    ReservationZone.CLEARANCE_VOLUME -> bm.bThroat.halfWidthM + 1.2f + CLEARANCE_LATERAL_MARGIN_M
-                    else -> bm.bThroat.halfWidthM + 2.4f
+                if (zone != ReservationZone.PLATFORM) {
+                    val baseR = when (zone) {
+                        ReservationZone.CARRIAGEWAY -> bm.bThroat.halfWidthM + 1.2f
+                        ReservationZone.CLEARANCE_VOLUME -> bm.bThroat.halfWidthM + 1.2f + CLEARANCE_LATERAL_MARGIN_M
+                        else -> bm.bThroat.halfWidthM + 2.6f
+                    }
+                    val sdBell = dCenter - baseR
+                    if (sdBell < minSd) minSd = sdBell
+
+                    // Throat capsule between junction center and branch throat
+                    val tx = bm.bThroat.pos.x - bm.centerPos.x
+                    val tz = bm.bThroat.pos.z - bm.centerPos.z
+                    val tLenSq = tx * tx + tz * tz
+                    if (tLenSq > 1e-4f) {
+                        val u = (((x - bm.centerPos.x) * tx + (z - bm.centerPos.z) * tz) / tLenSq).coerceIn(0f, 1f)
+                        val qx = bm.centerPos.x + tx * u
+                        val qz = bm.centerPos.z + tz * u
+                        val sdThroat = hypot(x - qx, z - qz) - baseR
+                        if (sdThroat < minSd) minSd = sdThroat
+                    }
                 }
-                val sdBell = dCenter - baseR
-                if (sdBell < minSd) minSd = sdBell
             }
-            for (i in 0 until mergeGores.size) {
-                val mg = mergeGores[i]
-                val dApex = hypot(x - mg.trunkFrame.pos.x, z - mg.trunkFrame.pos.z)
-                val r = mg.trunkFrame.halfWidthM + if (zone == ReservationZone.JUNCTION) 2.5f else 1.0f
-                val sdGore = dApex - r
-                if (sdGore < minSd) minSd = sdGore
+
+            if (zone == ReservationZone.PLATFORM || zone == ReservationZone.JUNCTION) {
+                for (i in 0 until bellmouthCorners.size) {
+                    val c = bellmouthCorners[i]
+                    val rx = x - c.ax
+                    val rz = z - c.az
+                    if (rx * rx + rz * rz > 26f * 26f) continue
+                    val u = ((rx * c.dx + rz * c.dz) / c.lenSq).coerceIn(0f, 1f)
+                    val px = c.ax + c.dx * u
+                    val pz = c.az + c.dz * u
+                    val vx = x - px
+                    val vz = z - pz
+                    val outProj = vx * c.outX + vz * c.outZ
+                    val alongErr = hypot(vx - c.outX * outProj, vz - c.outZ * outProj)
+                    val maxW = if (zone == ReservationZone.JUNCTION) c.platformWidthM + 1.35f else c.platformWidthM
+                    val sdOut = max(-outProj, outProj - maxW)
+                    val sdCorner = if (sdOut <= 0f) {
+                        alongErr - 0.15f
+                    } else {
+                        hypot(sdOut, alongErr)
+                    }
+                    if (sdCorner < minSd) minSd = sdCorner
+                }
+            }
+
+            if (zone != ReservationZone.PLATFORM) {
+                for (i in 0 until mergeGores.size) {
+                    val mg = mergeGores[i]
+                    val dApex = hypot(x - mg.trunkFrame.pos.x, z - mg.trunkFrame.pos.z)
+                    val r = mg.trunkFrame.halfWidthM + if (zone == ReservationZone.JUNCTION) 2.5f else 1.0f
+                    val sdGore = dApex - r
+                    if (sdGore < minSd) minSd = sdGore
+                }
             }
         }
 
-        // Include Road Ends (turnaround island + continuation corridor)
-        if (zone == ReservationZone.ROAD_END || zone == ReservationZone.CARRIAGEWAY || zone == ReservationZone.MEDIAN_ISLAND) {
+        // Include Road Ends (turnaround apron, wrap-around platform/island, central roundabout island & continuation corridor)
+        if (zone == ReservationZone.ROAD_END ||
+            zone == ReservationZone.CARRIAGEWAY ||
+            zone == ReservationZone.CLEARANCE_VOLUME ||
+            zone == ReservationZone.PLATFORM ||
+            zone == ReservationZone.MEDIAN_ISLAND
+        ) {
             for (i in 0 until endCaps.size) {
                 val ec = endCaps[i]
                 if (BusTerminalRegistry.isTerminalGateEndCap(ec.roadId, ec.isStart)) continue
                 val dx = x - ec.frame.pos.x
                 val dz = z - ec.frame.pos.z
+                if (dx * dx + dz * dz > 2250f * 2250f) continue
                 val along = dx * ec.outwardDir.x + dz * ec.outwardDir.z
                 val lat = abs(dx * ec.frame.right.x + dz * ec.frame.right.z)
+                val capRoad = roadById[ec.roadId]
+                val strip = if (capRoad != null) RoadBoardStripConfig.maxExtraStripM(capRoad, ec.frame) else 0f
+                val outerHw = ec.frame.halfWidthM
+                val depth = outerHw.coerceIn(6.0f, 12.5f)
                 val bulbDist = hypot(dx - ec.outwardDir.x * 6.5f, dz - ec.outwardDir.z * 6.5f)
-                val bulbR = ec.frame.halfWidthM + 4.5f
+                val bulbR = outerHw + 4.5f
 
-                if (zone == ReservationZone.MEDIAN_ISLAND) {
-                    // Planted central roundabout island inside the turnaround bulb
-                    val islandR = (bulbR * 0.32f).coerceIn(2.4f, 4.8f)
-                    val sdIsland = bulbDist - islandR
-                    if (sdIsland < minSd) minSd = sdIsland
-                } else if (zone == ReservationZone.ROAD_END) {
-                    val dFrame = hypot(dx, dz) - (ec.frame.halfWidthM + 3.2f)
-                    if (dFrame < minSd) minSd = dFrame
-                    if (along >= 0f && along <= 2200f) {
-                        val contHw = ec.frame.halfWidthM
-                        val sdCont = max(lat - contHw, max(-along, along - 2200f))
-                        if (sdCont < minSd) minSd = sdCont
+                when (zone) {
+                    ReservationZone.MEDIAN_ISLAND -> {
+                        val islandR = (bulbR * 0.32f).coerceIn(2.4f, 4.8f)
+                        val sdIsland = bulbDist - islandR
+                        if (sdIsland < minSd) minSd = sdIsland
+                        val innerCenterDist = hypot(
+                            dx - ec.outwardDir.x * (depth * 0.38f),
+                            dz - ec.outwardDir.z * (depth * 0.38f)
+                        )
+                        val innerIslandR = (outerHw - 4.4f).coerceIn(1.4f, 4.8f)
+                        val sdInner = innerCenterDist - innerIslandR
+                        if (sdInner < minSd) minSd = sdInner
                     }
+                    ReservationZone.CARRIAGEWAY, ReservationZone.CLEARANCE_VOLUME -> {
+                        if (along >= -0.5f && along <= depth + 2.0f && lat <= outerHw + 2.5f) {
+                            val pad = if (zone == ReservationZone.CLEARANCE_VOLUME) CLEARANCE_LATERAL_MARGIN_M else 0f
+                            val rx = (outerHw + pad).coerceAtLeast(1f)
+                            val rz = (depth + pad).coerceAtLeast(1f)
+                            val aPos = along.coerceAtLeast(0f)
+                            val e = hypot(lat / rx, aPos / rz)
+                            val sdBulb = (e - 1f) * min(rx, rz)
+                            if (sdBulb < minSd) minSd = sdBulb
+                        }
+                    }
+                    ReservationZone.PLATFORM -> {
+                        val platW = URBAN_PLATFORM_TOTAL_WIDTH_M + strip
+                        if (along >= -0.5f && along <= depth + platW + 2.0f && lat <= outerHw + platW + 2.0f) {
+                            val aPos = along.coerceAtLeast(0f)
+                            val eIn = hypot(lat / outerHw.coerceAtLeast(1f), aPos / depth.coerceAtLeast(1f))
+                            val eOut = hypot(lat / (outerHw + platW).coerceAtLeast(1f), aPos / (depth + platW).coerceAtLeast(1f))
+                            val sdIn = (1f - eIn) * min(outerHw, depth)
+                            val sdOut = (eOut - 1f) * min(outerHw + platW, depth + platW)
+                            val sdPlat = max(sdIn, sdOut)
+                            if (sdPlat < minSd) minSd = sdPlat
+                        }
+                    }
+                    ReservationZone.ROAD_END -> {
+                        val dFrame = hypot(dx, dz) - (outerHw + URBAN_PLATFORM_TOTAL_WIDTH_M + strip + 0.8f)
+                        if (dFrame < minSd) minSd = dFrame
+                        if (along >= 0f && along <= depth + URBAN_PLATFORM_TOTAL_WIDTH_M + strip + 1.5f &&
+                            lat <= outerHw + URBAN_PLATFORM_TOTAL_WIDTH_M + strip + 1.5f
+                        ) {
+                            val rx = (outerHw + URBAN_PLATFORM_TOTAL_WIDTH_M + strip).coerceAtLeast(1f)
+                            val rz = (depth + URBAN_PLATFORM_TOTAL_WIDTH_M + strip).coerceAtLeast(1f)
+                            val sdEndBulb = (hypot(lat / rx, along / rz) - 1f) * min(rx, rz)
+                            if (sdEndBulb < minSd) minSd = sdEndBulb
+                        }
+                        if (along >= 0f && along <= 2200f) {
+                            val contHw = outerHw + URBAN_PLATFORM_TOTAL_WIDTH_M
+                            val sdCont = max(lat - contHw, max(-along, along - 2200f))
+                            if (sdCont < minSd) minSd = sdCont
+                        }
+                    }
+                    else -> Unit
                 }
             }
         }
 
         return minSd
+    }
+
+    /**
+     * Convenience query checking whether world coordinate `(x, z)` intrudes on ANY protected road
+     * carriageway, platform, kerb/drain/footpath/signboard island, median island, bellmouth corner,
+     * turnaround bulb, bus-stop bay, or (optionally) bus terminal compound.
+     */
+    fun isPointOnAnyPlatformOrIsland(
+        x: Float,
+        z: Float,
+        marginM: Float = 0f,
+        excludeRoadId: String? = null,
+        excludePartnerRoadId: String? = null,
+        includeTerminals: Boolean = true,
+        includeRoadEnd: Boolean = true
+    ): Boolean {
+        if (includeTerminals && BusTerminalRegistry.isInsideAnyTerminalPlot(x, z, marginM = marginM)) {
+            return true
+        }
+        if (signedDistance(x, z, ReservationZone.CARRIAGEWAY, 0f, excludeRoadId, excludePartnerRoadId) < marginM) return true
+        if (signedDistance(x, z, ReservationZone.PLATFORM, 0f, excludeRoadId, excludePartnerRoadId) < marginM) return true
+        if (signedDistance(x, z, ReservationZone.MEDIAN_ISLAND, 0f, excludeRoadId, excludePartnerRoadId) < marginM) return true
+        if (signedDistance(x, z, ReservationZone.BUS_STOP_BAY, 0f, excludeRoadId, excludePartnerRoadId) < marginM) return true
+        if (signedDistance(x, z, ReservationZone.JUNCTION, 0f, excludeRoadId, excludePartnerRoadId) < marginM) return true
+        if (includeRoadEnd && signedDistance(x, z, ReservationZone.ROAD_END, 0f, excludeRoadId, excludePartnerRoadId) < marginM) return true
+        return false
     }
 
     /**

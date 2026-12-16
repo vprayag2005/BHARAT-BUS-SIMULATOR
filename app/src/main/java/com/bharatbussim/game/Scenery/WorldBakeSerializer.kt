@@ -34,9 +34,9 @@ internal object WorldBakeSerializer {
     const val FILE_STATIC_WORLD = "baked_static_world.bbsk"
     const val FILE_WORLD_SCENERY = "baked_world_scenery.bbsk"
 
-    const val VERSION_ROAD_NETWORK = 11
-    const val VERSION_STATIC_WORLD = 14
-    const val VERSION_WORLD_SCENERY = 13
+    const val VERSION_ROAD_NETWORK = 20
+    const val VERSION_STATIC_WORLD = 25
+    const val VERSION_WORLD_SCENERY = 26
 
     data class BakedRoadNetworkBundle(
         val roads: List<ThrissurOsmRoad>,
@@ -49,6 +49,19 @@ internal object WorldBakeSerializer {
     data class BakedStaticWorldBundle(
         val roadCount: Int,
         val roadFloats: FloatArray,
+        val corridorBarriers: List<RoadsideBarrierInput>,
+        val landmarkFloats: FloatArray,
+        val landmarkFloatCount: Int,
+        val waterSurfaceFloats: FloatArray,
+        val waterSurfaceVertexCount: Int,
+        val waterMistFloats: FloatArray,
+        val waterMistVertexCount: Int
+    )
+
+    data class BakedStaticWorldChunkedBundle(
+        val roadCount: Int,
+        val roadChunks: List<FloatArray>,
+        val roadFloatCount: Int,
         val corridorBarriers: List<RoadsideBarrierInput>,
         val landmarkFloats: FloatArray,
         val landmarkFloatCount: Int,
@@ -440,13 +453,100 @@ internal object WorldBakeSerializer {
             bundle.waterMistFloats.size * 4 +
             bundle.corridorBarriers.size * 44
         val w = FastBinWriter(estBytes)
+        writeStaticWorldToSink(w, bundle)
+        return w.toByteArray()
+    }
 
+    /**
+     * Zero-heap-spike streaming serializer for `baked_static_world.bbsk`: writes directly to
+     * `StartupBinaryCache.writeToCacheStream` using a 64 KB buffer (avoids multi-hundred-MB ByteArray OOM!).
+     */
+    fun writeStaticWorldToCache(
+        context: Context?,
+        fileName: String,
+        version: Int,
+        inputHash: ByteArray,
+        bundle: BakedStaticWorldBundle
+    ): Boolean {
+        val estBytes = 256L +
+            bundle.roadFloats.size.toLong() * 4L +
+            bundle.landmarkFloatCount.toLong() * 4L +
+            bundle.waterSurfaceFloats.size.toLong() * 4L +
+            bundle.waterMistFloats.size.toLong() * 4L +
+            bundle.corridorBarriers.size.toLong() * 44L
+        return StartupBinaryCache.writeToCacheStream(
+            context = context,
+            fileName = fileName,
+            version = version,
+            inputHash = inputHash,
+            estimatedPayloadBytes = estBytes
+        ) { out ->
+            val sink = StreamingBinWriter(out)
+            writeStaticWorldToSink(sink, bundle)
+            sink.flush()
+        }
+    }
+
+    fun writeStaticWorldChunksToCache(
+        context: Context?,
+        fileName: String,
+        version: Int,
+        inputHash: ByteArray,
+        bundle: BakedStaticWorldChunkedBundle
+    ): Boolean {
+        val estBytes = 256L +
+            bundle.roadFloatCount.toLong() * 4L +
+            bundle.landmarkFloatCount.toLong() * 4L +
+            bundle.waterSurfaceFloats.size.toLong() * 4L +
+            bundle.waterMistFloats.size.toLong() * 4L +
+            bundle.corridorBarriers.size.toLong() * 44L
+        return StartupBinaryCache.writeToCacheStream(
+            context = context,
+            fileName = fileName,
+            version = version,
+            inputHash = inputHash,
+            estimatedPayloadBytes = estBytes
+        ) { out ->
+            val sink = StreamingBinWriter(out)
+            writeStaticWorldChunksToSink(sink, bundle)
+            sink.flush()
+        }
+    }
+
+    private fun writeStaticWorldToSink(w: BinSink, bundle: BakedStaticWorldBundle) {
+        writeStaticWorldChunksToSink(
+            w,
+            BakedStaticWorldChunkedBundle(
+                roadCount = bundle.roadCount,
+                roadChunks = if (bundle.roadFloats.isEmpty()) emptyList() else listOf(bundle.roadFloats),
+                roadFloatCount = bundle.roadFloats.size,
+                corridorBarriers = bundle.corridorBarriers,
+                landmarkFloats = bundle.landmarkFloats,
+                landmarkFloatCount = bundle.landmarkFloatCount,
+                waterSurfaceFloats = bundle.waterSurfaceFloats,
+                waterSurfaceVertexCount = bundle.waterSurfaceVertexCount,
+                waterMistFloats = bundle.waterMistFloats,
+                waterMistVertexCount = bundle.waterMistVertexCount
+            )
+        )
+    }
+
+    private fun writeStaticWorldChunksToSink(w: BinSink, bundle: BakedStaticWorldChunkedBundle) {
         w.writeInt(bundle.roadCount)
 
-        // Road floats (bulk aligned)
-        w.writeInt(bundle.roadFloats.size)
+        // Road floats (bulk aligned, streamed chunk-by-chunk)
+        w.writeInt(bundle.roadFloatCount)
         w.align4()
-        w.writeFloatArrayBulk(bundle.roadFloats, bundle.roadFloats.size)
+        var remaining = bundle.roadFloatCount
+        for (i in 0 until bundle.roadChunks.size) {
+            if (remaining <= 0) break
+            val chunk = bundle.roadChunks[i]
+            val n = minOf(chunk.size, remaining)
+            if (n > 0) {
+                w.writeFloatArrayBulk(chunk, n)
+                remaining -= n
+            }
+        }
 
         // Landmark floats (bulk aligned; count may be 0 if landmarks not baked on headless JVM)
         w.writeInt(bundle.landmarkFloatCount)
@@ -483,7 +583,74 @@ internal object WorldBakeSerializer {
             w.writeShort(barrierLabels[i])
             w.writeByte(b.material.ordinal)
         }
-        return w.toByteArray()
+    }
+
+    fun deserializeStaticWorldChunked(bb: ByteBuffer): BakedStaticWorldChunkedBundle {
+        bb.order(ByteOrder.LITTLE_ENDIAN)
+        val roadCount = bb.int
+
+        val roadFloatCount = bb.int
+        align4(bb)
+        // Read road mesh into ~1 MB triangle-aligned chunks (exact multiple of 36 floats) to avoid >100 MB contiguous heap allocations
+        val chunkFloats = 7_282 * 36
+        val roadChunks = ArrayList<FloatArray>((roadFloatCount / chunkFloats) + 1)
+        var rem = roadFloatCount
+        while (rem > 0) {
+            val n = minOf(rem, chunkFloats)
+            roadChunks.add(FastAssetReader.readFloatArrayBulk(bb, n))
+            rem -= n
+        }
+
+        val landmarkFloatCount = bb.int
+        align4(bb)
+        val landmarkFloats = FastAssetReader.readFloatArrayBulk(bb, landmarkFloatCount)
+
+        val waterSurfVertCount = bb.int
+        val waterSurfFloatCount = bb.int
+        align4(bb)
+        val waterSurfFloats = FastAssetReader.readFloatArrayBulk(bb, waterSurfFloatCount)
+
+        val waterMistVertCount = bb.int
+        val waterMistFloatCount = bb.int
+        align4(bb)
+        val waterMistFloats = FastAssetReader.readFloatArrayBulk(bb, waterMistFloatCount)
+
+        val labels = readStringTable(bb)
+        val materials = ImpactMaterial.values()
+        val barrierCount = bb.int
+        val barriers = ArrayList<RoadsideBarrierInput>(barrierCount)
+        for (i in 0 until barrierCount) {
+            val x0 = bb.float
+            val z0 = bb.float
+            val x1 = bb.float
+            val z1 = bb.float
+            val ht = bb.float
+            val labelIdx = bb.short.toInt() and 0xFFFF
+            val matOrd = bb.get().toInt() and 0xFF
+            barriers.add(
+                RoadsideBarrierInput(
+                    x0 = x0,
+                    z0 = z0,
+                    x1 = x1,
+                    z1 = z1,
+                    halfThick = ht,
+                    label = labels[labelIdx],
+                    material = materials[matOrd.coerceIn(0, materials.lastIndex)]
+                )
+            )
+        }
+        return BakedStaticWorldChunkedBundle(
+            roadCount = roadCount,
+            roadChunks = roadChunks,
+            roadFloatCount = roadFloatCount,
+            corridorBarriers = barriers,
+            landmarkFloats = landmarkFloats,
+            landmarkFloatCount = landmarkFloatCount,
+            waterSurfaceFloats = waterSurfFloats,
+            waterSurfaceVertexCount = waterSurfVertCount,
+            waterMistFloats = waterMistFloats,
+            waterMistVertexCount = waterMistVertCount
+        )
     }
 
     fun deserializeStaticWorld(bb: ByteBuffer): BakedStaticWorldBundle {

@@ -157,7 +157,7 @@ internal object KeralaZone3KitBuilder {
                 }
             }
             val baseY = KeralaGroundHeightSampler.sampleBuildingBaseY(px, pz, hx, hz, yaw)
-            outInstances.add(SceneryInstance(modelId, px, baseY, pz, yaw, scale))
+            outInstances.add(SceneryInstance(modelId, px, baseY, pz, yaw, scale, halfX = hx, halfZ = hz))
             addSolidObb(px, pz, hx, hz, yaw, label)
             if (signLayer >= 0) {
                 val (frontExtent, clearSignY) = when (modelId) {
@@ -221,7 +221,7 @@ internal object KeralaZone3KitBuilder {
                 val signYaw = atan2(-f.right.x * side, f.right.z * side)
                 val yaw = atan2(f.right.x * side, -f.right.z * side)
                 val py = KeralaGroundHeightSampler.sampleBuildingBaseY(px, pz, 6.0f, 4.4f, yaw)
-                outInstances.add(SceneryInstance(MODEL_OLLUR_BAKERY_ARCADE, px, py, pz, yaw, 1.0f))
+                outInstances.add(SceneryInstance(MODEL_OLLUR_BAKERY_ARCADE, px, py, pz, yaw, 1.0f, halfX = 6.0f, halfZ = 4.4f))
                 addSolidObb(px, pz, 6.0f, 4.4f, yaw, "Ollur Bakery Arcade")
                 val sx = px - f.right.x * side * 4.715f
                 val sz = pz - f.right.z * side * 4.715f
@@ -503,6 +503,7 @@ internal object KeralaZone3KitBuilder {
             Triple(nhSouth, -4560f, SignAtlasLayers.Z3_SIGN_CHALAKUDY_BUS_BAY),
             Triple(nhSouth, -5415f, SignAtlasLayers.Z3_HOARDING_NH544_FURNITURE_TILES)
         )
+        val landUseMap = KeralaRoadLandUseMap.buildOrGet(roads)
         for ((idx, site) in hoardingSites.withIndex()) {
             val (road, hz, signLayer) = site
             val r = road ?: continue
@@ -512,21 +513,32 @@ internal object KeralaZone3KitBuilder {
             val hx = f.pos.x + f.right.x * side * (f.halfWidthM + servicePad)
             val hzPos = f.pos.z + f.right.z * side * (f.halfWidthM + servicePad)
             if (!isRoadClear(hx, hzPos, 4.0f) || !isClearOfFuel(hx, hzPos, 52f)) continue
+            if (landUseMap.isDevelopedStreetAt(hx, hzPos)) continue
             // Angle slightly toward oncoming highway drivers for authentic visibility
             val yaw = atan2(-f.tangent.x - f.right.x * side * 0.45f, -f.tangent.z - f.right.z * side * 0.45f)
+            val cY = cos(yaw); val sY = sin(yaw)
+            var overlapsExisting = false
+            for (k in outObbs.indices) {
+                val o = outObbs[k]
+                if (KeralaGroundHeightSampler.obbsOverlap2D(hx, hzPos, cY, sY, 4.0f, 1.2f, o.cx, o.cz, o.cosYaw, o.sinYaw, o.halfX, o.halfZ, 0.25f)) {
+                    overlapsExisting = true
+                    break
+                }
+            }
+            if (overlapsExisting) continue
             val hy = KeralaGroundHeightSampler.samplePropBaseY(hx, hzPos)
-            outInstances.add(SceneryInstance(MODEL_NH544_FLEX_HOARDING, hx, hy, hzPos, yaw, 1.0f))
+            outInstances.add(SceneryInstance(MODEL_NH544_FLEX_HOARDING, hx, hy, hzPos, yaw, 1.0f, halfX = 3.8f, halfZ = 1.0f))
             val panelOffset = 0.34f
             outInstances.add(SceneryInstance(
                 KeralaScenerySignBaker.cinemaHoardingModelId(signLayer),
-                hx + sin(yaw) * panelOffset, hy + 5.25f, hzPos - cos(yaw) * panelOffset, yaw, 1.25f
+                hx + sin(yaw) * panelOffset, hy + 5.25f, hzPos - cos(yaw) * panelOffset, yaw, 1.25f,
+                halfX = 3.56f, halfZ = 0.20f
             ))
+            addSolidObb(hx, hzPos, 4.0f, 1.2f, yaw, "NH 544 Flex Hoarding")
             outCircles.add(CircleObstacleInput(hx, hzPos, 1.1f, ImpactMaterial.METAL_SIGN_POLE, "NH 544 Hoarding Pylon"))
-            registerOcc(hx, hzPos, 3.0f, true)
         }
 
         // Signature NH 544 Mahogany & Rain-Tree Avenues along open highway stretches (cleanly clear of bridges, toll, fuel & TOWN_CORE)
-        val landUseMap = KeralaRoadLandUseMap.buildOrGet(roads)
         for (road in listOfNotNull(nhNorth, nhSouth)) {
             var nextAveDist = 180f
             var aveIdx = 0

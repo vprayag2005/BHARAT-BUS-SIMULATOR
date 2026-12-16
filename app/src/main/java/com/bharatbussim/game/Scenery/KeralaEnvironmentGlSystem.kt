@@ -489,6 +489,7 @@ precision mediump float;
 uniform sampler2D uSplatAtlas;
 uniform samplerCube uEnvCube;
 uniform sampler2D uShadowAtlas;
+uniform sampler2D uAsphaltTex;
 uniform highp mat4 uShadowMats[3];
 uniform int uActiveCascades;
 uniform highp vec3 uCamEye;
@@ -538,75 +539,58 @@ void main() {
     float specScale = 0.14;
     vec3 bump = vec3(0.0);
 
+    float asphaltMask = 0.0;
     if (matId == 0 || matId == 11) {
-        // MAT_ASPHALT (Part 3C Photorealistic Weathered Kerala Bitumen Highway):
-        // Crushed basalt/granite aggregate, per-section resurfacing tone variation, dark bitumen tar repair
-        // patches & longitudinal paving seams, sharp fatigue cracks, twin wheel tyre tracks, centerline oil
-        // stains, crumbled dusty red-laterite road edges, and monsoon wet specular!
-        float uAbs = clamp(abs(float(vRoadUv.x)), 0.0, 1.0);
-        float stoneSparkle = smoothstep(0.68, 0.92, nMicro.b) * 0.14;
-        float aggregate = (nMicro.b - 0.5) * 0.26 + (nFine.b - 0.5) * 0.16 + stoneSparkle;
-        // Per-section resurfacing tone shift (darker fresh asphalt sections vs sun-faded weathered grey)
-        float sectionAge = smoothstep(0.30, 0.72, nMacro.b);
-        vec3 sectionTint = mix(vec3(0.84, 0.85, 0.87), vec3(1.10, 1.07, 1.02), sectionAge);
+        // MAT_ASPHALT: Clean matte-satin black asphalt using seamlessly tileable mipmapped mineral texture.
+        // Dual non-commensurate world scales (one rotated 37 deg) prevent any repeating checker/grid artifact.
+        asphaltMask = 1.0;
+        highp vec2 uvA = wp * 0.24;
+        highp vec2 uvB = vec2(wp.x * 0.068 - wp.y * 0.051, wp.x * 0.051 + wp.y * 0.068);
+        vec3 texA = texture(uAsphaltTex, uvA).rgb;
+        vec3 texB = texture(uAsphaltTex, uvB).rgb;
 
-        // Dark bitumen tar repair patches + crisp longitudinal paving seam down center / lane edge
-        float tarPatch = smoothstep(0.64, 0.74, nMacro.r * 0.64 + nFine.g * 0.36);
-        float centerSeam = (1.0 - smoothstep(0.0, 0.022, abs(uAbs - 0.015))) * 0.60;
-        float laneSeam = (1.0 - smoothstep(0.0, 0.016, abs(uAbs - 0.50))) * 0.38;
-        float tarSeam = clamp(centerSeam + laneSeam, 0.0, 0.72) * (0.55 + 0.45 * nFine.r) * detailFade;
+        float fineGrain = (texA.r - 0.5) * 0.14 * detailFade;
+        float microAggregate = (texA.g - 0.5) * 0.10 * detailFade;
+        float macroTone = (texB.b - 0.5) * 0.08;
 
-        // Sharp branched dark fatigue & alligator cracks
-        float crackA = abs(nFine.r - 0.5) * 2.0 + abs(nMicro.g - 0.5) * 0.36;
-        float crackB = abs(nFine.g - 0.5) * 2.0 + abs(nMicro.r - 0.5) * 0.42;
-        float crackMask = max(
-            1.0 - smoothstep(0.010, 0.044, crackA),
-            (1.0 - smoothstep(0.010, 0.038, crackB)) * 0.65
-        ) * detailFade;
+        // Subtle world-space mineral variation for uniform seamless asphalt across all roads & junctions
+        float microWear = (texB.r - 0.5) * 0.05;
 
-        // Twin polished rubber wheel tracks per lane + faint dark centerline oil drip streak
-        float dr1 = (uAbs - 0.32) * 7.2;
-        float dr2 = (uAbs - 0.68) * 7.2;
-        float tyreRuts = clamp(exp(-(dr1 * dr1)) + exp(-(dr2 * dr2)), 0.0, 1.0) * (0.58 + 0.42 * nMacro.g);
-        float doil = (uAbs - 0.50) * 8.5;
-        float oilStain = exp(-(doil * doil)) * smoothstep(0.58, 0.84, nMacro.a);
-
-        // Subtle warm-grey dust at the very outermost shoulder margin only (no orange-brown smears on carriageway!)
-        float edgeCrumble = smoothstep(0.94, 1.00, uAbs + (nFine.r - 0.5) * 0.04);
-        float edgeDust = smoothstep(0.90, 1.00, uAbs) * (0.35 + 0.65 * nFine.b);
-
-        albedo = vColor * sectionTint * (0.92 + aggregate * detailFade);
-        albedo = mix(albedo, albedo * 0.64, clamp(tarPatch * 0.62 + tarSeam * 0.75, 0.0, 0.85));
-        albedo = mix(albedo, vec3(0.038, 0.038, 0.044), crackMask * 0.78);
-        albedo *= (1.0 - tyreRuts * 0.22 - oilStain * 0.34);
-        albedo = mix(albedo, vec3(0.28, 0.26, 0.24), clamp(edgeDust * 0.16 + edgeCrumble * 0.12, 0.0, 0.22));
-
-        float puddleMask = smoothstep(0.56, 0.80, nMacro.a) * (0.45 + 0.55 * tyreRuts);
-        wetFactor = uWetSheen * puddleMask * (1.0 - edgeDust * 0.45);
-        roughness = mix(0.86, 0.22, clamp(tarPatch * 0.34 + tarSeam * 0.40 + tyreRuts * 0.28 + wetFactor * 0.85, 0.0, 1.0));
-        specScale = mix(0.18, 0.56, wetFactor);
+        // Clean neutral deep black asphalt (~#161719) with zero blue cast, zero seams, and uniform texel density
+        vec3 baseBlack = vec3(0.082, 0.083, 0.085);
+        albedo = baseBlack * (1.0 + fineGrain + microAggregate + macroTone + microWear);
+        wetFactor = 0.0;
+        roughness = 0.88;
+        specScale = 0.06;
         bump = vec3(
-            (nFine.r - 0.5) * 0.24 + (nMicro.b - 0.5) * 0.18 - crackMask * 0.14,
+            (texA.r - 0.5) * 0.06,
             0.0,
-            (nFine.g - 0.5) * 0.24 + (nMicro.g - 0.5) * 0.18
-        ) * (1.0 - wetFactor * 0.78);
+            (texA.g - 0.5) * 0.06
+        );
         if (matId == 11) {
-            // Blend from roadway asphalt into a cooler terminal paving tone inside the gate.
+            // Blend from roadway black asphalt into a clean concrete terminal apron inside the gate.
+            asphaltMask = 0.0;
             float intoApron = smoothstep(0.08, 1.0, vRoadUv.y);
             float blockX = abs(fract(wp.x * 1.0) - 0.5);
             float blockZ = abs(fract(wp.y * 1.0) - 0.5);
             float joint = smoothstep(0.46, 0.5, max(blockX, blockZ));
-            vec3 apronPavers = vec3(0.27, 0.30, 0.31) * (0.84 + nFine.r * 0.25 - joint * 0.15);
+            vec3 apronPavers = vec3(0.24, 0.25, 0.26) * (0.90 + texA.r * 0.14 - joint * 0.12);
             albedo = mix(albedo, apronPavers, intoApron);
             bump *= 1.0 - intoApron;
         }
     } else if (matId == 1) {
-        // MAT_PAINT: Sun-faded, tyre-scuffed & chipped Kerala thermoplastic lane markings
-        float chip = smoothstep(0.58, 0.86, nFine.r * 0.55 + nMicro.b * 0.45) * detailFade;
-        float grime = smoothstep(0.45, 0.85, nMacro.a) * 0.22;
-        albedo = mix(vColor * (0.94 - grime), vec3(0.19, 0.20, 0.22), clamp(chip * 0.46, 0.0, 0.56));
-        roughness = 0.62;
-        specScale = 0.22;
+        // MAT_PAINT: Crisp anti-aliased thermoplastic white/yellow lane, edge & double-yellow lines
+        asphaltMask = 1.0;
+        float uEdge = min(float(vRoadUv.x), 1.0 - float(vRoadUv.x));
+        float fw = max(fwidth(float(vRoadUv.x)), 0.002);
+        float edgeAA = smoothstep(0.0, fw * 1.25, uEdge);
+        vec3 texA = texture(uAsphaltTex, wp * 0.24).rgb;
+        float microGrain = (texA.r - 0.5) * 0.04 * detailFade;
+        vec3 paintCol = vColor * (0.98 + microGrain);
+        vec3 edgeBlack = vec3(0.082, 0.083, 0.085);
+        albedo = mix(edgeBlack, paintCol, edgeAA);
+        roughness = 0.72;
+        specScale = 0.08;
     } else if (matId == 2) {
         // MAT_KERB: Weathered Kerala granite or black/yellow painted highway kerb blocks with joints & chipping
         float joint = 1.0 - smoothstep(0.0, 0.042, abs(fract(float(vRoadUv.y) * 0.95) - 0.5));
@@ -757,19 +741,21 @@ void main() {
 
     float ndl = max(dot(N, L), 0.0);
     float shadow = sampleRoadCsmShadow(vWorldPos, vDist);
-    vec3 envAmbient = mix(vec3(0.20, 0.22, 0.20), vec3(0.42, 0.50, 0.58), N.y * 0.5 + 0.5) * (1.0 - uOvercast * 0.12);
-    vec3 sunCol = mix(vec3(1.18, 1.09, 0.95), vec3(0.64, 0.67, 0.70), uOvercast);
+    vec3 skyAmbient = mix(vec3(0.22, 0.23, 0.22), vec3(0.42, 0.48, 0.54), N.y * 0.5 + 0.5);
+    vec3 neutralAmbient = mix(vec3(0.24, 0.24, 0.24), vec3(0.44, 0.44, 0.44), N.y * 0.5 + 0.5);
+    vec3 envAmbient = mix(skyAmbient, neutralAmbient, asphaltMask) * (1.0 - uOvercast * 0.10);
+    vec3 sunCol = mix(vec3(1.16, 1.09, 0.98), vec3(0.66, 0.68, 0.70), uOvercast);
 
     float omv = 1.0 - max(dot(N, V), 0.0);
     float omv2 = omv * omv;
     float fresnel = omv2 * omv2;
     float specPower = mix(16.0, 64.0, 1.0 - roughness);
-    float sunSpec = pow(max(dot(N, H), 0.0), specPower) * mix(0.06, specScale, 1.0 - roughness) * shadow;
+    float sunSpec = pow(max(dot(N, H), 0.0), specPower) * mix(0.04, specScale, 1.0 - roughness) * shadow;
     vec3 envRefl = texture(uEnvCube, reflect(-V, N)).rgb;
-    float reflStrength = clamp((1.0 - roughness) * fresnel * 0.42 + wetFactor * (0.14 + 0.42 * fresnel), 0.0, 0.52);
+    float reflStrength = (1.0 - asphaltMask) * clamp((1.0 - roughness) * fresnel * 0.34 + wetFactor * (0.10 + 0.32 * fresnel), 0.0, 0.42);
 
     vec3 lit = albedo * (envAmbient + sunCol * ndl * shadow) + sunCol * sunSpec;
-    lit = mix(lit, envRefl * 0.88, reflStrength);
+    lit = mix(lit, envRefl * 0.85, reflStrength);
 
     vec3 horizonCol = mix(vec3(0.76, 0.85, 0.89), vec3(0.72, 0.76, 0.79), uOvercast);
     float fogT = clamp((float(vDist) - 110.0) / max(uFogFar - 110.0, 280.0), 0.0, 1.0);
@@ -791,6 +777,8 @@ void main() {
     var splatAtlasTexId = 0
         private set
     var envCubemapTexId = 0
+        private set
+    var asphaltTexId = 0
         private set
 
     // Sky uniforms
@@ -829,6 +817,7 @@ void main() {
     private var uRoadSplat = -1
     private var uRoadCube = -1
     private var uRoadShadow = -1
+    private var uRoadAsphalt = -1
     private var uRoadShadowMats = -1
     private var uRoadCascades = -1
     private var uRoadSunDir = -1
@@ -839,7 +828,7 @@ void main() {
     fun resetGpuHandles() {
         skyProg = 0; terrainProg = 0; roadPbrProg = 0
         skyQuadVbo = 0; terrainVbo = 0; terrainIbo = 0; terrainIndexCount = 0
-        splatAtlasTexId = 0; envCubemapTexId = 0
+        splatAtlasTexId = 0; envCubemapTexId = 0; asphaltTexId = 0
     }
 
     fun initGl(
@@ -862,6 +851,7 @@ void main() {
         uploadSkyQuad()
         buildRadiallyGradedTerrainGrid()
         splatAtlasTexId = loadSplatAtlasTexture(context, maxAnisotropy, prebakedSplat)
+        asphaltTexId = bakeCleanAsphaltTexture(maxAnisotropy)
         envCubemapTexId = bakeTropicalAmbientCubemap()
     }
 
@@ -902,6 +892,7 @@ void main() {
             uRoadSplat = GLES30.glGetUniformLocation(roadPbrProg, "uSplatAtlas")
             uRoadCube = GLES30.glGetUniformLocation(roadPbrProg, "uEnvCube")
             uRoadShadow = GLES30.glGetUniformLocation(roadPbrProg, "uShadowAtlas")
+            uRoadAsphalt = GLES30.glGetUniformLocation(roadPbrProg, "uAsphaltTex")
             uRoadShadowMats = GLES30.glGetUniformLocation(roadPbrProg, "uShadowMats")
             uRoadCascades = GLES30.glGetUniformLocation(roadPbrProg, "uActiveCascades")
             uRoadSunDir = GLES30.glGetUniformLocation(roadPbrProg, "uSunDir")
@@ -1090,6 +1081,54 @@ void main() {
         }
         buf.flip()
         return buf
+    }
+
+    /**
+     * Bakes a clean, seamlessly tileable 512x512 mineral-asphalt texture with full mipmaps and
+     * anisotropic filtering so black roads never show checkerboard noise or blue shimmering.
+     */
+    private fun bakeCleanAsphaltTexture(maxAnisotropy: Float): Int {
+        val sz = 512
+        val buf = ByteBuffer.allocateDirect(sz * sz * 4).order(ByteOrder.nativeOrder())
+        val inv = 1.0f / sz.toFloat()
+        for (y in 0 until sz) {
+            val v = y * inv
+            for (x in 0 until sz) {
+                val u = x * inv
+                // R: fine compacted mineral grain (seamless periodic noise)
+                val fine = (tileValueNoise(u, v, 32, 311) * 0.45f +
+                    tileValueNoise(u, v, 96, 353) * 0.35f +
+                    tileValueNoise(u, v, 192, 401) * 0.20f)
+                // G: high-frequency micro stone aggregate speckles
+                val micro = (tileValueNoise(u, v, 64, 467) * 0.42f +
+                    tileValueNoise(u, v, 160, 521) * 0.36f +
+                    tileHash(x, y, sz, 599) * 0.22f)
+                // B: broad gentle bitumen tonal variation (zero grid/checker artifacts)
+                val macro = (tileValueNoise(u, v, 6, 641) * 0.60f +
+                    tileValueNoise(u, v, 14, 709) * 0.40f)
+                buf.put((fine.coerceIn(0f, 1f) * 255f).toInt().toByte())
+                buf.put((micro.coerceIn(0f, 1f) * 255f).toInt().toByte())
+                buf.put((macro.coerceIn(0f, 1f) * 255f).toInt().toByte())
+                buf.put(255.toByte())
+            }
+        }
+        buf.flip()
+
+        val texIds = IntArray(1)
+        GLES30.glGenTextures(1, texIds, 0)
+        val texId = texIds[0]
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, texId)
+        GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D, 0, GLES30.GL_RGBA8, sz, sz, 0, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, buf)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR_MIPMAP_LINEAR)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_REPEAT)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_REPEAT)
+        if (maxAnisotropy > 1.0f) {
+            GLES30.glTexParameterf(GLES30.GL_TEXTURE_2D, GL_TEXTURE_MAX_ANISOTROPY_EXT, maxAnisotropy.coerceAtMost(8.0f))
+        }
+        GLES30.glGenerateMipmap(GLES30.GL_TEXTURE_2D)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, 0)
+        return texId
     }
 
     /**
@@ -1320,10 +1359,15 @@ void main() {
         GLES30.glActiveTexture(GLES30.GL_TEXTURE2)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, if (postFx.shadowAtlasTexId != 0) postFx.shadowAtlasTexId else splatAtlasTexId)
         GLES30.glUniform1i(uRoadShadow, 2)
+
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE3)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, if (asphaltTexId != 0) asphaltTexId else splatAtlasTexId)
+        GLES30.glUniform1i(uRoadAsphalt, 3)
         return true
     }
 
     fun unbindRoadPbrTextures() {
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE3); GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, 0)
         GLES30.glActiveTexture(GLES30.GL_TEXTURE2); GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, 0)
         GLES30.glActiveTexture(GLES30.GL_TEXTURE1); GLES30.glBindTexture(GLES30.GL_TEXTURE_CUBE_MAP, 0)
         GLES30.glActiveTexture(GLES30.GL_TEXTURE0); GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, 0)

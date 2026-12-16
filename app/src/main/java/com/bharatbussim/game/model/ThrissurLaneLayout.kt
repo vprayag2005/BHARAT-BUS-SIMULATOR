@@ -10,6 +10,7 @@ internal class ThrissurLaneLayout(road: ThrissurOsmRoad) {
     private val vadakkeApproach = road.id == "ROAD_SWARAJ_TO_VADAKKE"
     private val rightTube = road.id == "ROAD_NH544_KUTHIRAN_RIGHT_TUBE"
     private val leftTube = road.id == "ROAD_NH544_KUTHIRAN_LEFT_TUBE"
+    private val chavakkadNh66Link = road.id == "ROAD_KANJANI_TO_GURUVAYUR_CHAVAKKAD"
     val tunnelApproach = road.id == "ROAD_NH544_MANNUTHY_TO_KUTHIRAN" ||
         road.id == "ROAD_NH544_KUTHIRAN_EAST_PALAKKAD"
     val oneWayDirection = road.oneWayDirection
@@ -22,6 +23,8 @@ internal class ThrissurLaneLayout(road: ThrissurOsmRoad) {
                 0.36f * (kuthiranDistanceToJoin(frame.pos.x) / 15f).coerceIn(0f, 1f)
             tunnelApproach ->
                 0.36f + 1.26f * (kuthiranDistanceToJoin(frame.pos.x) / 90f).coerceIn(0f, 1f)
+            chavakkadNh66Link && !atToll && frame.halfWidthM > 11.8f ->
+                0.36f + 1.26f * ((frame.halfWidthM - 11.8f) / 4.2f).coerceIn(0f, 1f)
             typeA && !atToll && frame.pos.y > 0.35f -> 1.25f
             typeA && !atToll && frame.halfWidthM > 12.6f -> 1.62f
             else -> 0.36f

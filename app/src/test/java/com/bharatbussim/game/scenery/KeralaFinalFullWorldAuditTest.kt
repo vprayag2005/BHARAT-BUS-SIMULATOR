@@ -7,7 +7,6 @@ import com.bharatbussim.game.model.ObbObstacleInput
 import com.bharatbussim.game.model.ThrissurCollisionSystem
 import com.bharatbussim.game.model.ThrissurOsmRoad
 import com.bharatbussim.game.model.ThrissurRoadRepository
-import com.bharatbussim.game.model.ThrissurTrafficSystem
 import com.bharatbussim.game.model.TrafficSignalAspect
 import com.bharatbussim.game.model.Vec3
 import com.bharatbussim.game.scenery.buildings.BuildingAtlasLayers
@@ -834,42 +833,8 @@ class KeralaFinalFullWorldAuditTest {
             assertFalse("Fuel station ${st.id} Diesel bay blocked by ${dRes.obstacleLabel}", dRes.hit)
         }
 
-        // 3. Verify AI Traffic System across 300 ticks (5 seconds at 60 Hz)
-        val snapCount: Int
-        try {
-            ThrissurTrafficSystem.reset()
-            ThrissurTrafficSystem.initializeForRoads(roads)
-            var simT = 0f
-            for (tick in 0 until 300) {
-                simT += 1f / 60f
-                val (sig, _) = TrafficSignalAspect.fromCycleTime(simT % TrafficSignalAspect.TOTAL_CYCLE_SEC)
-                val lcPhase = if (tick in 100..180) MuthuvaraLcPhase.STATE_LOCKED else MuthuvaraLcPhase.STATE_OPEN
-                val lcClosed = if (lcPhase == MuthuvaraLcPhase.STATE_LOCKED) 1f else 0f
-                ThrissurTrafficSystem.step(
-                    dt = 1f / 60f,
-                    simTimeSec = simT,
-                    roads = roads,
-                    playerPos = Vec3(0f, 0.06f, 0f),
-                    playerHeadingRad = 0f,
-                    manikandanalSignal = sig,
-                    muthuvaraLcPhase = lcPhase,
-                    muthuvaraLcBarrierClosedFrac = lcClosed,
-                    playerPaliyekkaraLane = 5,
-                    playerPaliyekkaraOpenFrac = 0f,
-                    playerNattikaLane = 4,
-                    playerNattikaOpenFrac = 0f
-                )
-            }
-            val (snapBuf, count) = ThrissurTrafficSystem.getReadSnapshot()
-            snapCount = count
-            assertTrue("Expected active AI traffic vehicles (>= 60), got $snapCount", snapCount >= 60)
-            for (i in 0 until snapCount) {
-                val v = snapBuf[i]
-                assertFalse("Traffic vehicle $i has NaN coords", v.cx.isNaN() || v.cz.isNaN() || v.baseY.isNaN())
-            }
-        } finally {
-            ThrissurTrafficSystem.reset()
-        }
+        // 3. AI Traffic System was removed; keep snapCount = 0 for audit summary
+        val snapCount = 0
 
         // 4. Verify Manikandanal Traffic Signal cycles through Red, Green, Yellow
         val seenAspects = HashSet<TrafficSignalAspect>()

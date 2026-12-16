@@ -74,7 +74,11 @@ internal object KeralaGroundClutterProvider : SceneryContentProvider {
                         com.bharatbussim.game.ui.KeralaMedianAndServiceBuilder.serviceRoadSideExtentM(road, f1, 1f)
                     )
                 )
-                val clearR = max(f0.halfWidthM, f1.halfWidthM) + max(extraMargin, maxSvc + 1.2f)
+                val maxStrip = max(
+                    com.bharatbussim.game.model.RoadBoardStripConfig.maxExtraStripM(road, f0),
+                    com.bharatbussim.game.model.RoadBoardStripConfig.maxExtraStripM(road, f1)
+                )
+                val clearR = max(f0.halfWidthM, f1.halfWidthM) + maxStrip + max(extraMargin, maxSvc + 1.2f)
                 val seg = RoadClearanceSeg(f0.pos.x, f0.pos.z, dx, dz, lenSq, clearR)
                 val gx0 = floor((min(f0.pos.x, f1.pos.x) - clearR) * INV_SEG_CELL).toInt()
                 val gx1 = floor((max(f0.pos.x, f1.pos.x) + clearR) * INV_SEG_CELL).toInt()
@@ -188,8 +192,9 @@ internal object KeralaGroundClutterProvider : SceneryContentProvider {
                         val isEdge = segLu == LandUseSegmentType.TOWN_EDGE
                         val isKole = cx in -2050f..-920f && cz in -560f..860f
                         val clusterRoll = rng.nextFloat()
-                        val minOff = hw + (if (isEdge || isUrban) 11.5f else 5.2f)
-                        val maxOff = hw + (if (isEdge || isUrban) 21.0f else 22.0f)
+                        val stripM = com.bharatbussim.game.model.RoadBoardStripConfig.extraStripBeyondHalfWidth(road, f0, side.toFloat(), ignoreEdgeCover = true)
+                        val minOff = hw + stripM + (if (isEdge || isUrban) 11.5f else 5.2f)
+                        val maxOff = hw + stripM + (if (isEdge || isUrban) 21.0f else 22.0f)
                         val off = rng.range(minOff, maxOff)
                         val px = cx + urx * side * off + rng.range(-1.8f, 1.8f)
                         val pz = cz + urz * side * off + rng.range(-1.8f, 1.8f)

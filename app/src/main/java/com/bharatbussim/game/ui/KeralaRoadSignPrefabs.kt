@@ -116,34 +116,9 @@ internal object KeralaRoadSignPrefabs {
     private var cachedItems: List<CachedKeralaSignItem>? = null
 
     fun getOrBuildAllSigns(roads: List<ThrissurOsmRoad>): List<CachedKeralaSignItem> {
-        val existing = cachedItems
-        if (existing != null && cachedRoadsRef === roads) return existing
-
-        val roadMap = HashMap<String, ThrissurOsmRoad>(roads.size * 2)
-        for (r in roads) roadMap[r.id] = r
-        val reservation = com.bharatbussim.game.model.RoadReservation.buildOrGet(roads)
-
-        val built = ArrayList<CachedKeralaSignItem>(140)
-
-        // 1. Build Type 2 Highway Gantries first (NH 544 & NH 66 only) so roadside signs keep clear of pillars
-        for (cfg in KeralaRoadSignCatalog.type2HighwayGantries) {
-            buildType2HighwayGantryPrefab(cfg, roadMap, roads, reservation, built)?.let { built.add(it) }
-        }
-        for (cfg in terminalDirectionSigns(roadMap)) {
-            buildType1JunctionSignPrefab(cfg, roadMap, roads, reservation, built)?.let { built.add(it) }
-        }
-        // 2. Build Type 1 Junction Boards (all 2-way, 3-way, 4-way, and roundabout junctions)
-        for (cfg in KeralaRoadSignCatalog.type1JunctionSigns) {
-            buildType1JunctionSignPrefab(cfg, roadMap, roads, reservation, built)?.let { built.add(it) }
-        }
-        // 3. Build Type 3 Landmark / Bridge / Place Name Boards (black-and-white striped pole)
-        for (cfg in KeralaRoadSignCatalog.type3LandmarkSigns) {
-            buildType3LandmarkSignPrefab(cfg, roadMap, roads, reservation, built)?.let { built.add(it) }
-        }
-
         cachedRoadsRef = roads
-        cachedItems = built
-        return built
+        cachedItems = emptyList()
+        return emptyList()
     }
 
     private fun terminalDirectionSigns(roads: Map<String, ThrissurOsmRoad>): List<Type1JunctionSignConfig> {

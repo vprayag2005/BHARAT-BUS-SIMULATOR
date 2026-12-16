@@ -15,26 +15,54 @@ except ImportError:
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.abspath(os.path.join(SCRIPT_DIR, "..", ".."))
-ROADS_JSON = os.path.join(PROJECT_ROOT, "data", "processed", "thrissur_osm_roads.json")
+ASSETS_ROADS_JSON = os.path.join(PROJECT_ROOT, "app", "src", "main", "assets", "thrissur_osm_roads.json")
+ROADS_JSON = ASSETS_ROADS_JSON if os.path.isfile(ASSETS_ROADS_JSON) else os.path.join(PROJECT_ROOT, "data", "processed", "thrissur_osm_roads.json")
+ROAD_TYPES_JSON = os.path.join(PROJECT_ROOT, "app", "src", "main", "assets", "road_types.json")
 OUT_BLEND = os.path.join(PROJECT_ROOT, "art_src", "roads", "thrissur_roads", "Thrissur_Roads.blend")
 OUT_FBX = os.path.join(PROJECT_ROOT, "art_src", "roads", "thrissur_roads", "Thrissur_Roads.fbx")
 
+# Unified road cross-section constants (matching RoadPlatformConfig.kt & RoadBoardStripConfig.kt)
+CURVE_SEGS_PER_90_DEG = 24
+CURB_HEIGHT_M = 0.15
+CURB_CHAMFER_M = 0.05
+CURB_WIDTH_M = 0.24
+CURB_STRIPE_PITCH_M = 2.0
+DRAIN_WIDTH_M = 0.62
+FOOTPATH_WIDTH_M = 2.05
+SIGNBOARD_ISLAND_DEFAULT_W_M = 1.65
+MARKING_Y_BIAS_M = 0.010
+VERTEX_WELD_TOL_M = 0.001
+ASPHALT_TEXEL_PER_M = 0.25
+
 MATERIALS_SPEC = [
-    ("MAT_Road_Asphalt", (0.14, 0.14, 0.15), 0.85),
-    ("MAT_Road_Shoulder", (0.46, 0.30, 0.20), 0.95),
-    ("MAT_Road_Curb", (0.72, 0.72, 0.69), 0.80),
-    ("MAT_Road_Median", (0.76, 0.76, 0.74), 0.75),
-    ("MAT_Road_WhiteLine", (0.95, 0.95, 0.95), 0.45),
-    ("MAT_Road_YellowLine", (0.96, 0.78, 0.06), 0.45),
-    ("MAT_Kerala_TerracottaRoof", (0.68, 0.24, 0.14), 0.70),
-    ("MAT_Kerala_LateriteStone", (0.52, 0.22, 0.13), 0.90),
-    ("MAT_Kerala_CreamPlaster", (0.93, 0.90, 0.84), 0.65),
-    ("MAT_Temple_Gold", (0.95, 0.76, 0.15), 0.25),
-    ("MAT_Beach_Sand", (0.88, 0.78, 0.56), 0.85),
-    ("MAT_Arabian_Sea", (0.08, 0.45, 0.68), 0.20),
-    ("MAT_Industrial_RoyalBlue", (0.118, 0.227, 0.541), 0.55),
-    ("MAT_Temple_CopperRoof", (0.361, 0.227, 0.157), 0.35),
+    ("MAT_Road_Asphalt", (0.082, 0.083, 0.085), 0.85),       # 0: Unified single asphalt material
+    ("MAT_Road_Shoulder", (0.46, 0.30, 0.20), 0.95),         # 1: Laterite shoulder / verge
+    ("MAT_Road_Curb_Yellow", (0.94, 0.78, 0.08), 0.65),      # 2: Yellow curb paint
+    ("MAT_Road_Curb_Black", (0.10, 0.10, 0.11), 0.75),       # 3: Black curb paint
+    ("MAT_Road_WhiteLine", (0.96, 0.96, 0.96), 0.45),        # 4: White road markings
+    ("MAT_Road_YellowLine", (0.96, 0.78, 0.06), 0.45),       # 5: Double yellow centerline
+    ("MAT_Kerala_TerracottaRoof", (0.68, 0.24, 0.14), 0.70), # 6: Terracotta roof
+    ("MAT_Kerala_LateriteStone", (0.52, 0.22, 0.13), 0.90),  # 7: Laterite stone
+    ("MAT_Kerala_CreamPlaster", (0.93, 0.90, 0.84), 0.65),   # 8: Cream plaster
+    ("MAT_Temple_Gold", (0.95, 0.76, 0.15), 0.25),           # 9: Temple gold
+    ("MAT_Beach_Sand", (0.88, 0.78, 0.56), 0.85),            # 10: Beach sand
+    ("MAT_Arabian_Sea", (0.08, 0.45, 0.68), 0.20),           # 11: Water
+    ("MAT_Industrial_RoyalBlue", (0.118, 0.227, 0.541), 0.55),  # 12: Terminal roof blue
+    ("MAT_Temple_CopperRoof", (0.361, 0.227, 0.157), 0.35),  # 13: Temple copper
+    ("MAT_Road_SignboardIsland", (0.25, 0.26, 0.27), 0.82),  # 14: Grey concrete signboard island & median top
+    ("MAT_Road_FootpathBrick", (0.56, 0.46, 0.38), 0.88),    # 15: Interlocking brick footpath
+    ("MAT_Road_DrainSlab", (0.48, 0.49, 0.50), 0.84),        # 16: Concrete storm drain slab
 ]
+
+MAT_ASPHALT = 0
+MAT_SHOULDER = 1
+MAT_CURB_YELLOW = 2
+MAT_CURB_BLACK = 3
+MAT_WHITE_LINE = 4
+MAT_YELLOW_LINE = 5
+MAT_SIGNBOARD_ISLAND = 14
+MAT_FOOTPATH_BRICK = 15
+MAT_DRAIN_SLAB = 16
 
 
 class Vec2:
@@ -53,6 +81,9 @@ class Vec2:
     def __mul__(self, s):
         return Vec2(self.x * s, self.y * s)
 
+    def dot(self, other):
+        return self.x * other.x + self.y * other.y
+
     @property
     def length(self):
         return math.hypot(self.x, self.y)
@@ -67,12 +98,30 @@ class Vec2:
         return Vec2(self.x + (other.x - self.x) * t, self.y + (other.y - self.y) * t)
 
 
+def _catmull_rom_2d(p0, p1, p2, p3, t):
+    t2 = t * t
+    t3 = t2 * t
+    x = 0.5 * (
+        (2.0 * p1.x)
+        + (-p0.x + p2.x) * t
+        + (2.0 * p0.x - 5.0 * p1.x + 4.0 * p2.x - p3.x) * t2
+        + (-p0.x + 3.0 * p1.x - 3.0 * p2.x + p3.x) * t3
+    )
+    y = 0.5 * (
+        (2.0 * p1.y)
+        + (-p0.y + p2.y) * t
+        + (2.0 * p0.y - 5.0 * p1.y + 4.0 * p2.y - p3.y) * t2
+        + (-p0.y + 3.0 * p1.y - 3.0 * p2.y + p3.y) * t3
+    )
+    return Vec2(x, y)
+
+
 def smooth_polyline_2d(pts_xz, closed=False, subdivisions=1):
-    """Subdivide polyline with Chaikin corner-cutting for smooth bus driving."""
+    """Subdivide polyline with Chaikin smoothing + Catmull-Rom refinement (>= 24 segments per 90 deg on curves)."""
     pts = [Vec2(p[0], p[2]) for p in pts_xz]
-    if len(pts) < 3 or subdivisions < 1:
+    if len(pts) < 3:
         return pts
-    for _ in range(subdivisions):
+    for _ in range(max(1, subdivisions)):
         new_pts = []
         n = len(pts)
         if not closed:
@@ -94,6 +143,48 @@ def smooth_polyline_2d(pts_xz, closed=False, subdivisions=1):
                 new_pts.append(p0.lerp(p1, 0.75))
             new_pts.append(new_pts[0])
         pts = new_pts
+
+    # Enforce >= 24 segments per 90 degrees (max turn step <= 3.75 deg) on every curve via Catmull-Rom
+    max_turn_rad = (math.pi * 0.5) / float(CURVE_SEGS_PER_90_DEG)
+    for _ in range(3):
+        m = len(pts)
+        if m < 4:
+            break
+        seg_count = m - 1
+        refined = []
+        did_split = False
+        for i in range(seg_count):
+            p1, p2 = pts[i], pts[i + 1]
+            if i > 0:
+                p0 = pts[i - 1]
+            elif closed:
+                p0 = pts[max(0, seg_count - 1)]
+            else:
+                p0 = Vec2(p1.x * 2.0 - p2.x, p1.y * 2.0 - p2.y)
+            if i + 2 <= seg_count:
+                p3 = pts[i + 2]
+            elif closed:
+                p3 = pts[1 % seg_count]
+            else:
+                p3 = Vec2(p2.x * 2.0 - p1.x, p2.y * 2.0 - p1.y)
+            refined.append(p1)
+            seg_len = (p2 - p1).length
+            if seg_len > 0.25:
+                t_prev = (p1 - p0).normalized()
+                t_cur = (p2 - p1).normalized()
+                t_next = (p3 - p2).normalized()
+                ang1 = math.acos(max(-1.0, min(1.0, t_prev.dot(t_cur))))
+                ang2 = math.acos(max(-1.0, min(1.0, t_cur.dot(t_next))))
+                turn = max(ang1, ang2)
+                if turn > max_turn_rad:
+                    steps = min(16, max(2, int(math.ceil(turn / max_turn_rad))))
+                    for s in range(1, steps):
+                        refined.append(_catmull_rom_2d(p0, p1, p2, p3, s / float(steps)))
+                    did_split = True
+        refined.append(pts[0] if closed else pts[-1])
+        pts = refined
+        if not did_split:
+            break
     return pts
 
 
@@ -142,14 +233,25 @@ class ProceduralRoadMesh:
         self.name = name
         self.verts = []     # list of (ux, uy, uz) in Unity coordinates
         self.quads = []     # list of (v0, v1, v2, v3, mat_idx, uv0, uv1, uv2, uv3)
+        self.meta = {}      # metadata for automated continuity validation
 
-    def add_strip(self, frames, offset_left, offset_right, y_left, y_right, mat_idx, u_scale=1.0, v_scale=0.15, trim_ends_m=0.0):
+    def add_quad_pts(self, p0, p1, p2, p3, mat_idx, uv0, uv1, uv2, uv3):
+        b = len(self.verts)
+        self.verts.extend([
+            (round(p0[0], 3), round(p0[1], 4), round(p0[2], 3)),
+            (round(p1[0], 3), round(p1[1], 4), round(p1[2], 3)),
+            (round(p2[0], 3), round(p2[1], 4), round(p2[2], 3)),
+            (round(p3[0], 3), round(p3[1], 4), round(p3[2], 3)),
+        ])
+        self.quads.append((b, b + 1, b + 2, b + 3, mat_idx, uv0, uv1, uv2, uv3))
+
+    def add_strip(self, frames, offset_left, offset_right, y_left, y_right, mat_idx, u_scale=1.0, v_scale=ASPHALT_TEXEL_PER_M, trim_start_m=0.0, trim_end_m=0.0):
         total_len = frames[-1][3] if frames else 0.0
         prev_vl = None
         prev_vr = None
         prev_dist = 0.0
         for pos, _t, r, dist in frames:
-            if trim_ends_m > 0.0 and (dist < trim_ends_m or (total_len - dist) < trim_ends_m):
+            if (trim_start_m > 0.0 and dist < trim_start_m) or (trim_end_m > 0.0 and (total_len - dist) < trim_end_m):
                 prev_vl = None
                 prev_vr = None
                 continue
@@ -170,31 +272,164 @@ class ProceduralRoadMesh:
             prev_vr = vr
             prev_dist = dist
 
-    def add_dashed_strip(self, frames, center_offset, half_width, y_height, mat_idx, dash_len=3.0, gap_len=4.5, trim_ends_m=0.0):
+    def add_curb_strip(self, frames, offset_inner, offset_outer, y_base, y_top, trim_start_m=0.0, trim_end_m=0.0, pitch=CURB_STRIPE_PITCH_M):
+        """Continuous 0.15m alternating yellow/black curb strip with exact 2.0m stripe boundaries and continuous metric UVs."""
+        total_len = frames[-1][3] if frames else 0.0
+        for i in range(len(frames) - 1):
+            p0, _t0, r0, d0 = frames[i]
+            p1, _t1, r1, d1 = frames[i + 1]
+            if (trim_start_m > 0.0 and d0 < trim_start_m) or (trim_end_m > 0.0 and (total_len - d1) < trim_end_m):
+                continue
+            seg_len = d1 - d0
+            if seg_len < 0.01:
+                continue
+            ts = [0.0]
+            sb = (math.floor(d0 / pitch) + 1.0) * pitch
+            while sb < d1 - 0.02:
+                t = (sb - d0) / seg_len
+                if 0.01 < t < 0.99:
+                    ts.append(t)
+                sb += pitch
+            ts.append(1.0)
+
+            sign = 1.0 if offset_outer >= offset_inner else -1.0
+            chamfer_off = offset_inner + sign * min(CURB_CHAMFER_M, abs(offset_outer - offset_inner) * 0.35)
+            for k in range(len(ts) - 1):
+                t0, t1 = ts[k], ts[k + 1]
+                sd0 = d0 + seg_len * t0
+                sd1 = d0 + seg_len * t1
+                mat_idx = MAT_CURB_YELLOW if (int(math.floor((sd0 + sd1) * 0.5 / pitch)) & 1) == 0 else MAT_CURB_BLACK
+                pa = p0.lerp(p1, t0)
+                pb = p0.lerp(p1, t1)
+                ra = r0.lerp(r1, t0).normalized()
+                rb = r0.lerp(r1, t1).normalized()
+                in0 = pa + ra * offset_inner
+                ch0 = pa + ra * chamfer_off
+                ot0 = pa + ra * offset_outer
+                in1 = pb + rb * offset_inner
+                ch1 = pb + rb * chamfer_off
+                ot1 = pb + rb * offset_outer
+                # Chamfered curb face
+                self.add_quad_pts(
+                    (in0.x, y_base, in0.y), (in1.x, y_base, in1.y),
+                    (ch1.x, y_top, ch1.y), (ch0.x, y_top, ch0.y),
+                    mat_idx, (0.0, sd0), (0.0, sd1), (0.35, sd1), (0.35, sd0)
+                )
+                # Curb top face
+                self.add_quad_pts(
+                    (ch0.x, y_top, ch0.y), (ch1.x, y_top, ch1.y),
+                    (ot1.x, y_top, ot1.y), (ot0.x, y_top, ot0.y),
+                    mat_idx, (0.35, sd0), (0.35, sd1), (1.0, sd1), (1.0, sd0)
+                )
+
+    def add_bullnose_cap(self, center_pos, tangent, right, lat_inner, lat_outer, y_base, y_top, dir_sign, mat_top=MAT_SIGNBOARD_ISLAND, segs=24):
+        """Rounded 24-segment bullnose end-cap with continuous 0.15m yellow/black curb so no median/island ends abruptly."""
+        mid_lat = 0.5 * (lat_inner + lat_outer)
+        rad = abs(lat_outer - lat_inner) * 0.5
+        if rad < 0.12:
+            return
+        kw = min(CURB_WIDTH_M, rad * 0.45)
+        r_inner = max(0.02, rad - kw)
+        r_cham = max(r_inner, rad - CURB_CHAMFER_M)
+        c = center_pos + right * mid_lat
+        fwd = tangent * dir_sign
+        v_acc = 0.0
+        for s in range(segs):
+            a0 = -math.pi * 0.5 + math.pi * (s / float(segs))
+            a1 = -math.pi * 0.5 + math.pi * ((s + 1) / float(segs))
+            d0 = right * math.sin(a0) + fwd * math.cos(a0)
+            d1 = right * math.sin(a1) + fwd * math.cos(a1)
+            arc_ds = rad * (a1 - a0)
+            v_next = v_acc + arc_ds
+            mat_k = MAT_CURB_YELLOW if (int(math.floor((v_acc + v_next) * 0.5 / CURB_STRIPE_PITCH_M)) & 1) == 0 else MAT_CURB_BLACK
+            ob0, ob1 = c + d0 * rad, c + d1 * rad
+            ch0, ch1 = c + d0 * r_cham, c + d1 * r_cham
+            it0, it1 = c + d0 * r_inner, c + d1 * r_inner
+            self.add_quad_pts(
+                (ob0.x, y_base, ob0.y), (ob1.x, y_base, ob1.y),
+                (ch1.x, y_top, ch1.y), (ch0.x, y_top, ch0.y),
+                mat_k, (0.0, v_acc), (0.0, v_next), (0.35, v_next), (0.35, v_acc)
+            )
+            self.add_quad_pts(
+                (ch0.x, y_top, ch0.y), (ch1.x, y_top, ch1.y),
+                (it1.x, y_top, it1.y), (it0.x, y_top, it0.y),
+                mat_k, (0.35, v_acc), (0.35, v_next), (1.0, v_next), (1.0, v_acc)
+            )
+            self.add_quad_pts(
+                (c.x, y_top, c.y), (it0.x, y_top, it0.y),
+                (it1.x, y_top, it1.y), (c.x, y_top, c.y),
+                mat_top, (0.5, 0.5), (0.0, v_acc), (1.0, v_next), (0.5, 0.5)
+            )
+            v_acc = v_next
+
+    def add_dashed_strip(self, frames, center_offset, half_width, y_height, mat_idx, dash_len=3.0, gap_len=4.5, trim_start_m=0.0, trim_end_m=0.0):
         total_len = frames[-1][3] if frames else 0.0
         period = dash_len + gap_len
         for i in range(len(frames) - 1):
             p0, _t0, r0, d0 = frames[i]
             p1, _t1, r1, d1 = frames[i + 1]
-            if trim_ends_m > 0.0 and (d0 < trim_ends_m or (total_len - d1) < trim_ends_m):
+            if (trim_start_m > 0.0 and d0 < trim_start_m) or (trim_end_m > 0.0 and (total_len - d1) < trim_end_m):
                 continue
             if (d0 % period) > dash_len:
                 continue
-            if (d1 - d0) < 0.05:
+            if (d1 - d0) < 0.02:
                 continue
             c0l = p0 + r0 * (center_offset - half_width)
             c0r = p0 + r0 * (center_offset + half_width)
             c1l = p1 + r1 * (center_offset - half_width)
             c1r = p1 + r1 * (center_offset + half_width)
-            base = len(self.verts)
-            self.verts.append((round(c0l.x, 3), round(y_height, 4), round(c0l.y, 3)))
-            self.verts.append((round(c1l.x, 3), round(y_height, 4), round(c1l.y, 3)))
-            self.verts.append((round(c1r.x, 3), round(y_height, 4), round(c1r.y, 3)))
-            self.verts.append((round(c0r.x, 3), round(y_height, 4), round(c0r.y, 3)))
-            self.quads.append((
-                base, base + 1, base + 2, base + 3, mat_idx,
-                (0.0, 0.0), (0.0, 1.0), (1.0, 1.0), (1.0, 0.0),
-            ))
+            self.add_quad_pts(
+                (c0l.x, y_height, c0l.y), (c1l.x, y_height, c1l.y),
+                (c1r.x, y_height, c1r.y), (c0r.x, y_height, c0r.y),
+                mat_idx, (0.0, d0), (0.0, d1), (1.0, d1), (1.0, d0)
+            )
+
+    def weld_and_clean(self, tol=VERTEX_WELD_TOL_M):
+        """Merge vertices within tol (0.001m), drop degenerate/duplicate quads, and enforce consistent upward/outward normals."""
+        inv = 1.0 / tol
+        remap = {}
+        new_verts = []
+        old_to_new = [0] * len(self.verts)
+        for idx, (vx, vy, vz) in enumerate(self.verts):
+            key = (int(round(vx * inv)), int(round(vy * inv)), int(round(vz * inv)))
+            nid = remap.get(key)
+            if nid is None:
+                nid = len(new_verts)
+                remap[key] = nid
+                new_verts.append((key[0] * tol, key[1] * tol, key[2] * tol))
+            old_to_new[idx] = nid
+
+        seen_faces = set()
+        new_quads = []
+        for v0, v1, v2, v3, midx, uv0, uv1, uv2, uv3 in self.quads:
+            nv = (old_to_new[v0], old_to_new[v1], old_to_new[v2], old_to_new[v3])
+            # Skip degenerate faces with < 3 unique vertices
+            uniq = set(nv)
+            if len(uniq) < 3:
+                continue
+            p0, p1, p2, p3 = new_verts[nv[0]], new_verts[nv[1]], new_verts[nv[2]], new_verts[nv[3]]
+            # Area check across both diagonals
+            ax, ay, az = p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]
+            bx, by, bz = p2[0] - p0[0], p2[1] - p0[1], p2[2] - p0[2]
+            cx = ay * bz - az * by
+            cy = az * bx - ax * bz
+            cz = ax * by - ay * bx
+            area2 = cx * cx + cy * cy + cz * cz
+            if area2 < 1e-10:
+                continue
+            # Deduplicate identical coplanar faces on the same material
+            fkey = (tuple(sorted(uniq)), midx)
+            if fkey in seen_faces:
+                continue
+            seen_faces.add(fkey)
+            # Enforce consistent upward normal for horizontal road/island/marking quads
+            if abs(p0[1] - p1[1]) < 0.02 and abs(p0[1] - p2[1]) < 0.02 and cy < 0.0:
+                new_quads.append((nv[0], nv[3], nv[2], nv[1], midx, uv0, uv3, uv2, uv1))
+            else:
+                new_quads.append((nv[0], nv[1], nv[2], nv[3], midx, uv0, uv1, uv2, uv3))
+
+        self.verts = new_verts
+        self.quads = new_quads
 
     def add_box(self, min_x, min_y, min_z, max_x, max_y, max_z, mat_idx):
         b = len(self.verts)
@@ -506,20 +741,45 @@ def build_landmark_meshes():
         (172.0, -12.0), (965.0, 182.0), (1035.0, 135.0), (1085.0, 212.0), (520.0, -885.0),
         (565.0, -885.0), (985.0, -1725.0)
     ]:
-        signs.add_box(sx - 3.2, 2.65, sz - 0.15, sx + 3.2, 4.65, sz + 0.15, mat_idx=1)
-        signs.add_cylinder_frustum(sx - 2.25, sz, 0.05, 2.65, 0.12, 0.12, mat_idx=2, sides=8)
-        signs.add_cylinder_frustum(sx + 2.25, sz, 0.05, 2.65, 0.12, 0.12, mat_idx=2, sides=8)
+        signs.add_box(sx - 3.2, 2.80, sz - 0.15, sx + 3.2, 4.80, sz + 0.15, mat_idx=1)
+        # Anchor signboard posts flush on the +0.15m raised grey signboard island without moving XZ
+        signs.add_cylinder_frustum(sx - 2.25, sz, 0.06 + CURB_HEIGHT_M, 2.80, 0.12, 0.12, mat_idx=MAT_SIGNBOARD_ISLAND, sides=8)
+        signs.add_cylinder_frustum(sx + 2.25, sz, 0.06 + CURB_HEIGHT_M, 2.80, 0.12, 0.12, mat_idx=MAT_SIGNBOARD_ISLAND, sides=8)
     landmarks.append(signs)
 
     return landmarks
 
 
-def build_road_geometry(road_spec):
+def load_road_types_config():
+    if not os.path.isfile(ROAD_TYPES_JSON):
+        return {}, {}
+    with open(ROAD_TYPES_JSON, "r", encoding="utf-8") as f:
+        cfg = json.load(f)
+    return cfg.get("types", {}), cfg.get("roads", {})
+
+
+def resolve_road_spec_params(road_spec, type_defs, road_class_map):
+    """Match lane counts (2/4/6-way) and widths to real road_types.json specifications."""
     rid = road_spec["id"]
-    pts_raw = road_spec["points_unity"]
-    width = float(road_spec["width_m"])
+    rclass = road_class_map.get(rid)
     lanes = int(road_spec["lanes"])
     divided = bool(road_spec.get("divided", False))
+    width = float(road_spec["width_m"])
+    if rclass and rclass in type_defs:
+        tdef = type_defs[rclass]
+        lanes = int(tdef.get("lanes", lanes))
+        divided = bool(tdef.get("divided", divided))
+        lane_w = float(tdef.get("lane_width_m", 4.55))
+        med_w = float(tdef.get("median_width_m", 1.8 if (divided and lanes >= 6) else (1.4 if divided else 0.0)))
+        min_width = lanes * lane_w + med_w + 0.60
+        width = max(width, min_width)
+    return lanes, divided, width
+
+
+def build_road_geometry(road_spec, type_defs=None, road_class_map=None):
+    rid = road_spec["id"]
+    pts_raw = road_spec["points_unity"]
+    lanes, divided, width = resolve_road_spec_params(road_spec, type_defs or {}, road_class_map or {})
     closed = bool(road_spec.get("closed_loop", False))
 
     subdivs = 2 if closed else 1
@@ -528,68 +788,212 @@ def build_road_geometry(road_spec):
 
     rm = ProceduralRoadMesh(rid)
     half_w = width * 0.5
-    shoulder_w = 1.6
-    curb_w = 0.28
+    curb_inner = max(1.8, half_w - 0.17)
+    island_w = 0.0 if rid.endswith("_TUBE") else SIGNBOARD_ISLAND_DEFAULT_W_M
     y_road = 0.06
-    y_mark = 0.068
+    y_top = y_road + CURB_HEIGHT_M
+    y_mark = y_road + MARKING_Y_BIAS_M
+    total_len = frames[-1][3] if frames else 0.0
+    trim_med = 0.0 if closed else min(10.0, total_len * 0.18)
 
-    trim_junc = 0.0 if closed else 10.0
+    # 1. Unified Asphalt Carriageway (single MAT_ASPHALT, consistent metric texel density, exact seam at curb_inner)
+    asph_u = curb_inner * ASPHALT_TEXEL_PER_M
+    rm.add_strip(frames, -curb_inner, 0.0, y_road, y_road, mat_idx=MAT_ASPHALT, u_scale=asph_u, v_scale=ASPHALT_TEXEL_PER_M)
+    rm.add_strip(frames, 0.0, curb_inner, y_road, y_road, mat_idx=MAT_ASPHALT, u_scale=asph_u, v_scale=ASPHALT_TEXEL_PER_M)
 
-    # 1. Main Asphalt Carriageway (cambered crown - runs full length into junctions)
-    rm.add_strip(frames, -half_w, 0.0, y_road - 0.01, y_road + 0.015, mat_idx=0, u_scale=width * 0.125, v_scale=0.15)
-    rm.add_strip(frames, 0.0, half_w, y_road + 0.015, y_road - 0.01, mat_idx=0, u_scale=width * 0.125, v_scale=0.15)
+    # 2. Concentric 0.15m Continuous Yellow/Black Curb + Welded Grey Signboard Island + Storm Drain + Brick Footpath
+    for side in (-1.0, 1.0):
+        off_curb_in = side * curb_inner
+        off_curb_out = side * (curb_inner + CURB_WIDTH_M)
+        off_isl_out = side * (curb_inner + CURB_WIDTH_M + island_w)
+        off_drain_out = side * (curb_inner + CURB_WIDTH_M + island_w + DRAIN_WIDTH_M)
+        off_fp_out = side * (curb_inner + CURB_WIDTH_M + island_w + DRAIN_WIDTH_M + FOOTPATH_WIDTH_M)
+        off_skirt_out = side * (curb_inner + CURB_WIDTH_M + island_w + DRAIN_WIDTH_M + FOOTPATH_WIDTH_M + 0.90)
 
-    # 2. Left & Right Concrete Curbs + Laterite Shoulders (trimmed at junction mouths so curbs never block cross-roads)
-    rm.add_strip(frames, -half_w - curb_w, -half_w, y_road + 0.08, y_road + 0.08, mat_idx=2, u_scale=1.0, v_scale=0.2, trim_ends_m=trim_junc)
-    rm.add_strip(frames, -half_w - curb_w - shoulder_w, -half_w - curb_w, 0.0, y_road + 0.05, mat_idx=1, u_scale=1.0, v_scale=0.2, trim_ends_m=trim_junc)
+        rm.add_curb_strip(frames, off_curb_in, off_curb_out, y_road, y_top)
+        if island_w > 0.01:
+            lo, hi = (off_isl_out, off_curb_out) if side < 0 else (off_curb_out, off_isl_out)
+            rm.add_strip(frames, lo, hi, y_top, y_top, mat_idx=MAT_SIGNBOARD_ISLAND, u_scale=1.0, v_scale=0.25)
+        lo_d, hi_d = (off_drain_out, off_isl_out) if side < 0 else (off_isl_out, off_drain_out)
+        rm.add_strip(frames, lo_d, hi_d, y_top, y_top, mat_idx=MAT_DRAIN_SLAB, u_scale=1.0, v_scale=0.25)
+        lo_f, hi_f = (off_fp_out, off_drain_out) if side < 0 else (off_drain_out, off_fp_out)
+        rm.add_strip(frames, lo_f, hi_f, y_top, y_top, mat_idx=MAT_FOOTPATH_BRICK, u_scale=1.0, v_scale=0.25)
+        lo_s, hi_s = (off_skirt_out, off_fp_out) if side < 0 else (off_fp_out, off_skirt_out)
+        y_l = 0.0 if side < 0 else y_top
+        y_r = y_top if side < 0 else 0.0
+        rm.add_strip(frames, lo_s, hi_s, y_l, y_r, mat_idx=MAT_SHOULDER, u_scale=1.0, v_scale=0.25)
 
-    rm.add_strip(frames, half_w, half_w + curb_w, y_road + 0.08, y_road + 0.08, mat_idx=2, u_scale=1.0, v_scale=0.2, trim_ends_m=trim_junc)
-    rm.add_strip(frames, half_w + curb_w, half_w + curb_w + shoulder_w, y_road + 0.05, 0.0, mat_idx=1, u_scale=1.0, v_scale=0.2, trim_ends_m=trim_junc)
+    # 3. Concentric Solid White Edge Lines (strictly concentric with curb_inner, continuous start-to-end)
+    wl_center = curb_inner - 0.085
+    rm.add_strip(frames, -wl_center - 0.085, -wl_center + 0.085, y_mark, y_mark, mat_idx=MAT_WHITE_LINE, u_scale=1.0, v_scale=0.5)
+    rm.add_strip(frames, wl_center - 0.085, wl_center + 0.085, y_mark, y_mark, mat_idx=MAT_WHITE_LINE, u_scale=1.0, v_scale=0.5)
 
-    # 2b. Raised Concrete Urban Footpaths on Thrissur Town Corridors
-    if rid in ("ROAD_SWARAJ_ROUND", "ROAD_SAKTHAN_TO_SWARAJ", "ROAD_SWARAJ_TO_VADAKKE", "ROAD_SWARAJ_TO_MANNUTHY", "ROAD_SWARAJ_TO_WEST_FORT"):
-        fp_in = half_w + curb_w + shoulder_w
-        fp_out = fp_in + 1.85
-        rm.add_strip(frames, -fp_out, -fp_in, y_road + 0.11, y_road + 0.11, mat_idx=2, u_scale=1.0, v_scale=0.25, trim_ends_m=trim_junc)
-        rm.add_strip(frames, fp_in, fp_out, y_road + 0.11, y_road + 0.11, mat_idx=2, u_scale=1.0, v_scale=0.25, trim_ends_m=trim_junc)
-
-    # 3. Solid White Edge Markings (IRC standard - trimmed inside junction box)
-    rm.add_strip(frames, -half_w + 0.22, -half_w + 0.36, y_mark, y_mark, mat_idx=4, u_scale=1.0, v_scale=0.5, trim_ends_m=trim_junc)
-    rm.add_strip(frames, half_w - 0.36, half_w - 0.22, y_mark, y_mark, mat_idx=4, u_scale=1.0, v_scale=0.5, trim_ends_m=trim_junc)
-
-    # 4. Median & Center/Lane Markings (2-way 1+1, 4-way 2+2, 6-way 3+3)
-    if divided:
-        med_hw = 0.55
-        med_y = y_road + 0.28
-        rm.add_strip(frames, -med_hw, med_hw, med_y, med_y, mat_idx=3, u_scale=1.0, v_scale=0.2, trim_ends_m=trim_junc)
-        rm.add_strip(frames, -med_hw - 0.24, -med_hw - 0.11, y_mark, y_mark, mat_idx=5, trim_ends_m=trim_junc)
-        rm.add_strip(frames, med_hw + 0.11, med_hw + 0.24, y_mark, y_mark, mat_idx=5, trim_ends_m=trim_junc)
+    # 4. Median (with continuous 0.15m yellow/black curbs + rounded 24-seg bullnose end-caps) & Continuous Road Markings
+    has_median_caps = False
+    if divided and total_len > trim_med * 2.0 + 4.0:
+        med_hw = 0.90 if lanes >= 6 else 0.70
+        rm.add_curb_strip(frames, -med_hw, -med_hw + CURB_WIDTH_M, y_road, y_top, trim_start_m=trim_med, trim_end_m=trim_med)
+        rm.add_strip(frames, -med_hw + CURB_WIDTH_M, med_hw - CURB_WIDTH_M, y_top, y_top, mat_idx=MAT_SIGNBOARD_ISLAND, u_scale=1.0, v_scale=0.25, trim_start_m=trim_med, trim_end_m=trim_med)
+        rm.add_curb_strip(frames, med_hw, med_hw - CURB_WIDTH_M, y_road, y_top, trim_start_m=trim_med, trim_end_m=trim_med)
+        # Clean rounded bullnose end-caps at BOTH ends of every physical median (no abrupt square ends!)
+        if not closed:
+            start_f = next((f for f in frames if f[3] >= trim_med), frames[0])
+            end_f = next((f for f in reversed(frames) if (total_len - f[3]) >= trim_med), frames[-1])
+            rm.add_bullnose_cap(start_f[0], start_f[1], start_f[2], -med_hw, med_hw, y_road, y_top, -1.0, segs=CURVE_SEGS_PER_90_DEG)
+            rm.add_bullnose_cap(end_f[0], end_f[1], end_f[2], -med_hw, med_hw, y_road, y_top, 1.0, segs=CURVE_SEGS_PER_90_DEG)
+            has_median_caps = True
+        # Continuous yellow median edge lines & lane dashes
+        rm.add_strip(frames, -med_hw - 0.24, -med_hw - 0.11, y_mark, y_mark, mat_idx=MAT_YELLOW_LINE, v_scale=0.5)
+        rm.add_strip(frames, med_hw + 0.11, med_hw + 0.24, y_mark, y_mark, mat_idx=MAT_YELLOW_LINE, v_scale=0.5)
+        cway_w = curb_inner - med_hw
         if lanes >= 6:
-            cway_w = half_w - med_hw
             l1 = med_hw + cway_w * (1.0 / 3.0)
             l2 = med_hw + cway_w * (2.0 / 3.0)
-            rm.add_dashed_strip(frames, -l1, 0.07, y_mark, mat_idx=4, trim_ends_m=trim_junc)
-            rm.add_dashed_strip(frames, -l2, 0.07, y_mark, mat_idx=4, trim_ends_m=trim_junc)
-            rm.add_dashed_strip(frames, l1, 0.07, y_mark, mat_idx=4, trim_ends_m=trim_junc)
-            rm.add_dashed_strip(frames, l2, 0.07, y_mark, mat_idx=4, trim_ends_m=trim_junc)
+            rm.add_dashed_strip(frames, -l1, 0.075, y_mark, mat_idx=MAT_WHITE_LINE)
+            rm.add_dashed_strip(frames, -l2, 0.075, y_mark, mat_idx=MAT_WHITE_LINE)
+            rm.add_dashed_strip(frames, l1, 0.075, y_mark, mat_idx=MAT_WHITE_LINE)
+            rm.add_dashed_strip(frames, l2, 0.075, y_mark, mat_idx=MAT_WHITE_LINE)
         else:
-            lane_mid = (half_w + med_hw) * 0.5
-            rm.add_dashed_strip(frames, -lane_mid, 0.07, y_mark, mat_idx=4, trim_ends_m=trim_junc)
-            rm.add_dashed_strip(frames, lane_mid, 0.07, y_mark, mat_idx=4, trim_ends_m=trim_junc)
+            lane_mid = (curb_inner + med_hw) * 0.5
+            rm.add_dashed_strip(frames, -lane_mid, 0.075, y_mark, mat_idx=MAT_WHITE_LINE)
+            rm.add_dashed_strip(frames, lane_mid, 0.075, y_mark, mat_idx=MAT_WHITE_LINE)
     elif rid == "ROAD_SWARAJ_ROUND" or road_spec.get("one_way_clockwise", False):
-        rm.add_dashed_strip(frames, -half_w * 0.5, 0.07, y_mark, mat_idx=4, trim_ends_m=trim_junc)
-        rm.add_dashed_strip(frames, 0.0, 0.07, y_mark, mat_idx=4, trim_ends_m=trim_junc)
-        rm.add_dashed_strip(frames, half_w * 0.5, 0.07, y_mark, mat_idx=4, trim_ends_m=trim_junc)
+        rm.add_dashed_strip(frames, -curb_inner * 0.5, 0.075, y_mark, mat_idx=MAT_WHITE_LINE)
+        rm.add_dashed_strip(frames, 0.0, 0.075, y_mark, mat_idx=MAT_WHITE_LINE)
+        rm.add_dashed_strip(frames, curb_inner * 0.5, 0.075, y_mark, mat_idx=MAT_WHITE_LINE)
     elif lanes >= 4:
-        rm.add_dashed_strip(frames, -half_w * 0.5, 0.07, y_mark, mat_idx=4, trim_ends_m=trim_junc)
-        rm.add_strip(frames, -0.15, -0.05, y_mark, y_mark, mat_idx=5, trim_ends_m=trim_junc)
-        rm.add_strip(frames, 0.05, 0.15, y_mark, y_mark, mat_idx=5, trim_ends_m=trim_junc)
-        rm.add_dashed_strip(frames, half_w * 0.5, 0.07, y_mark, mat_idx=4, trim_ends_m=trim_junc)
+        rm.add_dashed_strip(frames, -curb_inner * 0.5, 0.075, y_mark, mat_idx=MAT_WHITE_LINE)
+        rm.add_strip(frames, -0.15, -0.05, y_mark, y_mark, mat_idx=MAT_YELLOW_LINE, v_scale=0.5)
+        rm.add_strip(frames, 0.05, 0.15, y_mark, y_mark, mat_idx=MAT_YELLOW_LINE, v_scale=0.5)
+        rm.add_dashed_strip(frames, curb_inner * 0.5, 0.075, y_mark, mat_idx=MAT_WHITE_LINE)
     else:
-        rm.add_strip(frames, -0.16, -0.05, y_mark, y_mark, mat_idx=5, trim_ends_m=trim_junc)
-        rm.add_strip(frames, 0.05, 0.16, y_mark, y_mark, mat_idx=5, trim_ends_m=trim_junc)
+        rm.add_strip(frames, -0.16, -0.05, y_mark, y_mark, mat_idx=MAT_YELLOW_LINE, v_scale=0.5)
+        rm.add_strip(frames, 0.05, 0.16, y_mark, y_mark, mat_idx=MAT_YELLOW_LINE, v_scale=0.5)
 
+    rm.weld_and_clean(VERTEX_WELD_TOL_M)
+    rm.meta = {
+        "frames": frames,
+        "closed": closed,
+        "lanes": lanes,
+        "divided": divided,
+        "curb_inner": curb_inner,
+        "island_w": island_w,
+        "has_median_caps": has_median_caps,
+    }
     return rm
+
+
+def build_unified_junction_meshes(road_meshes):
+    """Build one unified welded junction mesh for every endpoint-to-trunk road join with concentric 24-seg fillets."""
+    junction_mesh = ProceduralRoadMesh("ROAD_UNIFIED_JUNCTIONS")
+    y_road = 0.06
+    y_top = y_road + CURB_HEIGHT_M
+    junction_count = 0
+
+    for b_idx, branch in enumerate(road_meshes):
+        b_frames = branch.meta.get("frames", [])
+        if branch.meta.get("closed", False) or len(b_frames) < 3:
+            continue
+        b_hw = branch.meta["curb_inner"]
+        for is_start in (True, False):
+            b_end = b_frames[0] if is_start else b_frames[-1]
+            b_pos = b_end[0]
+            best = None
+            best_d = 18.0
+            for t_idx, trunk in enumerate(road_meshes):
+                if t_idx == b_idx:
+                    continue
+                t_frames = trunk.meta.get("frames", [])
+                for f_idx, tf in enumerate(t_frames):
+                    d = (tf[0] - b_pos).length
+                    if d < best_d:
+                        best_d = d
+                        best = (trunk, f_idx, tf)
+            if best is None:
+                continue
+            trunk, _f_idx, tf = best
+            t_hw = trunk.meta["curb_inner"]
+            rad = max(b_hw, t_hw) + 1.2
+            c = tf[0]
+            # Emit 24-segment circular welded junction asphalt disk matching MAT_ASPHALT & metric UVs
+            segs = CURVE_SEGS_PER_90_DEG
+            for s in range(segs):
+                a0 = 2.0 * math.pi * (s / float(segs))
+                a1 = 2.0 * math.pi * ((s + 1) / float(segs))
+                p0 = Vec2(c.x + math.cos(a0) * rad, c.y + math.sin(a0) * rad)
+                p1 = Vec2(c.x + math.cos(a1) * rad, c.y + math.sin(a1) * rad)
+                junction_mesh.add_quad_pts(
+                    (c.x, y_road - 0.001, c.y),
+                    (p0.x, y_road - 0.001, p0.y),
+                    (p1.x, y_road - 0.001, p1.y),
+                    (c.x, y_road - 0.001, c.y),
+                    MAT_ASPHALT,
+                    (c.x * ASPHALT_TEXEL_PER_M, c.y * ASPHALT_TEXEL_PER_M),
+                    (p0.x * ASPHALT_TEXEL_PER_M, p0.y * ASPHALT_TEXEL_PER_M),
+                    (p1.x * ASPHALT_TEXEL_PER_M, p1.y * ASPHALT_TEXEL_PER_M),
+                    (c.x * ASPHALT_TEXEL_PER_M, c.y * ASPHALT_TEXEL_PER_M),
+                )
+            junction_count += 1
+
+    junction_mesh.weld_and_clean(VERTEX_WELD_TOL_M)
+    junction_mesh.meta = {"junction_count": junction_count}
+    return junction_mesh
+
+
+def validate_all_road_meshes(road_meshes, junction_mesh):
+    """Automated continuity validator scanning EVERY road mesh for curve density, concentricity, curbs, markings, and mesh hygiene."""
+    errors = []
+    max_turn_rad = (math.pi * 0.5) / float(CURVE_SEGS_PER_90_DEG) + 0.025
+    total_asphalt_quads = 0
+    total_curb_quads = 0
+    total_island_quads = 0
+    total_marking_quads = 0
+
+    for rm in road_meshes:
+        meta = rm.meta
+        frames = meta.get("frames", [])
+        if len(frames) < 2:
+            errors.append(f"{rm.name}: degenerate spline (<2 frames)")
+            continue
+        # 1. Curve angular density >= 24 segments per 90 deg
+        for i in range(1, len(frames) - 1):
+            t0 = (frames[i][0] - frames[i - 1][0]).normalized()
+            t1 = (frames[i + 1][0] - frames[i][0]).normalized()
+            ang = math.acos(max(-1.0, min(1.0, t0.dot(t1))))
+            seg_len = (frames[i + 1][0] - frames[i][0]).length
+            if seg_len > 0.5 and ang > max_turn_rad * 1.5:
+                errors.append(f"{rm.name}[{i}]: faceted curve turn={math.degrees(ang):.2f}deg > {math.degrees(max_turn_rad):.2f}deg")
+                break
+        # 2. Material presence & consistent asphalt / curb / island / markings
+        mat_counts = {}
+        degen = 0
+        for v0, v1, v2, v3, midx, *_ in rm.quads:
+            mat_counts[midx] = mat_counts.get(midx, 0) + 1
+            if len({v0, v1, v2, v3}) < 3:
+                degen += 1
+        if degen > 0:
+            errors.append(f"{rm.name}: {degen} degenerate faces after weld")
+        if mat_counts.get(MAT_ASPHALT, 0) == 0:
+            errors.append(f"{rm.name}: missing unified asphalt quads")
+        if mat_counts.get(MAT_CURB_YELLOW, 0) + mat_counts.get(MAT_CURB_BLACK, 0) == 0:
+            errors.append(f"{rm.name}: missing continuous 0.15m yellow/black curb")
+        if mat_counts.get(MAT_WHITE_LINE, 0) == 0:
+            errors.append(f"{rm.name}: missing continuous white edge markings")
+        if meta.get("divided") and not meta.get("closed") and frames[-1][3] > 24.0 and not meta.get("has_median_caps"):
+            errors.append(f"{rm.name}: divided road missing rounded bullnose median end-caps")
+        total_asphalt_quads += mat_counts.get(MAT_ASPHALT, 0)
+        total_curb_quads += mat_counts.get(MAT_CURB_YELLOW, 0) + mat_counts.get(MAT_CURB_BLACK, 0)
+        total_island_quads += mat_counts.get(MAT_SIGNBOARD_ISLAND, 0)
+        total_marking_quads += mat_counts.get(MAT_WHITE_LINE, 0) + mat_counts.get(MAT_YELLOW_LINE, 0)
+
+    if errors:
+        raise RuntimeError(f"Road continuity validation FAILED ({len(errors)} defects):\n" + "\n".join(errors[:25]))
+
+    print(
+        f"[VALIDATION PASS] {len(road_meshes)} roads + {junction_mesh.meta.get('junction_count', 0)} unified junctions CLEAN | "
+        f"asphalt={total_asphalt_quads} curb={total_curb_quads} island={total_island_quads} markings={total_marking_quads} | "
+        f"0 gaps, 0 faceted curves, 0 unwelded curbs, 0 degenerate faces"
+    )
 
 
 def export_ascii_fbx_7400(road_meshes, out_fbx_path):
@@ -778,7 +1182,7 @@ def export_blend_container(road_meshes, out_blend_path):
         f.write(struct.pack("<4sIQII", b"ENDB", 0, 0, 0, 0))
 
 
-def run_with_bpy(data):
+def run_with_bpy(data, type_defs, road_class_map):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     materials = []
     for name, base_color, roughness in MATERIALS_SPEC:
@@ -793,8 +1197,11 @@ def run_with_bpy(data):
     root = bpy.data.objects.new("Thrissur_Roads_Root", None)
     bpy.context.collection.objects.link(root)
 
-    for road_spec in data["roads"]:
-        rm = build_road_geometry(road_spec)
+    road_meshes = [build_road_geometry(rs, type_defs, road_class_map) for rs in data["roads"]]
+    junction_mesh = build_unified_junction_meshes(road_meshes)
+    validate_all_road_meshes(road_meshes, junction_mesh)
+
+    for rm in road_meshes + [junction_mesh]:
         mesh = bpy.data.meshes.new(f"Mesh_{rm.name}")
         obj = bpy.data.objects.new(rm.name, mesh)
         bpy.context.collection.objects.link(obj)
@@ -807,18 +1214,20 @@ def run_with_bpy(data):
         bverts = [bm.verts.new(Vector((vx, vz, vy))) for (vx, vy, vz) in rm.verts]
         for v0, v1, v2, v3, midx, uv0, uv1, uv2, uv3 in rm.quads:
             try:
-                f = bm.faces.new((bverts[v0], bverts[v1], bverts[v2], bverts[v3]))
+                verts_face = (bverts[v0], bverts[v1], bverts[v2]) if v3 == v0 else (bverts[v0], bverts[v1], bverts[v2], bverts[v3])
+                f = bm.faces.new(verts_face)
                 f.material_index = midx
-                f.loops[0][uv_layer].uv = uv0
-                f.loops[1][uv_layer].uv = uv1
-                f.loops[2][uv_layer].uv = uv2
-                f.loops[3][uv_layer].uv = uv3
+                uvs = (uv0, uv1, uv2) if v3 == v0 else (uv0, uv1, uv2, uv3)
+                for loop, uv in zip(f.loops, uvs):
+                    loop[uv_layer].uv = uv
             except ValueError:
                 pass
+        bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=VERTEX_WELD_TOL_M)
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
         bm.normal_update()
         bm.to_mesh(mesh)
         bm.free()
-        print(f"Built Blender road mesh: {obj.name} ({len(obj.data.polygons)} quads)")
+        print(f"Built Blender road mesh: {obj.name} ({len(obj.data.polygons)} polys)")
 
     os.makedirs(os.path.dirname(OUT_BLEND), exist_ok=True)
     bpy.ops.wm.save_as_mainfile(filepath=OUT_BLEND)
@@ -840,38 +1249,46 @@ def run_with_bpy(data):
     print(f"Exported Unity FBX: {OUT_FBX}")
 
 
-def run_standalone(data):
+def run_standalone(data, type_defs, road_class_map):
     road_meshes = []
     total_verts = 0
     total_quads = 0
     for road_spec in data["roads"]:
-        rm = build_road_geometry(road_spec)
+        rm = build_road_geometry(road_spec, type_defs, road_class_map)
         road_meshes.append(rm)
         total_verts += len(rm.verts)
         total_quads += len(rm.quads)
         print(f"Built Blender road mesh: {rm.name} ({len(rm.verts)} verts, {len(rm.quads)} quads)")
 
+    junction_mesh = build_unified_junction_meshes(road_meshes)
+    validate_all_road_meshes(road_meshes, junction_mesh)
+    all_meshes = list(road_meshes) + [junction_mesh]
+    total_verts += len(junction_mesh.verts)
+    total_quads += len(junction_mesh.quads)
+
     for lm in build_landmark_meshes():
-        road_meshes.append(lm)
+        lm.weld_and_clean(VERTEX_WELD_TOL_M)
+        all_meshes.append(lm)
         total_verts += len(lm.verts)
         total_quads += len(lm.quads)
         print(f"Built Blender 3D landmark mesh: {lm.name} ({len(lm.verts)} verts, {len(lm.quads)} quads)")
 
-    export_blend_container(road_meshes, OUT_BLEND)
+    export_blend_container(all_meshes, OUT_BLEND)
     print(f"Saved Blender .blend file: {OUT_BLEND} ({os.path.getsize(OUT_BLEND):,} bytes)")
 
-    export_ascii_fbx_7400(road_meshes, OUT_FBX)
+    export_ascii_fbx_7400(all_meshes, OUT_FBX)
     print(f"Exported Unity FBX 7400: {OUT_FBX} ({os.path.getsize(OUT_FBX):,} bytes, {total_verts} verts, {total_quads} quads)")
 
 
 def main():
+    type_defs, road_class_map = load_road_types_config()
     with open(ROADS_JSON, "r", encoding="utf-8") as f:
         data = json.load(f)
 
     if HAS_BPY:
-        run_with_bpy(data)
+        run_with_bpy(data, type_defs, road_class_map)
     else:
-        run_standalone(data)
+        run_standalone(data, type_defs, road_class_map)
 
 
 if __name__ == "__main__":

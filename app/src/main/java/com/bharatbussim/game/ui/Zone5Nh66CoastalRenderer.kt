@@ -43,6 +43,7 @@ internal object Zone5Nh66CoastalRenderer {
     const val CHETTUVA_RAMP_SOUTH_Z = 35.0f
     const val CHETTUVA_DECK_Y = 7.20f
     const val CHETTUVA_DECK_HALF_W = 13.80f
+    private const val TOLL_APPROACH_HALF_W = 16.54f
 
     // 2. Nattika Toll Plaza (NH 66 between Thalikulam & Triprayar — 10-lane + 2 Free Outer Bypass Lanes)
     const val NATTIKA_CENTER_X = -2536.0f
@@ -158,19 +159,19 @@ internal object Zone5Nh66CoastalRenderer {
      */
     fun nattikaFlareHalfWidthAtZ(z: Float): Float {
         return when {
-            z >= NATTIKA_FLARE_NORTH_START_Z -> CHETTUVA_DECK_HALF_W
+            z >= NATTIKA_FLARE_NORTH_START_Z -> TOLL_APPROACH_HALF_W
             z > NATTIKA_PQC_NORTH_Z -> {
                 val u = ((NATTIKA_FLARE_NORTH_START_Z - z) / (NATTIKA_FLARE_NORTH_START_Z - NATTIKA_PQC_NORTH_Z)).coerceIn(0f, 1f)
                 val s = 0.5f - 0.5f * cos(u * PI.toFloat())
-                CHETTUVA_DECK_HALF_W + (NATTIKA_OUTER_HALF_W - CHETTUVA_DECK_HALF_W) * s
+                TOLL_APPROACH_HALF_W + (NATTIKA_OUTER_HALF_W - TOLL_APPROACH_HALF_W) * s
             }
             z >= NATTIKA_PQC_SOUTH_Z -> NATTIKA_OUTER_HALF_W
             z > NATTIKA_FLARE_SOUTH_END_Z -> {
                 val u = ((NATTIKA_PQC_SOUTH_Z - z) / (NATTIKA_PQC_SOUTH_Z - NATTIKA_FLARE_SOUTH_END_Z)).coerceIn(0f, 1f)
                 val s = 0.5f - 0.5f * cos(u * PI.toFloat())
-                NATTIKA_OUTER_HALF_W + (CHETTUVA_DECK_HALF_W - NATTIKA_OUTER_HALF_W) * s
+                NATTIKA_OUTER_HALF_W + (TOLL_APPROACH_HALF_W - NATTIKA_OUTER_HALF_W) * s
             }
-            else -> CHETTUVA_DECK_HALF_W
+            else -> TOLL_APPROACH_HALF_W
         }
     }
 
