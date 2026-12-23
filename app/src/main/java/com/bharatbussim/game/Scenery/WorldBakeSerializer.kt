@@ -35,7 +35,7 @@ internal object WorldBakeSerializer {
     const val FILE_WORLD_SCENERY = "baked_world_scenery.bbsk"
 
     const val VERSION_ROAD_NETWORK = 20
-    const val VERSION_STATIC_WORLD = 25
+    const val VERSION_STATIC_WORLD = 26
     const val VERSION_WORLD_SCENERY = 26
 
     data class BakedRoadNetworkBundle(

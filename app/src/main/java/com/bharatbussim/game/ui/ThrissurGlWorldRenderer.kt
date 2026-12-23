@@ -356,6 +356,7 @@ internal class ThrissurGlWorldRenderer(
     private var hinoBusShadowProg = 0
     private var fuelWorkerProg = 0
     private var kuthiranEnvProg = 0
+    private var peechiDamProg = 0
 
     // Cached uniform locations (zero glGetUniformLocation calls inside onDrawFrame!)
     private class CamUniformLocs(
@@ -373,6 +374,7 @@ internal class ThrissurGlWorldRenderer(
     private val hinoBusCamLocs = CamUniformLocs()
     private val fuelWorkerCamLocs = CamUniformLocs()
     private val kuthiranEnvCamLocs = CamUniformLocs()
+    private val peechiDamCamLocs = CamUniformLocs()
 
     private var uSkyHorizonFracLoc = -1
     private var uSkyOvercastLoc = -1
@@ -390,6 +392,9 @@ internal class ThrissurGlWorldRenderer(
     private var uKuthiranAtlasLoc = -1
     private var uKuthiranPortalXformLoc = -1
     private var uKuthiranIsInteriorLoc = -1
+    private var uPeechiTexArrayLoc = -1
+    private var uPeechiSignAtlasLoc = -1
+    private var uPeechiYOffsetLoc = -1
     private var maxSupportedAnisotropy = 1.0f
 
     // Cached Hino RM2 GPU Bus Shader uniform locations
@@ -598,6 +603,21 @@ internal class ThrissurGlWorldRenderer(
     private var kuthiranIntAtlasTexId = 0
     private var builtKuthiranEnv = false
 
+    // Peechi Dam 1:1 Realistic Gravity Masonry Environment (16-layer PBR array + bilingual signage + animated 4-gate spillway)
+    private var peechiMatArrayTexId = 0
+    private var peechiSignTexId = 0
+    private var peechiStaticVbo = 0
+    private var peechiStaticVerts = 0
+    private var peechiGatesVbo = 0
+    private var peechiGatesVerts = 0
+    private var peechiSignVbo = 0
+    private var peechiSignVerts = 0
+    private var peechiCascadeVbo = 0
+    private var peechiCascadeVerts = 0
+    private var peechiMistVbo = 0
+    private var peechiMistVerts = 0
+    private var builtPeechiDam = false
+
     // Kerala Town-Distinct Buildings/Props/Signs + 27-Species Photorealistic Tree Corridor GPU-Instanced PBR System (100m road-graph chunk streaming + merged static + instanced + LOD0/1/2/billboard)
     private val keralaSceneryGl = KeralaSceneryGlSystem(KeralaWorldSceneryProvider)
     // Photorealistic Procedural Atmospheric Sky Dome + Textured Splat Terrain + PBR Asphalt Road + Ambient Cubemap
@@ -694,6 +714,7 @@ internal class ThrissurGlWorldRenderer(
             hinoBusShadowProg = coreProgs[7]
             fuelWorkerProg = 0
             kuthiranEnvProg = 0
+            peechiDamProg = 0
 
             maxSupportedAnisotropy = queryMaxAnisotropy()
             gpuProfiler.initGl()
@@ -732,6 +753,9 @@ internal class ThrissurGlWorldRenderer(
             uKuthiranAtlasLoc = -1
             uKuthiranPortalXformLoc = -1
             uKuthiranIsInteriorLoc = -1
+            uPeechiTexArrayLoc = -1
+            uPeechiSignAtlasLoc = -1
+            uPeechiYOffsetLoc = -1
         }
 
         uBusPosLoc = GLES30.glGetUniformLocation(hinoBusProg, "uBusPos")
@@ -852,6 +876,19 @@ internal class ThrissurGlWorldRenderer(
         kuthiranExtAtlasTexId = 0
         kuthiranIntAtlasTexId = 0
         builtKuthiranEnv = false
+        peechiMatArrayTexId = 0
+        peechiSignTexId = 0
+        peechiStaticVbo = 0
+        peechiStaticVerts = 0
+        peechiGatesVbo = 0
+        peechiGatesVerts = 0
+        peechiSignVbo = 0
+        peechiSignVerts = 0
+        peechiCascadeVbo = 0
+        peechiCascadeVerts = 0
+        peechiMistVbo = 0
+        peechiMistVerts = 0
+        builtPeechiDam = false
     }
 
     override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
@@ -895,6 +932,22 @@ internal class ThrissurGlWorldRenderer(
             uKuthiranIsInteriorLoc = GLES30.glGetUniformLocation(kuthiranEnvProg, "uIsInterior")
         }
         return kuthiranEnvProg
+    }
+
+    private fun ensurePeechiDamProgram(): Int {
+        if (peechiDamProg != 0) return peechiDamProg
+        peechiDamProg = GlShaderProgramCache.getOrCompileProgram(
+            name = "world_peechi_dam",
+            vertexSrc = PEECHI_DAM_VS,
+            fragmentSrc = PEECHI_DAM_FS
+        )
+        if (peechiDamProg != 0) {
+            cacheCamUniformLocs(peechiDamProg, peechiDamCamLocs)
+            uPeechiTexArrayLoc = GLES30.glGetUniformLocation(peechiDamProg, "uPeechiTexArray")
+            uPeechiSignAtlasLoc = GLES30.glGetUniformLocation(peechiDamProg, "uPeechiSignAtlas")
+            uPeechiYOffsetLoc = GLES30.glGetUniformLocation(peechiDamProg, "uYOffset")
+        }
+        return peechiDamProg
     }
 
     private fun uploadOrphanedDynamicColorVbo(buf: FloatBuffer, byteLen: Int): Int {
@@ -943,8 +996,10 @@ internal class ThrissurGlWorldRenderer(
             directionBoardGl.ensureBuilt(context, state.roads)
 
             val nearKuthiran = state.busPos.x > 1200f && state.busPos.z > 400f
+            val nearPeechi = state.busPos.x > 2600f && state.busPos.z in -300f..550f
             val nearRailway = state.busPos.z > 850f || (state.busPos.x < -40f && state.busPos.z in -140f..220f)
             if (nearKuthiran && !builtKuthiranEnv) ensureKuthiranTunnelMeshes()
+            if (nearPeechi && !builtPeechiDam) ensurePeechiDamMeshes(state.roads)
             if (nearRailway && !builtRailwayModels) ensureShoranurRailwayMeshes()
 
             if (notifiedGpuReady) {
@@ -954,6 +1009,7 @@ internal class ThrissurGlWorldRenderer(
                     !builtFuelWorkerModels -> ensureFuelWorkerMeshes()
                     !builtRailwayModels -> ensureShoranurRailwayMeshes()
                     !builtKuthiranEnv -> ensureKuthiranTunnelMeshes()
+                    !builtPeechiDam -> ensurePeechiDamMeshes(state.roads)
                 }
             }
         }
@@ -1269,6 +1325,19 @@ internal class ThrissurGlWorldRenderer(
                 depthB = depthB
             )
         }
+        if (builtPeechiDam && peechiMatArrayTexId != 0 && peechiSignTexId != 0 && peechiStaticVbo != 0) {
+            drawPeechiDamEnvironment(
+                gateLiftFrac = state.peechiGateLiftFrac,
+                camEye = camEye,
+                right = right,
+                up = up,
+                fwd = fwd,
+                projScaleX = projScaleX,
+                projScaleY = projScaleY,
+                depthA = depthA,
+                depthB = depthB
+            )
+        }
         if (builtFuelStationModels &&
             fuelStationAtlasTexArrayId != 0 &&
             fuelStationWideSignArrayId != 0 &&
@@ -1421,6 +1490,21 @@ internal class ThrissurGlWorldRenderer(
         }
         if (waterProg != 0 && (waterSurfaceVertexCount > 0 || waterMistVertexCount > 0)) {
             drawAnimatedFlowingWater(
+                simTimeSec = state.simTimeSec,
+                camEye = camEye,
+                right = right,
+                up = up,
+                fwd = fwd,
+                projScaleX = projScaleX,
+                projScaleY = projScaleY,
+                depthA = depthA,
+                depthB = depthB
+            )
+        }
+        if (waterProg != 0 && builtPeechiDam && state.peechiGateLiftFrac > 0.05f &&
+            (peechiCascadeVbo != 0 || peechiMistVbo != 0)
+        ) {
+            drawPeechiSpillwayWater(
                 simTimeSec = state.simTimeSec,
                 camEye = camEye,
                 right = right,
@@ -6141,6 +6225,269 @@ internal class ThrissurGlWorldRenderer(
         builtKuthiranEnv = gpuKuthiranParts.isNotEmpty()
     }
 
+    private fun ensurePeechiDamMeshes(roads: List<ThrissurOsmRoad>) {
+        if (builtPeechiDam) return
+        val meshes = PeechiDamEnvironmentSystem.getOrBuildMeshes(roads)
+
+        if (peechiMatArrayTexId == 0) {
+            val tiles = PeechiDamAtlasBaker.createMaterialTileArray()
+            peechiMatArrayTexId = uploadBitmapListTextureArray(tiles)
+            for (b in tiles) b.recycle()
+        }
+        if (peechiSignTexId == 0) {
+            val signBmp = PeechiDamAtlasBaker.createSignageAtlas()
+            peechiSignTexId = uploadPeechiBitmapTexture2D(signBmp)
+            signBmp.recycle()
+        }
+        if (peechiMatArrayTexId == 0 || peechiSignTexId == 0) return
+
+        fun uploadFloatVbo(data: FloatArray): Int {
+            if (data.isEmpty()) return 0
+            val ids = IntArray(1)
+            GLES30.glGenBuffers(1, ids, 0)
+            val id = ids[0]
+            if (id == 0) return 0
+            val buf: FloatBuffer = ByteBuffer.allocateDirect(data.size * 4)
+                .order(ByteOrder.nativeOrder())
+                .asFloatBuffer()
+                .apply { put(data); position(0) }
+            GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, id)
+            GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, data.size * 4, buf, GLES30.GL_STATIC_DRAW)
+            return id
+        }
+
+        peechiStaticVbo = uploadFloatVbo(meshes.staticFloats)
+        peechiStaticVerts = meshes.staticVertexCount
+        peechiGatesVbo = uploadFloatVbo(meshes.gatesFloats)
+        peechiGatesVerts = meshes.gatesVertexCount
+        peechiSignVbo = uploadFloatVbo(meshes.signFloats)
+        peechiSignVerts = meshes.signVertexCount
+        peechiCascadeVbo = uploadFloatVbo(meshes.cascadeFloats)
+        peechiCascadeVerts = meshes.cascadeVertexCount
+        peechiMistVbo = uploadFloatVbo(meshes.mistFloats)
+        peechiMistVerts = meshes.mistVertexCount
+
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
+        builtPeechiDam = peechiStaticVbo != 0 && peechiStaticVerts > 0
+    }
+
+    private fun uploadBitmapListTextureArray(bitmaps: List<Bitmap>): Int {
+        if (bitmaps.isEmpty()) return 0
+        val tileW = bitmaps[0].width
+        val tileH = bitmaps[0].height
+        val totalLayers = bitmaps.size
+
+        val texIds = IntArray(1)
+        GLES30.glGenTextures(1, texIds, 0)
+        val tid = texIds[0]
+        if (tid == 0) return 0
+
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D_ARRAY, tid)
+        GLES30.glTexImage3D(
+            GLES30.GL_TEXTURE_2D_ARRAY,
+            0,
+            GLES30.GL_RGBA8,
+            tileW,
+            tileH,
+            totalLayers,
+            0,
+            GLES30.GL_RGBA,
+            GLES30.GL_UNSIGNED_BYTE,
+            null
+        )
+
+        val pixels = IntArray(tileW * tileH)
+        val rgbaBytes = ByteBuffer.allocateDirect(tileW * tileH * 4).order(ByteOrder.nativeOrder())
+        val rgbaInts = rgbaBytes.asIntBuffer()
+        val isLittleEndian = ByteOrder.nativeOrder() == ByteOrder.LITTLE_ENDIAN
+
+        for (layer in 0 until totalLayers) {
+            val bmp = bitmaps[layer]
+            bmp.getPixels(pixels, 0, tileW, 0, 0, tileW, tileH)
+            if (isLittleEndian) {
+                for (i in pixels.indices) {
+                    val p = pixels[i]
+                    pixels[i] = (p and 0xFF00FF00.toInt()) or
+                        ((p and 0x00FF0000) ushr 16) or
+                        ((p and 0x000000FF) shl 16)
+                }
+            }
+            rgbaInts.clear()
+            rgbaInts.put(pixels)
+            rgbaBytes.position(0)
+            GLES30.glTexSubImage3D(
+                GLES30.GL_TEXTURE_2D_ARRAY,
+                0,
+                0, 0, layer,
+                tileW, tileH, 1,
+                GLES30.GL_RGBA,
+                GLES30.GL_UNSIGNED_BYTE,
+                rgbaBytes
+            )
+        }
+        GLES30.glGenerateMipmap(GLES30.GL_TEXTURE_2D_ARRAY)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D_ARRAY, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR_MIPMAP_LINEAR)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D_ARRAY, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D_ARRAY, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_REPEAT)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D_ARRAY, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_REPEAT)
+        if (maxSupportedAnisotropy > 1.0f) {
+            GLES30.glTexParameterf(GLES30.GL_TEXTURE_2D_ARRAY, 0x84FE, maxSupportedAnisotropy.coerceAtMost(8.0f))
+        }
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D_ARRAY, 0)
+        return tid
+    }
+
+    private fun uploadPeechiBitmapTexture2D(bmp: Bitmap): Int {
+        val texIds = IntArray(1)
+        GLES30.glGenTextures(1, texIds, 0)
+        val tid = texIds[0]
+        if (tid == 0) return 0
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, tid)
+        GLUtils.texImage2D(GLES30.GL_TEXTURE_2D, 0, bmp, 0)
+        GLES30.glGenerateMipmap(GLES30.GL_TEXTURE_2D)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR_MIPMAP_LINEAR)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
+        if (maxSupportedAnisotropy > 1.0f) {
+            GLES30.glTexParameterf(GLES30.GL_TEXTURE_2D, 0x84FE, maxSupportedAnisotropy.coerceAtMost(8.0f))
+        }
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, 0)
+        return tid
+    }
+
+    private fun drawPeechiDamEnvironment(
+        gateLiftFrac: Float,
+        camEye: Vec3,
+        right: Vec3,
+        up: Vec3,
+        fwd: Vec3,
+        projScaleX: Float,
+        projScaleY: Float,
+        depthA: Float,
+        depthB: Float
+    ) {
+        if (camEye.x < 2500f || camEye.z < -450f || camEye.z > 700f) return
+        if (ensurePeechiDamProgram() == 0) return
+
+        GLES30.glDisable(GLES30.GL_BLEND)
+        GLES30.glEnable(GLES30.GL_DEPTH_TEST)
+        GLES30.glDepthMask(true)
+        GLES30.glUseProgram(peechiDamProg)
+        setCameraUniforms(peechiDamCamLocs, camEye, right, up, fwd, projScaleX, projScaleY, depthA, depthB)
+
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D_ARRAY, peechiMatArrayTexId)
+        GLES30.glUniform1i(uPeechiTexArrayLoc, 0)
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE1)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, peechiSignTexId)
+        GLES30.glUniform1i(uPeechiSignAtlasLoc, 1)
+
+        val stride = PeechiDamEnvironmentSystem.FLOATS_PER_VERTEX * 4
+        GLES30.glEnableVertexAttribArray(0)
+        GLES30.glEnableVertexAttribArray(1)
+        GLES30.glEnableVertexAttribArray(2)
+        GLES30.glEnableVertexAttribArray(3)
+        GLES30.glVertexAttribDivisor(0, 0)
+        GLES30.glVertexAttribDivisor(1, 0)
+        GLES30.glVertexAttribDivisor(2, 0)
+        GLES30.glVertexAttribDivisor(3, 0)
+
+        fun drawPeechiVbo(vboId: Int, vertCount: Int, yOffset: Float) {
+            if (vboId == 0 || vertCount <= 0) return
+            GLES30.glUniform1f(uPeechiYOffsetLoc, yOffset)
+            GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, vboId)
+            GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, stride, 0)
+            GLES30.glVertexAttribPointer(1, 3, GLES30.GL_FLOAT, false, stride, 3 * 4)
+            GLES30.glVertexAttribPointer(2, 2, GLES30.GL_FLOAT, false, stride, 6 * 4)
+            GLES30.glVertexAttribPointer(3, 2, GLES30.GL_FLOAT, false, stride, 8 * 4)
+            GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, vertCount)
+            frameDrawCalls++
+            frameLandmarkDraws++
+            frameTriangles += vertCount / 3
+        }
+
+        // Pass 1: Static dam, courtyard, promenade, gardens, check-post & hills (slight polygon offset prevents asphalt z-fighting)
+        GLES30.glEnable(GLES30.GL_POLYGON_OFFSET_FILL)
+        GLES30.glPolygonOffset(-0.5f, -1.0f)
+        drawPeechiVbo(peechiStaticVbo, peechiStaticVerts, 0f)
+        GLES30.glDisable(GLES30.GL_POLYGON_OFFSET_FILL)
+
+        // Pass 2: 4 Animated Steel Spillway Gates lifted smoothly by spillway control
+        val liftM = gateLiftFrac.coerceIn(0f, 1f) * PeechiDamEnvironmentSystem.SPILLWAY_OPEN_LIFT_M
+        drawPeechiVbo(peechiGatesVbo, peechiGatesVerts, liftM)
+
+        // Pass 3: Bilingual Malayalam + English Signboards
+        drawPeechiVbo(peechiSignVbo, peechiSignVerts, 0f)
+
+        GLES30.glDisableVertexAttribArray(0)
+        GLES30.glDisableVertexAttribArray(1)
+        GLES30.glDisableVertexAttribArray(2)
+        GLES30.glDisableVertexAttribArray(3)
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE1)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, 0)
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D_ARRAY, 0)
+    }
+
+    private fun drawPeechiSpillwayWater(
+        simTimeSec: Float,
+        camEye: Vec3,
+        right: Vec3,
+        up: Vec3,
+        fwd: Vec3,
+        projScaleX: Float,
+        projScaleY: Float,
+        depthA: Float,
+        depthB: Float
+    ) {
+        if (camEye.x < 2850f || camEye.z < -260f || camEye.z > 520f) return
+        GLES30.glUseProgram(waterProg)
+        setCameraUniforms(waterCamLocs, camEye, right, up, fwd, projScaleX, projScaleY, depthA, depthB)
+        GLES30.glUniform1f(uWaterTimeLoc, simTimeSec % 3600.0f)
+
+        val stride = ThrissurAnimatedWaterBuilder.FLOATS_PER_VERTEX * 4
+        GLES30.glEnable(GLES30.GL_DEPTH_TEST)
+        GLES30.glEnable(GLES30.GL_BLEND)
+        GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA)
+        GLES30.glEnableVertexAttribArray(0)
+        GLES30.glEnableVertexAttribArray(1)
+        GLES30.glEnableVertexAttribArray(2)
+        GLES30.glEnableVertexAttribArray(3)
+
+        if (peechiCascadeVbo != 0 && peechiCascadeVerts > 0) {
+            GLES30.glDepthMask(true)
+            GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, peechiCascadeVbo)
+            GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, stride, 0)
+            GLES30.glVertexAttribPointer(1, 3, GLES30.GL_FLOAT, false, stride, 3 * 4)
+            GLES30.glVertexAttribPointer(2, 2, GLES30.GL_FLOAT, false, stride, 6 * 4)
+            GLES30.glVertexAttribPointer(3, 2, GLES30.GL_FLOAT, false, stride, 8 * 4)
+            GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, peechiCascadeVerts)
+            frameDrawCalls++
+            frameLandmarkDraws++
+            frameTriangles += peechiCascadeVerts / 3
+        }
+        if (peechiMistVbo != 0 && peechiMistVerts > 0) {
+            GLES30.glDepthMask(false)
+            GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, peechiMistVbo)
+            GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, stride, 0)
+            GLES30.glVertexAttribPointer(1, 3, GLES30.GL_FLOAT, false, stride, 3 * 4)
+            GLES30.glVertexAttribPointer(2, 2, GLES30.GL_FLOAT, false, stride, 6 * 4)
+            GLES30.glVertexAttribPointer(3, 2, GLES30.GL_FLOAT, false, stride, 8 * 4)
+            GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, peechiMistVerts)
+            frameDrawCalls++
+            frameLandmarkDraws++
+            frameTriangles += peechiMistVerts / 3
+            GLES30.glDepthMask(true)
+        }
+        GLES30.glDisableVertexAttribArray(0)
+        GLES30.glDisableVertexAttribArray(1)
+        GLES30.glDisableVertexAttribArray(2)
+        GLES30.glDisableVertexAttribArray(3)
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
+    }
+
     private fun uploadSingleAtlasTexture2D(assetName: String): Int {
         return try {
             val opts = BitmapFactory.Options().apply { inScaled = false }
@@ -8134,6 +8481,112 @@ internal class ThrissurGlWorldRenderer(
         private const val HINO_BUS_SHADOW_FS = """#version 300 es
             precision mediump float;
             void main() {
+            }
+        """
+
+        private const val PEECHI_DAM_VS = """#version 300 es
+            precision highp float;
+            layout(location = 0) in vec3 aPos;
+            layout(location = 1) in vec3 aNorm;
+            layout(location = 2) in vec2 aUv;
+            layout(location = 3) in vec2 aMatAo; // x = layer (0..15) or sign (100..103), y = ao or negative emissive
+
+            uniform vec3 uCamEye;
+            uniform vec3 uCamRight;
+            uniform vec3 uCamUp;
+            uniform vec3 uCamFwd;
+            uniform vec4 uProjParams;
+            uniform float uYOffset;
+
+            out vec3 vWorldPos;
+            out vec3 vNormal;
+            out vec2 vUv;
+            out vec2 vMatAo;
+            out float vCamDist;
+
+            void main() {
+                vec3 wp = vec3(aPos.x, aPos.y + uYOffset, aPos.z);
+                vec3 rel = wp - uCamEye;
+                float cx = dot(rel, uCamRight);
+                float cy = dot(rel, uCamUp);
+                float cz = dot(rel, uCamFwd);
+                gl_Position = vec4(
+                    cx * uProjParams.x,
+                    cy * uProjParams.y,
+                    cz * uProjParams.z + uProjParams.w,
+                    cz
+                );
+                vWorldPos = wp;
+                vNormal = normalize(aNorm);
+                vUv = aUv;
+                vMatAo = aMatAo;
+                vCamDist = length(rel);
+            }
+        """
+
+        private const val PEECHI_DAM_FS = """#version 300 es
+            precision highp float;
+
+            in vec3 vWorldPos;
+            in vec3 vNormal;
+            in vec2 vUv;
+            in vec2 vMatAo;
+            in float vCamDist;
+
+            uniform highp sampler2DArray uPeechiTexArray;
+            uniform sampler2D uPeechiSignAtlas;
+            uniform vec3 uCamEye;
+
+            out vec4 fragColor;
+
+            void main() {
+                float layerId = vMatAo.x;
+                float aoOrEmissive = vMatAo.y;
+                vec3 albedo;
+                if (layerId >= 99.5) {
+                    // Android Bitmap row-0 is top, matching PeechiDamEnvironmentSystem's sign UV layout directly
+                    albedo = texture(uPeechiSignAtlas, vUv).rgb;
+                } else {
+                    albedo = texture(uPeechiTexArray, vec3(vUv, layerId)).rgb;
+                }
+
+                // Warm colonial globe lamp emission (encoded via negative aoOrEmissive)
+                if (aoOrEmissive < -0.1) {
+                    vec3 glow = vec3(1.0, 0.90, 0.68) * clamp(-aoOrEmissive * 1.15, 0.85, 1.35);
+                    fragColor = vec4(glow, 1.0);
+                    return;
+                }
+
+                vec3 N = normalize(vNormal);
+                vec3 sunDir = normalize(vec3(-0.398, 0.777, 0.478));
+                vec3 V = normalize(uCamEye - vWorldPos);
+                vec3 H = normalize(sunDir + V);
+
+                float ndl = max(dot(N, sunDir), 0.0);
+                float skyHemi = N.y * 0.5 + 0.5;
+                vec3 ambCol = mix(vec3(0.32, 0.36, 0.34), vec3(0.56, 0.64, 0.72), skyHemi);
+                vec3 sunCol = vec3(1.06, 0.99, 0.88) * ndl;
+                float ao = clamp(aoOrEmissive, 0.25, 1.0);
+
+                // Subtle waterline damp darkening near stilling basin (Y=0..3.5) and reservoir (Y=33..34.8)
+                float dampToe = 1.0 - smoothstep(0.0, 3.6, vWorldPos.y);
+                float dampRes = smoothstep(32.5, 33.4, vWorldPos.y) * (1.0 - smoothstep(33.9, 35.1, vWorldPos.y));
+                float damp = max(dampToe * step(3455.0, vWorldPos.x), dampRes * step(3499.0, vWorldPos.x));
+                albedo *= (1.0 - 0.22 * damp);
+
+                vec3 lit = albedo * (ambCol * 0.78 + sunCol * 0.82) * ao;
+
+                // Subtle Fresnel wet sheen on damp lower stone / steel gates
+                float isSteel = (layerId > 3.5 && layerId < 4.5) || (layerId > 13.5 && layerId < 14.5) ? 1.0 : 0.0;
+                float specPow = mix(18.0, 36.0, isSteel);
+                float specAmp = mix(0.04 + 0.14 * damp, 0.28, isSteel);
+                float spec = pow(max(dot(N, H), 0.0), specPow) * specAmp * (0.35 + 0.65 * ndl);
+                lit += vec3(0.95, 0.97, 1.0) * spec;
+
+                // Humid Western Ghats atmospheric perspective haze
+                float fogAmt = smoothstep(180.0, 1450.0, vCamDist) * 0.48;
+                vec3 hazeCol = vec3(0.68, 0.77, 0.84);
+                fragColor = vec4(clamp(mix(lit, hazeCol, fogAmt), 0.0, 1.0), 1.0);
             }
         """
     }

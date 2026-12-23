@@ -153,8 +153,10 @@ internal object KeralaGroundHeightSampler {
         val farOuterRing = smoothstep(1300f, 2500f, abs(x)) + smoothstep(1500f, 3100f, abs(z))
         val koleFlat = (1f - smoothstep(-1100f, -850f, x)) * smoothstep(-2150f, -1850f, x) *
             (1f - smoothstep(650f, 950f, z)) * smoothstep(-650f, -350f, z)
+        val peechiFlat = smoothstep(3270f, 3360f, x) * (1f - smoothstep(3515f, 3605f, x)) *
+            smoothstep(-130f, -40f, z) * (1f - smoothstep(295f, 385f, z))
         val safeMask = max(max(eastHillMask, northMidland * 0.45f), farOuterRing * 0.28f)
-            .coerceIn(0f, 1f) * (1f - koleFlat)
+            .coerceIn(0f, 1f) * (1f - koleFlat) * (1f - peechiFlat)
         val corridorClear = smoothstep(115f, 260f, minDistToRoadCorridorSpine(x, z))
         val mound = (sin(x * 0.0040f + 0.4f) * cos(z * 0.0036f - 0.2f) * 0.5f + 0.5f) * 20.0f +
             (sin(x * 0.0115f + z * 0.0088f) * 0.5f + 0.5f) * 7.5f +

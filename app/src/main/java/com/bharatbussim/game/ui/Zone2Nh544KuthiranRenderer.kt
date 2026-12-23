@@ -195,9 +195,9 @@ internal object Zone2Nh544KuthiranRenderer {
         // Peechi Wildlife Check-Post
         if (hypot(px - PEECHI_CHECKPOST_X, pz - PEECHI_CHECKPOST_Z) < 22f) return false
         // Peechi Dam Walled Bus Terminal Compound, Masonry Dam Wall & Reservoir Lake
-        if (px in (PEECHI_COMPOUND_WEST_X - 4f)..(PEECHI_COMPOUND_EAST_X + 4f) &&
+        if (px in (PEECHI_COMPOUND_WEST_X - 4f)..(PEECHI_COMPOUND_EAST_X + 6f) &&
             pz in (PEECHI_COMPOUND_SOUTH_Z - 4f)..(PEECHI_COMPOUND_NORTH_Z + 4f)) return false
-        if (px in (PEECHI_DAM_WALL_WEST_X - 12f)..3980f && pz in -200f..460f) return false
+        if (px in 3452f..4080f && pz in -220f..485f) return false
         return true
     }
 

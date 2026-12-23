@@ -1132,35 +1132,35 @@ internal object Zone1GDriveEnvironmentRenderer {
         }
 
         // 4E. Peechi Dam Botanical Gardens (inside South & North Compound Lawns) + Forebay Forest Hills!
-        for (gardenZMin in floatArrayOf(75.5f, 163.5f)) {
+        for (gardenZMin in floatArrayOf(74.0f, 165.0f)) {
             for (k in 0 until 6) {
-                val tx = 3417.0f + k * 6.2f + (nextRand01() - 0.5f) * 1.4f
-                val tz = gardenZMin + 2.5f + nextRand01() * 7.5f
+                val tx = 3416.5f + k * 6.0f + (nextRand01() - 0.5f) * 1.4f
+                val tz = gardenZMin + 2.2f + nextRand01() * 8.0f
                 val tModel = if (k % 2 == 0) treeModels[palmIdx] else treeModels[canopyTreeIndices[k % canopyTreeIndices.size]]
-                tryPlaceZone2(tModel, tx, 0.05f, tz, nextRand01() * 6.28f, 0.90f + nextRand01() * 0.32f, minSeparation = 1.2f)
+                tryPlaceZone2(tModel, tx, 0.14f, tz, nextRand01() * 6.28f, 0.88f + nextRand01() * 0.30f, minSeparation = 1.4f)
             }
-            for (g in 0 until 22) {
-                val gx = 3415.5f + nextRand01() * 35.0f
+            for (g in 0 until 18) {
+                val gx = 3415.0f + nextRand01() * 34.0f
                 val gz = gardenZMin + nextRand01() * 11.0f
-                tryPlaceZone2(pickGrassModel(), gx, 0.06f, gz, nextRand01() * 6.28f, 1.05f + nextRand01() * 0.45f, minSeparation = 0.25f)
+                tryPlaceZone2(pickGrassModel(), gx, 0.15f, gz, nextRand01() * 6.28f, 1.0f + nextRand01() * 0.42f, minSeparation = 0.25f)
             }
         }
         // Scenic Western Ghats forest groves framing the South & North hills around Peechi Dam & Reservoir!
-        for (k in 0 until 44) {
+        for (k in 0 until 48) {
             val southSide = k % 2 == 0
-            val tx = 3370f + nextRand01() * 120f
-            val tz = if (southSide) -80f + nextRand01() * 135f else 195f + nextRand01() * 155f
-            if (tx in 3448f..3492f) continue // Keep masonry dam wall itself clean
+            val tx = 3368f + nextRand01() * 118f
+            val tz = if (southSide) -85f + nextRand01() * 120f else 205f + nextRand01() * 155f
+            if (tx in 3450f..3510f && tz in -42f..292f) continue // Keep masonry dam wall & abutments clean
             val tModel = if (k % 4 == 0) treeModels[palmIdx] else treeModels[canopyTreeIndices[k % canopyTreeIndices.size]]
-            tryPlaceZone2(tModel, tx, 0f, tz, nextRand01() * 6.28f, 1.25f + nextRand01() * 0.65f, minSeparation = 2.0f)
+            tryPlaceZone2(tModel, tx, 0f, tz, nextRand01() * 6.28f, 1.25f + nextRand01() * 0.65f, minSeparation = 2.2f)
         }
-        // Forested hill trees crowning the East Reservoir mountain shore (Y = 20..44m)
-        for (k in 0 until 36) {
-            val tz = -135f + (k.toFloat() / 36f) * 530f + (nextRand01() - 0.5f) * 12f
-            val tx = 3865f + nextRand01() * 52f
-            val hillY = 21.5f + ((tx - 3865f) / 52f) * 20.0f
+        // Forested hill trees crowning the East Reservoir mountain shore (Y = 39..68m above 33.8m water!)
+        for (k in 0 until 42) {
+            val tz = -210f + (k.toFloat() / 42f) * 690f + (nextRand01() - 0.5f) * 14f
+            val tx = 3982f + nextRand01() * 58f
+            val hillY = PeechiDamEnvironmentSystem.RESERVOIR_WATER_Y + 6.5f + ((tx - 3982f) / 58f) * 26.0f
             val tModel = treeModels[canopyTreeIndices[k % canopyTreeIndices.size]]
-            tryPlaceZone2(tModel, tx, hillY, tz, nextRand01() * 6.28f, 1.65f + nextRand01() * 0.70f, minSeparation = 3.0f, allowAboveTunnel = true)
+            tryPlaceZone2(tModel, tx, hillY, tz, nextRand01() * 6.28f, 1.75f + nextRand01() * 0.72f, minSeparation = 3.2f, allowAboveTunnel = true)
         }
 
         // =========================================================================

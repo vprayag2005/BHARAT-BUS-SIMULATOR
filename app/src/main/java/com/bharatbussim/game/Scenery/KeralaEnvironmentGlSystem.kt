@@ -264,7 +264,10 @@ float computeKeralaTerrainY(vec2 wp) {
     float farOuterRing = smoothstep(1300.0, 2500.0, abs(wp.x)) + smoothstep(1500.0, 3100.0, abs(wp.y));
     float koleFlat = (1.0 - smoothstep(-1100.0, -850.0, wp.x)) * smoothstep(-2150.0, -1850.0, wp.x)
                    * (1.0 - smoothstep(650.0, 950.0, wp.y)) * smoothstep(-650.0, -350.0, wp.y);
-    float safeMask = clamp(max(max(eastHillMask, northMidland * 0.45), farOuterRing * 0.28), 0.0, 1.0) * (1.0 - koleFlat);
+    float peechiFlat = smoothstep(3270.0, 3360.0, wp.x) * (1.0 - smoothstep(3515.0, 3605.0, wp.x))
+                     * smoothstep(-130.0, -40.0, wp.y) * (1.0 - smoothstep(295.0, 385.0, wp.y));
+    float safeMask = clamp(max(max(eastHillMask, northMidland * 0.45), farOuterRing * 0.28), 0.0, 1.0)
+                   * (1.0 - koleFlat) * (1.0 - peechiFlat);
     float corridorClear = smoothstep(115.0, 260.0, minDistToRoadCorridorSpine(wp));
     float mound = (sin(wp.x * 0.0040 + 0.4) * cos(wp.y * 0.0036 - 0.2) * 0.5 + 0.5) * 20.0
                 + (sin(wp.x * 0.0115 + wp.y * 0.0088) * 0.5 + 0.5) * 7.5

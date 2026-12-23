@@ -101,6 +101,13 @@ fun BusDashboardHudOverlay(
     val throttleActive by remember { derivedStateOf { stateProvider().throttleInput > 0.05f } }
     val engineStartPromptVisible by remember { derivedStateOf { stateProvider().engineStartPromptVisible } }
     val showDebugOverlay by remember { derivedStateOf { stateProvider().showDebugOverlay } }
+    val nearPeechiDam by remember {
+        derivedStateOf {
+            val s = stateProvider()
+            PeechiDamEnvironmentSystem.isNearPeechiDam(s.busPos.x, s.busPos.z)
+        }
+    }
+    val peechiSpillwayOpen by remember { derivedStateOf { stateProvider().peechiSpillwayOpen } }
 
     if (showBusStandsModal) {
         BackHandler {
@@ -525,6 +532,50 @@ fun BusDashboardHudOverlay(
                         fontWeight = FontWeight.ExtraBold,
                         letterSpacing = 0.8.sp
                     )
+                }
+            }
+
+            if (nearPeechiDam && !showRouteModal && !showBusStandsModal && !isPaused) {
+                val accent = if (peechiSpillwayOpen) HudCyan else HudAmber
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(
+                            top = when {
+                                showDebugOverlay && engineStartPromptVisible -> 78.dp
+                                showDebugOverlay || engineStartPromptVisible -> 42.dp
+                                else -> 8.dp
+                            }
+                        )
+                        .height(48.dp)
+                        .clickable { viewModel.togglePeechiSpillway() }
+                        .testTag("peechi_spillway_toggle"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(Color(0xDF101C26))
+                            .border(1.2.dp, accent, RoundedCornerShape(999.dp))
+                            .padding(horizontal = 14.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(accent)
+                        )
+                        Text(
+                            text = if (peechiSpillwayOpen) "SPILLWAY: OPEN" else "SPILLWAY: CLOSED",
+                            color = HudTextPrimary,
+                            fontFamily = OutfitDisplayFamily,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.7.sp
+                        )
+                    }
                 }
             }
         }

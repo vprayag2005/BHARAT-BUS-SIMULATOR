@@ -52,6 +52,7 @@ import com.bharatbussim.game.ui.SHORANUR_STATION_BAY_CENTERS_Z
 import com.bharatbussim.game.ui.SHORANUR_STATION_BAY_X
 import com.bharatbussim.game.scenery.terminals.TerminalMeshLayout
 import com.bharatbussim.game.ui.KuthiranTunnelEnvironmentSystem
+import com.bharatbussim.game.ui.PeechiDamEnvironmentSystem
 import com.bharatbussim.game.ui.ShoranurRailwaySystem
 import com.bharatbussim.game.ui.ThrissurFuelStationSystem
 import com.bharatbussim.game.ui.ThrissurPrebuiltWorldCache
@@ -180,6 +181,8 @@ data class SimUiState(
     val nattikaTollActiveLaneIdx: Int = 4,
     val muthuvaraLcPhase: MuthuvaraLcPhase = MuthuvaraLcPhase.STATE_OPEN,
     val muthuvaraLcBarrierClosedFrac: Float = 0f,
+    val peechiSpillwayOpen: Boolean = true,
+    val peechiGateLiftFrac: Float = 1.0f,
     val simTimeSec: Float = 0f,
     val isWorldReady: Boolean = false,
     val loadingStageLabel: String = "Loading Thrissur District...",
@@ -419,7 +422,13 @@ class ThrissurSimViewModel : ViewModel() {
                         buildingObbs = buildingObbs,
                         signPostCircles = signPostCircles
                     )
-                    val corridorBarriers = stage1.prebuiltStatic.corridorBarriers
+                    val corridorBarriers = ArrayList<RoadsideBarrierInput>(stage1.prebuiltStatic.corridorBarriers.size + 12)
+                    corridorBarriers.addAll(stage1.prebuiltStatic.corridorBarriers)
+                    PeechiDamEnvironmentSystem.appendPeechiColliders(
+                        buildingObbs = buildingObbs,
+                        signPostCircles = signPostCircles,
+                        barrierSegments = corridorBarriers
+                    )
                     ThrissurCollisionSystem.rebuildStagedNearSpawn(
                         spawnX = pos.x,
                         spawnZ = pos.z,
@@ -1645,6 +1654,12 @@ class ThrissurSimViewModel : ViewModel() {
         val nextBodyRoll = lerp(s.bodyRollRad, targetRoll, (dt * 6.5f).coerceIn(0f, 1f))
         val targetDoorFrac = if (s.doorsOpen) 1f else 0f
         val nextDoorFrac = lerp(s.doorOpenFrac, targetDoorFrac, (dt * 5.2f).coerceIn(0f, 1f))
+        val targetPeechiLift = if (s.peechiSpillwayOpen) 1f else 0f
+        val nextPeechiLift = when {
+            s.peechiGateLiftFrac < targetPeechiLift -> (s.peechiGateLiftFrac + dt * 0.65f).coerceAtMost(targetPeechiLift)
+            s.peechiGateLiftFrac > targetPeechiLift -> (s.peechiGateLiftFrac - dt * 0.65f).coerceAtLeast(targetPeechiLift)
+            else -> targetPeechiLift
+        }
 
         _uiState.update {
             it.copy(
@@ -1694,6 +1709,7 @@ class ThrissurSimViewModel : ViewModel() {
                 nattikaTollActiveLaneIdx = nattikaTollActiveLane,
                 muthuvaraLcPhase = nextMuthuvaraLcPhase,
                 muthuvaraLcBarrierClosedFrac = nextMuthuvaraLcBarrierClosedFrac,
+                peechiGateLiftFrac = nextPeechiLift,
                 simTimeSec = simTimeAccumulator,
                 engineStartPromptVisible = !s.engineRunning && !s.isEngineCranking && enginePromptHoldSec > 0f,
                 statusBanner = newBanner
@@ -3511,6 +3527,20 @@ class ThrissurSimViewModel : ViewModel() {
         }
     }
 
+    fun togglePeechiSpillway() {
+        _uiState.update {
+            val next = !it.peechiSpillwayOpen
+            it.copy(
+                peechiSpillwayOpen = next,
+                statusBanner = if (next) {
+                    "Peechi Dam Spillway Gates Opening • 4 × 10.05m Ogee Chutes Active"
+                } else {
+                    "Peechi Dam Spillway Gates Closing • Reservoir Impoundment Mode"
+                }
+            )
+        }
+    }
+
     fun toggleHudHidden() {
         _uiState.update { it.copy(hudHidden = !it.hudHidden) }
     }
@@ -4120,8 +4150,8 @@ class ThrissurSimViewModel : ViewModel() {
                 roadId = "ROAD_PEECHI_DAM_ENTRY",
                 pos = Vec3(3385.5f, 0.06f, 119.8f),
                 headingRad = 1.78f,
-                streetLabel = "Peechi Dam Bus Stand & Spillway • Entry Gate",
-                banner = "Zone 2 • Peechi Dam Walled Bus Stand (Entry/Exit Gates), Botanical Gardens & 4-Gate Masonry Spillway"
+                streetLabel = "Peechi Dam Viewpoint & Spillway • Entry Gate",
+                banner = "Peechi Dam • 213.36m × 40.85m Gravity Masonry Dam, 4 × 10.05m Spillway Gates & Reservoir"
             )
             else -> return
         }

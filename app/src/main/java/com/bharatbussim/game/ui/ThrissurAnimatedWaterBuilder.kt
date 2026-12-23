@@ -128,6 +128,11 @@ internal object ThrissurAnimatedWaterBuilder {
             normal = Vec3(0f, 1f, 0f)
         )
 
+        // 0B. Zone 2 Peechi Dam Stilling Basin, Winding Manali Tailrace River & 33.8m Reservoir Lake
+        //     (Note: 4-gate toggleable spillway cascades & mist render dynamically in PeechiDamEnvironmentSystem!)
+        buildPeechiPlungePoolAndTailraceRiver(surf)
+        buildPeechiReservoirLake(surf)
+
         // 1. Kuthiran Mala West Portal Monsoon Cliff Waterfall + Plunge Pool + Mist
         buildKuthiranCliffWaterfall(surf, mist)
 
@@ -261,22 +266,20 @@ internal object ThrissurAnimatedWaterBuilder {
     // =========================================================================
     private fun buildPeechiPlungePoolAndTailraceRiver(surf: FloatAccumulator) {
         val up = Vec3(0f, 1f, 0f)
-        val poolY = 0.135f
+        val poolY = 0.24f
 
-        // A. Direct Spillway Plunge Stilling Basin (X = 3454.15 .. 3460.1, Z = 65.0 .. 205.0)
-        //    Water rushes Westward out of the chute & turns Northward toward the tailrace channel!
-        val poolZSegs = 20
-        val poolXSegs = 3
-        val xMin = 3454.15f
-        val xMax = 3460.10f
-        val zMin = 65.0f
-        val zMax = 205.0f
+        // A. Direct Spillway Plunge Stilling Basin (strictly between East balustrade X=3455.1 and dam toe X=3466.5)
+        val poolZSegs = 16
+        val poolXSegs = 4
+        val xMin = 3455.15f
+        val xMax = 3466.50f
+        val zMin = 94.4f
+        val zMax = 156.5f
 
         fun poolTurbulence(wx: Float, wz: Float): Float {
-            // Highest boiling whitewater directly under active center gates (Z = 100..170, X = 3454.5..3459.5)
-            val nearCenterGates = if (wz in 98f..172f) 1.0f else 0.62f
+            val nearCenterGates = if (wz in 108f..142f) 1.0f else 0.72f
             val impactBoost = ((wx - xMin) / (xMax - xMin)).coerceIn(0f, 1f)
-            return (0.48f + 0.52f * impactBoost) * nearCenterGates
+            return (0.42f + 0.54f * impactBoost) * nearCenterGates
         }
 
         for (iz in 0 until poolZSegs) {
@@ -286,34 +289,29 @@ internal object ThrissurAnimatedWaterBuilder {
                 val x0 = xMin + (xMax - xMin) * (ix.toFloat() / poolXSegs)
                 val x1 = xMin + (xMax - xMin) * ((ix + 1).toFloat() / poolXSegs)
 
-                // Flow UV: v increases along primary flow direction (Northward + slight Westward push)
-                val u00 = x0 - xMin; val v00 = z0 - zMin
-                val u10 = x1 - xMin; val v10 = z0 - zMin
-                val u11 = x1 - xMin; val v11 = z1 - zMin
-                val u01 = x0 - xMin; val v01 = z1 - zMin
-
                 surf.addQuad(
-                    Vec3(x0, poolY, z0), up, u00, v00, poolTurbulence(x0, z0),
-                    Vec3(x1, poolY, z0), up, u10, v10, poolTurbulence(x1, z0),
-                    Vec3(x1, poolY, z1), up, u11, v11, poolTurbulence(x1, z1),
-                    Vec3(x0, poolY, z1), up, u01, v01, poolTurbulence(x0, z1),
+                    Vec3(x0, poolY, z0), up, x0 - xMin, z0 - zMin, poolTurbulence(x0, z0),
+                    Vec3(x1, poolY, z0), up, x1 - xMin, z0 - zMin, poolTurbulence(x1, z0),
+                    Vec3(x1, poolY, z1), up, x1 - xMin, z1 - zMin, poolTurbulence(x1, z1),
+                    Vec3(x0, poolY, z1), up, x0 - xMin, z1 - zMin, poolTurbulence(x0, z1),
                     TYPE_RIVER_PLUNGE
                 )
             }
         }
 
-        // B. Winding Downstream Tailrace River Channel flowing North then West-NorthWest away from dam!
-        //    Defined as ordered cross-section pairs (leftBank, rightBank) strictly North of Z = 180.0!
+        // B. Winding Downstream Manali Tailrace River Channel curving cleanly North-West away from dam
+        //    (strictly outside East promenade retaining wall X=3455.1 and North of compound Z=179.0!)
         data class RiverStation(val lx: Float, val lz: Float, val rx: Float, val rz: Float, val turb: Float)
         val stations = arrayOf(
-            RiverStation(3454.15f, 182.0f, 3460.10f, 182.0f, 0.78f),
-            RiverStation(3446.0f,  198.0f, 3460.0f,  208.0f, 0.68f),
-            RiverStation(3428.0f,  212.0f, 3459.5f,  234.0f, 0.56f),
-            RiverStation(3405.0f,  222.0f, 3456.0f,  262.0f, 0.48f),
-            RiverStation(3386.0f,  234.0f, 3432.0f,  288.0f, 0.42f),
-            RiverStation(3364.0f,  248.0f, 3402.0f,  302.0f, 0.36f),
-            RiverStation(3340.0f,  258.0f, 3374.0f,  304.0f, 0.32f),
-            RiverStation(3318.0f,  266.0f, 3348.0f,  298.0f, 0.28f)
+            RiverStation(3455.3f, 156.5f, 3466.0f, 156.5f, 0.72f),
+            RiverStation(3455.3f, 178.0f, 3465.2f, 179.5f, 0.62f),
+            RiverStation(3446.0f, 198.0f, 3463.0f, 208.0f, 0.52f),
+            RiverStation(3428.0f, 214.0f, 3459.5f, 236.0f, 0.44f),
+            RiverStation(3405.0f, 224.0f, 3455.0f, 264.0f, 0.38f),
+            RiverStation(3384.0f, 236.0f, 3432.0f, 288.0f, 0.33f),
+            RiverStation(3360.0f, 250.0f, 3402.0f, 304.0f, 0.28f),
+            RiverStation(3336.0f, 260.0f, 3372.0f, 306.0f, 0.24f),
+            RiverStation(3312.0f, 268.0f, 3344.0f, 302.0f, 0.22f)
         )
 
         var accumFlowV = 117.0f // Continues seamlessly from plunge pool v
@@ -377,14 +375,14 @@ internal object ThrissurAnimatedWaterBuilder {
     // =========================================================================
     private fun buildPeechiReservoirLake(surf: FloatAccumulator) {
         val up = Vec3(0f, 1f, 0f)
-        val xMin = 3482.5f
-        val xMax = 3945.0f
-        val zMin = -155.0f
-        val zMax = 415.0f
-        val lakeY = 19.22f
+        val xMin = 3500.2f
+        val xMax = 4065.0f
+        val zMin = -215.0f
+        val zMax = 480.0f
+        val lakeY = PeechiDamEnvironmentSystem.RESERVOIR_WATER_Y
 
-        val nx = 14
-        val nz = 18
+        val nx = 16
+        val nz = 20
         for (iz in 0 until nz) {
             val z0 = zMin + (zMax - zMin) * (iz.toFloat() / nz)
             val z1 = zMin + (zMax - zMin) * ((iz + 1).toFloat() / nz)
