@@ -231,6 +231,8 @@ class ThrissurSimViewModel : ViewModel() {
     private var smoothedDisplayRpm = 0f
     private var wasBrakingInPreviousStep = false
     private var lastRoadScanX = Float.NaN
+    private var routeCursor = 0
+    private var routeSuffix = FloatArray(0)
     private var lastRoadScanZ = Float.NaN
     private var cachedRoadScanIdx = -1
     private var cachedFrameScanIdx = 0
@@ -674,6 +676,7 @@ class ThrissurSimViewModel : ViewModel() {
 
         // 2. Longitudinal Dynamics (responsive Hino J08E turbo-diesel torque with smooth gliding coast)
         var speedMps = s.signedSpeedMps
+        val mountain = com.bharatbussim.game.model.GhatSurface.load(s.busPos, s.busHeadingRad)
         val maxFwdSpeedMps = 105f / 3.6f
         val maxRevSpeedMps = 26f / 3.6f
 
@@ -707,7 +710,9 @@ class ThrissurSimViewModel : ViewModel() {
                         val decel = if (speedMps > 0f) {
                             (if (accel > 0.05f) rollingDrag else totalCoastAndBrake) * dt
                         } else 0f
-                        speedMps = (speedMps + accel * dt - decel).coerceIn(0f, maxFwdSpeedMps)
+                        speedMps = mountain?.driveStep(speedMps, accel / 5.25f,
+                            if (accel > 0.05f) rollingDrag else totalCoastAndBrake, dt)
+                            ?: (speedMps + accel * dt - decel).coerceIn(0f, maxFwdSpeedMps)
                     }
                 }
                 TransmissionGear.Reverse -> {
@@ -788,7 +793,7 @@ class ThrissurSimViewModel : ViewModel() {
         synthTargetLoad = if (gearShiftCutSec > 0f) {
             0.12f
         } else {
-            (engineThrottle * 0.78f + speedNorm * 0.22f).coerceIn(0f, 1f)
+            (engineThrottle * (0.78f + (mountain?.grade ?: 0f).coerceAtLeast(0f) * 2f) + speedNorm * 0.22f).coerceIn(0f, 1f)
         }
         synthTargetSpeedNorm = speedNorm
         synthTargetTunnelReverb = Zone2Nh544KuthiranRenderer.computeKuthiranTunnelReverbEnvelope(s.busPos.x, s.busPos.z)
@@ -913,7 +918,10 @@ class ThrissurSimViewModel : ViewModel() {
         val vz = cos(newHeading) * kinematicSpeedMps
         val candX = s.busPos.x + vx * dt
         val candZ = s.busPos.z + vz * dt
-        var newPos = Vec3(candX, ShoranurRailwaySystem.computeRoadSurfaceY(candX, candZ), candZ)
+        fun contactHeight(x: Float, z: Float) =
+            com.bharatbussim.game.model.GhatSurface.height(x, z, s.busPos.y)
+                ?: ShoranurRailwaySystem.computeRoadSurfaceY(x, z)
+        var newPos = Vec3(candX, contactHeight(candX, candZ), candZ)
 
         // 4. Update street name, remaining distance, Manikandanal signal status & toll status
         val moveDx = newPos.x - lastRoadScanX
@@ -928,7 +936,7 @@ class ThrissurSimViewModel : ViewModel() {
         if (colRes.hit) {
             val rxCol = colRes.resolvedPos.x
             val rzCol = colRes.resolvedPos.z
-            newPos = Vec3(rxCol, ShoranurRailwaySystem.computeRoadSurfaceY(rxCol, rzCol), rzCol)
+            newPos = Vec3(rxCol, contactHeight(rxCol, rzCol), rzCol)
             val nx = colRes.normalX
             val nz = colRes.normalZ
             val vn = vx * nx + vz * nz
@@ -1477,8 +1485,8 @@ class ThrissurSimViewModel : ViewModel() {
                 newPos.z in Zone3Nh544SouthRenderer.CHALAKUDY_RAMP_SOUTH_Z..Zone3Nh544SouthRenderer.CHALAKUDY_RAMP_NORTH_Z &&
                     abs(newPos.x - Zone3Nh544SouthRenderer.CHALAKUDY_CENTER_X) < 26f ->
                     "Chalakudy River Bridge (280m Span) • NH 544 South"
-                newPos.z <= -5320f && abs(newPos.x - Zone3Nh544SouthRenderer.CHALAKUDY_TERM_X) < 55f ->
-                    "Chalakudy South Bus Bay & NH 544 Terminus"
+                newPos.z in -5398f..-5320f && abs(newPos.x - Zone3Nh544SouthRenderer.CHALAKUDY_TERM_X) < 55f ->
+                    "Chalakudy South Bus Bay • NH 544"
                 newPos.z in Zone5Nh66CoastalRenderer.CHETTUVA_RAMP_SOUTH_Z..Zone5Nh66CoastalRenderer.CHETTUVA_RAMP_NORTH_Z &&
                     abs(newPos.x - Zone5Nh66CoastalRenderer.CHETTUVA_CENTER_X) < 24f ->
                     "Chettuva Backwaters Bridge • NH 66 (Mangroves & Chinese Fishing Nets)"
@@ -1652,6 +1660,35 @@ class ThrissurSimViewModel : ViewModel() {
         val targetRoll = (smoothedWheelSteerInput * (newSpeedKmh / 105f).coerceIn(0f, 1f) * 0.028f + collisionJoltRoll)
             .coerceIn(-0.038f, 0.038f)
         val nextBodyRoll = lerp(s.bodyRollRad, targetRoll, (dt * 6.5f).coerceIn(0f, 1f))
+        val destination = s.activeNavTerminalId?.let { id -> s.terminals.firstOrNull { it.id == id } }
+        val regionalTrip = destination != null && (destination.entryRoadId.startsWith("ROAD_GHAT_") ||
+            s.activeNavRoutePts.firstOrNull()?.z?.let { it < -5398f } == true)
+        var remaining = s.activeNavDistanceM
+        var arrived = false
+        if (regionalTrip) {
+            val path = s.activeNavRoutePts
+            if (path.isNotEmpty() && routeSuffix.size == path.size) {
+                val lo = maxOf(0,routeCursor-10)
+                val hi = minOf(path.lastIndex,routeCursor+36)
+                fun distance(i: Int): Float {
+                    val d = path[i]-newPos
+                    return d.x*d.x + d.y*d.y + d.z*d.z
+                }
+                routeCursor = (lo..hi).minBy { distance(it) }
+                if (distance(routeCursor) > 900f) routeCursor = path.indices.minBy { distance(it) }
+                remaining = routeSuffix[routeCursor] + sqrt(distance(routeCursor))
+            }
+            if (destination.containsApronPoint(newPos.x,newPos.z) && abs(destination.entryPoint.y-newPos.y)<1f) {
+                val bay = destination.bays.first()
+                val aligned = bay.contains(newPos.x,newPos.z) && cos(newHeading-bay.headingRad) > .966f
+                arrived = aligned && abs(newSpeedKmh)<.5f && s.doorOpenFrac>.95f
+                newBanner = when {
+                    arrived -> "Arrived at ${destination.englishName} • Bay ${bay.bayNumber}"
+                    aligned -> "Stop and open the doors at Bay ${bay.bayNumber}"
+                    else -> "Follow the apron to Bay ${bay.bayNumber}"
+                }
+            }
+        }
         val targetDoorFrac = if (s.doorsOpen) 1f else 0f
         val nextDoorFrac = lerp(s.doorOpenFrac, targetDoorFrac, (dt * 5.2f).coerceIn(0f, 1f))
         val targetPeechiLift = if (s.peechiSpillwayOpen) 1f else 0f
@@ -1664,6 +1701,9 @@ class ThrissurSimViewModel : ViewModel() {
         _uiState.update {
             it.copy(
                 activeRoadIndex = closestRoadIdx,
+                activeNavDistanceM = if (arrived) 0f else remaining,
+                activeNavTerminalId = if (arrived) null else s.activeNavTerminalId,
+                activeNavRoutePts = if (arrived) emptyList() else s.activeNavRoutePts,
                 busPos = newPos,
                 busHeadingRad = newHeading,
                 speedKmh = newSpeedKmh,
@@ -3639,6 +3679,15 @@ class ThrissurSimViewModel : ViewModel() {
         val s = _uiState.value
         val target = s.terminals.firstOrNull { it.id == terminalId } ?: BusTerminalRegistry.findById(terminalId) ?: return
         val navRoute = TerminalRoutePathfinder.computeRoute(s.roads, s.busPos, target)
+        if (navRoute.points.isEmpty()) {
+            _uiState.update { it.copy(statusBanner = "No connected route to ${target.englishName}") }
+            return
+        }
+        routeCursor = 0
+        routeSuffix = FloatArray(navRoute.points.size)
+        for (i in navRoute.points.lastIndex-1 downTo 0) {
+            routeSuffix[i] = routeSuffix[i+1] + (navRoute.points[i+1]-navRoute.points[i]).lengthXZ()
+        }
         _uiState.update { current ->
             current.copy(
                 activeNavTerminalId = target.id,

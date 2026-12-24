@@ -1,0 +1,22 @@
+{
+  "south.osm.pbf": {
+    "url": "https://download.geofabrik.de/asia/india/southern-zone/southern-zone-261222.osm.pbf",
+    "sha256": "55557fba66809ddc7ac5de49c66eca3b13219c3caabe8c278cdd7f11212d6a20"
+  },
+  "Copernicus_DSM_COG_10_N09_00_E076_00_DEM.tif": {
+    "url": "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N09_00_E076_00_DEM/Copernicus_DSM_COG_10_N09_00_E076_00_DEM.tif",
+    "sha256": "41e01d500c614d505254f5026693e148c0956b8f0e8aa6cc03bdb81c1fbe204a"
+  },
+  "Copernicus_DSM_COG_10_N09_00_E077_00_DEM.tif": {
+    "url": "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N09_00_E077_00_DEM/Copernicus_DSM_COG_10_N09_00_E077_00_DEM.tif",
+    "sha256": "547cb51a8e092ec3529070eb37416c11ec11bd096ae35808ce928fc123bad190"
+  },
+  "Copernicus_DSM_COG_10_N10_00_E076_00_DEM.tif": {
+    "url": "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N10_00_E076_00_DEM/Copernicus_DSM_COG_10_N10_00_E076_00_DEM.tif",
+    "sha256": "ce4fd32bbc9a7e6be9048ffe45aab042de9a857d4c15fbb2bd2fe3741fc7d683"
+  },
+  "Copernicus_DSM_COG_10_N10_00_E077_00_DEM.tif": {
+    "url": "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N10_00_E077_00_DEM/Copernicus_DSM_COG_10_N10_00_E077_00_DEM.tif",
+    "sha256": "22f72ddef70a2e847764b971ed0c0087bf02772ed0b3c99643cd9e7eb3b059f7"
+  }
+}

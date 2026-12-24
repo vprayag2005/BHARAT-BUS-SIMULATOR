@@ -288,6 +288,88 @@
         {"bayNumber": 9, "zone": "PLATFORM_MAIN", "cx": 149.6931, "cz": 3058.57, "headingRad": -1.3337, "destinations": ["Lakkidi", "Pathirippala", "Palakkad Town"]},
         {"bayNumber": 10, "zone": "PLATFORM_MAIN", "cx": 148.425, "cz": 3054.0053, "headingRad": -1.265958, "destinations": ["Swaraj Round", "Medical College", "Ollur"]}
       ]
+    },
+    {
+      "id": "angamaly_bus_stand",
+      "englishName": "Angamaly Bus Stand",
+      "malayalamName": "അങ്കമാലി ബസ് സ്റ്റാൻഡ്",
+      "town": "Angamaly",
+      "bays": [
+        {"bayNumber": 1, "zone": "PLATFORM_MAIN", "destinations": ["Munnar"], "cx": 3679.835, "cz": -7397.328, "headingRad": -1.570796},
+        {"bayNumber": 2, "zone": "PLATFORM_MAIN", "destinations": ["Munnar"], "cx": 3679.835, "cz": -7401.528, "headingRad": -1.570796},
+        {"bayNumber": 3, "zone": "PLATFORM_MAIN", "destinations": ["Munnar"], "cx": 3679.835, "cz": -7405.728, "headingRad": -1.570796},
+        {"bayNumber": 4, "zone": "PLATFORM_MAIN", "destinations": ["Munnar"], "cx": 3679.835, "cz": -7409.928, "headingRad": -1.570796},
+        {"bayNumber": 5, "zone": "PLATFORM_MAIN", "destinations": ["Munnar"], "cx": 3679.835, "cz": -7414.128, "headingRad": -1.570796},
+        {"bayNumber": 6, "zone": "PLATFORM_MAIN", "destinations": ["Munnar"], "cx": 3679.835, "cz": -7418.328, "headingRad": -1.570796},
+        {"bayNumber": 7, "zone": "PLATFORM_MAIN", "destinations": ["Munnar"], "cx": 3679.835, "cz": -7422.528, "headingRad": -1.570796},
+        {"bayNumber": 8, "zone": "PLATFORM_MAIN", "destinations": ["Munnar"], "cx": 3679.835, "cz": -7426.728, "headingRad": -1.570796},
+        {"bayNumber": 9, "zone": "PLATFORM_MAIN", "destinations": ["Munnar"], "cx": 3679.835, "cz": -7430.928, "headingRad": -1.570796},
+        {"bayNumber": 10, "zone": "PLATFORM_MAIN", "destinations": ["Munnar"], "cx": 3679.835, "cz": -7435.128, "headingRad": -1.570796}
+      ],
+      "entryPoint": {"x": 3649.685, "y": 0.06, "z": -7380.228},
+      "entryRoadId": "ROAD_GHAT_ANGAMALY_TERMINAL_ENTRY",
+      "entryDirectionLabel": "Angamaly entry",
+      "exitPoint": {"x": 3649.685, "z": -7444.147, "y": 0.06},
+      "exitRoadId": "ROAD_GHAT_ANGAMALY_TERMINAL_EXIT",
+      "exitDirectionLabel": "Angamaly exit",
+      "orientationYawRad": -1.570796,
+      "entryHeadingRad": 1.570796,
+      "exitHeadingRad": -1.570796,
+      "widthM": 82,
+      "depthM": 49,
+      "styleId": "ANGAMALY_STRAIGHT_COMPACT",
+      "roofType": "SAWTOOTH_COPPER",
+      "paletteId": "E8DEC8_C9A97E_4A2521",
+      "center": {"x": 3674.185, "z": -7414.978, "y": 0.06},
+      "mapPosition": {"x": 3674.185, "z": -7414.978},
+      "plotPolygon": [
+        {"x": 3649.685, "z": -7373.728},
+        {"x": 3649.685, "z": -7456.228},
+        {"x": 3698.685, "z": -7456.228},
+        {"x": 3698.685, "z": -7373.728}
+      ],
+      "apronBounds": {"minX": 3649.685, "minZ": -7456.228, "maxX": 3698.685, "maxZ": -7373.728}
+    },
+    {
+      "id": "munnar_bus_stand",
+      "englishName": "Munnar Bus Stand",
+      "malayalamName": "മൂന്നാർ ബസ് സ്റ്റാൻഡ്",
+      "town": "Munnar",
+      "bays": [
+        {"bayNumber": 1, "zone": "PLATFORM_MAIN", "destinations": ["Angamaly"], "cx": 26376.6403, "cz": -8571.558, "headingRad": 2.836754},
+        {"bayNumber": 2, "zone": "PLATFORM_MAIN", "destinations": ["Angamaly"], "cx": 26381.205, "cz": -8570.2899, "headingRad": 2.904496},
+        {"bayNumber": 3, "zone": "PLATFORM_MAIN", "destinations": ["Angamaly"], "cx": 26385.8452, "cz": -8569.3337, "headingRad": 2.972238},
+        {"bayNumber": 4, "zone": "PLATFORM_MAIN", "destinations": ["Angamaly"], "cx": 26390.5394, "cz": -8568.6938, "headingRad": 3.03998},
+        {"bayNumber": 5, "zone": "PLATFORM_MAIN", "destinations": ["Angamaly"], "cx": 26395.2662, "cz": -8568.3731, "headingRad": 3.107722},
+        {"bayNumber": 6, "zone": "PLATFORM_MAIN", "destinations": ["Angamaly"], "cx": 26400.0038, "cz": -8568.3731, "headingRad": -3.107722},
+        {"bayNumber": 7, "zone": "PLATFORM_MAIN", "destinations": ["Angamaly"], "cx": 26404.7306, "cz": -8568.6938, "headingRad": -3.03998},
+        {"bayNumber": 8, "zone": "PLATFORM_MAIN", "destinations": ["Angamaly"], "cx": 26409.4248, "cz": -8569.3337, "headingRad": -2.972238},
+        {"bayNumber": 9, "zone": "PLATFORM_MAIN", "destinations": ["Angamaly"], "cx": 26414.065, "cz": -8570.2899, "headingRad": -2.904496},
+        {"bayNumber": 10, "zone": "PLATFORM_MAIN", "destinations": ["Angamaly"], "cx": 26418.6297, "cz": -8571.558, "headingRad": -2.836754}
+      ],
+      "entryPoint": {"x": 26361.635, "y": 447.431, "z": -8598.483},
+      "entryRoadId": "ROAD_GHAT_MUNNAR_TERMINAL_ENTRY",
+      "entryDirectionLabel": "Munnar entry",
+      "exitPoint": {"x": 26425.53, "z": -8598.483, "y": 447.431},
+      "exitRoadId": "ROAD_GHAT_MUNNAR_TERMINAL_EXIT",
+      "exitDirectionLabel": "Munnar exit",
+      "orientationYawRad": 0.0,
+      "entryHeadingRad": -0.0,
+      "exitHeadingRad": 3.141593,
+      "widthM": 82,
+      "depthM": 49,
+      "styleId": "MUNNAR_ARC_COMPACT",
+      "roofType": "ESTATE_GABLE",
+      "paletteId": "D2DCD6_2D6A4F_1E252B",
+      "center": {"x": 26396.385, "z": -8573.983, "y": 447.431},
+      "mapPosition": {"x": 26396.385, "z": -8573.983},
+      "plotPolygon": [
+        {"x": 26355.135, "z": -8598.483},
+        {"x": 26437.635, "z": -8598.483},
+        {"x": 26437.635, "z": -8549.483},
+        {"x": 26355.135, "z": -8549.483}
+      ],
+      "apronBounds": {"minX": 26355.135, "minZ": -8598.483, "maxX": 26437.635, "maxZ": -8549.483}
     }
   ]
 }

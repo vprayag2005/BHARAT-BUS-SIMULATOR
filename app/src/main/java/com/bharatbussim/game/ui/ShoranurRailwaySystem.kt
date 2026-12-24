@@ -112,6 +112,7 @@ internal object ShoranurRailwaySystem {
      * (Ollur ROB, Kurumali River Bridge, and 280m Chalakudy River Bridge), returning 0.06f on all flat roads.
      */
     fun computeRoadSurfaceY(x: Float, z: Float): Float {
+        com.bharatbussim.game.model.GhatSurface.height(x, z)?.let { return it }
         var y = 0.06f
         if (z in ROB_RAMP_SOUTH_Z..ROB_RAMP_NORTH_Z && abs(x - ROB_CENTER_X) <= 14.5f) {
             val profile = robElevationProfile(z)

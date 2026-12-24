@@ -147,6 +147,9 @@ internal object KeralaGroundHeightSampler {
      * Exact deterministic world-space terrain elevation matching `TERRAIN_SPLAT_VS`.
      */
     fun sampleTerrainY(x: Float, z: Float): Float {
+        // The southern extension supplies its own road-constrained relief.
+        val legacy = 1f - smoothstep(1750f, 2250f, x) * (1f - smoothstep(-5100f, -4650f, z))
+        if (legacy == 0f) return TERRAIN_BASE_Y
         val distFromCenter = hypot(x, z)
         val eastHillMask = smoothstep(1850f, 3100f, x) * smoothstep(150f, 1250f, z)
         val northMidland = smoothstep(850f, 2200f, z) * smoothstep(260f, 700f, abs(x - 100f))
@@ -161,7 +164,7 @@ internal object KeralaGroundHeightSampler {
         val mound = (sin(x * 0.0040f + 0.4f) * cos(z * 0.0036f - 0.2f) * 0.5f + 0.5f) * 20.0f +
             (sin(x * 0.0115f + z * 0.0088f) * 0.5f + 0.5f) * 7.5f +
             (cos(x * 0.023f - z * 0.019f) * 0.5f + 0.5f) * 2.4f
-        return TERRAIN_BASE_Y + mound * safeMask * corridorClear * smoothstep(220f, 480f, distFromCenter)
+        return TERRAIN_BASE_Y + legacy * mound * safeMask * corridorClear * smoothstep(220f, 480f, distFromCenter)
     }
 
     /**

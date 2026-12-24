@@ -5,6 +5,7 @@ import com.bharatbussim.game.scenery.SceneryMatFlags
 import com.bharatbussim.game.scenery.SceneryMeshLod
 import com.bharatbussim.game.scenery.SceneryModelAsset
 import com.bharatbussim.game.scenery.buildings.BuildingAtlasLayers
+import com.bharatbussim.game.model.BusTerminalSpec
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -458,6 +459,31 @@ internal object TerminalProceduralFallbackBuilder {
                 lod0MaxDist = 90f, lod1MaxDist = 190f, lod2MaxDist = 340f, maxDrawDist = 420f
             )
         }
+    }
+
+    /** Emergency representation when the KBS1 file cannot be read. Keep the actual bay and gate coordinates. */
+    fun placeHillRouteStand(spec: BusTerminalSpec, ctx: TerminalBuildContext) {
+        val id = "term_${spec.town.lowercase()}_fallback"
+        val mesh = StandPart(id)
+        val ox = spec.center.x
+        val oz = spec.center.z
+        val plot = spec.apronBounds
+        mesh.addBox(plot.minX-ox,-.22f,plot.minZ-oz,plot.maxX-ox,0f,plot.maxZ-oz,
+            BuildingAtlasLayers.TERM_APRON_CONCRETE_1K)
+        val wall = BuildingAtlasLayers.TERM_WALL_CREAM_1K
+        for (bay in spec.bays) {
+            mesh.addGroundQuadXz(bay.cx-ox,.01f,bay.cz-oz,1.85f,6.7f,0f,0f,1f,1f,
+                BuildingAtlasLayers.TERM_BAY_CONCRETE_1K,-bay.headingRad)
+            val x = bay.cx-9.5f*sin(bay.headingRad)
+            val z = bay.cz-9.5f*cos(bay.headingRad)
+            mesh.addBox(x-ox-1.9f,0f,z-oz-1.9f,x-ox+1.9f,4f,z-oz+1.9f,wall)
+            mesh.addBox(x-ox-2.15f,5.55f,z-oz-2.15f,x-ox+2.15f,5.8f,z-oz+2.15f,wall)
+            ctx.addObb(x,z,1.9f,1.9f,label="${spec.id} fallback rear wall")
+        }
+        ctx.registerModel(mesh.toAsset())
+        ctx.place(id,ox,oz,baseY=spec.center.y)
+        ctx.signatures[spec.id] = TerminalVisualSignature(spec.id,spec.roofType,spec.paletteId,
+            spec.bays.size,setOf(id),emptySet())
     }
 
     fun buildAllModels(): Map<String, SceneryModelAsset> {

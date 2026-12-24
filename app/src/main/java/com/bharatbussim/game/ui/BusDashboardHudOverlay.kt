@@ -383,7 +383,9 @@ fun BusDashboardHudOverlay(
                                 val navState = stateProvider()
                                 val target = navState.terminals.firstOrNull { it.id == activeNavTerminalId }
                                 if (target != null) {
-                                    val km = com.bharatbussim.game.model.TerminalRoutePathfinder
+                                    val km = if (target.entryRoadId.startsWith("ROAD_GHAT_") ||
+                                        (navState.activeNavRoutePts.firstOrNull()?.z ?: 0f) < -5398f
+                                    ) navState.activeNavDistanceM / 1000f else com.bharatbussim.game.model.TerminalRoutePathfinder
                                         .directDistanceMeters(navState.busPos, target) / 1000f
                                     Row(
                                         modifier = Modifier
@@ -424,7 +426,7 @@ fun BusDashboardHudOverlay(
                                     modifier = Modifier.size(13.dp)
                                 )
                                 Text(
-                                    text = "BUS STANDS (7)",
+                                    text = "BUS STANDS (${stateProvider().terminals.size})",
                                     color = Color.White,
                                     fontFamily = OutfitDisplayFamily,
                                     fontSize = 10.sp,

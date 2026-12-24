@@ -80,6 +80,7 @@ internal object RoadBoardStripConfig {
      */
     fun islandFadeFactor(road: ThrissurOsmRoad, frame: RoadFrame): Float {
         if (road.id.endsWith("_TUBE")) return 0f
+        if (GhatSurface.regional(road.id)) return 1f
         if (frame.pos.y >= 0.68f) return 0f
         if (isInsideTollPlazaFlare(road.id, frame.pos.z)) return 0f
 

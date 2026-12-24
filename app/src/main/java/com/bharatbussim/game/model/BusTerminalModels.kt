@@ -133,6 +133,8 @@ object BusTerminalRegistry {
     const val ID_TRIPRAYAR = "triprayar_bus_stand"
     const val ID_CHAVAKKAD = "chavakkad_bus_stand"
     const val ID_CHALAKUDY = "chalakudy_bus_stand"
+    const val ID_ANGAMALY = "angamaly_bus_stand"
+    const val ID_MUNNAR = "munnar_bus_stand"
     const val ID_GURUVAYUR = "guruvayur_bus_stand"
     const val ID_SAKTHAN = "sakthan_thampuran_bus_stand"
     const val ID_VADAKKE = "vadakke_bus_stand"

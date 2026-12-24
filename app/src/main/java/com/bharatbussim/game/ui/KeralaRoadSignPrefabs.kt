@@ -116,9 +116,16 @@ internal object KeralaRoadSignPrefabs {
     private var cachedItems: List<CachedKeralaSignItem>? = null
 
     fun getOrBuildAllSigns(roads: List<ThrissurOsmRoad>): List<CachedKeralaSignItem> {
+        if (cachedRoadsRef === roads) cachedItems?.let { return it }
+        val byId = roads.associateBy { it.id }
+        val reservation = com.bharatbussim.game.model.RoadReservation.buildOrGet(roads)
+        val signs = ArrayList<CachedKeralaSignItem>()
+        for (config in terminalDirectionSigns(byId)) {
+            buildType1JunctionSignPrefab(config, byId, roads, reservation, signs)?.let(signs::add)
+        }
+        cachedItems = signs
         cachedRoadsRef = roads
-        cachedItems = emptyList()
-        return emptyList()
+        return signs
     }
 
     private fun terminalDirectionSigns(roads: Map<String, ThrissurOsmRoad>): List<Type1JunctionSignConfig> {
@@ -143,7 +150,7 @@ internal object KeralaRoadSignPrefabs {
                 anchor = RoadSignAnchor.NearestTo(road.id, frame.pos.x, frame.pos.z),
                 travelDir = direction,
                 rows = listOf(Type1Row(
-                    "", stand.englishName,
+                    stand.malayalamName, stand.englishName,
                     if (main == null) SignArrowDir.STRAIGHT else SignArrowDir.LEFT, "0.04"
                 )),
                 bypassZoneTreeExclusion = true

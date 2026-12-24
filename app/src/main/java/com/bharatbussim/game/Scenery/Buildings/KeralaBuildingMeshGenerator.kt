@@ -270,6 +270,9 @@ internal object KeralaBuildingMeshGenerator {
         out[MODEL_TIMBER_SAWMILL] = buildTimberSawmill()
         out[MODEL_BUS_BOOKING_AGENCY] = buildBusBookingAgency()
         out[MODEL_HARBOUR_BOATHOUSE] = buildHarbourBoathouse()
+        for (id in listOf("bldg_mall", "bldg_food_court", "bldg_lookout", "bldg_tea_house")) {
+            out[id] = buildGhatFrontage(id)
+        }
 
         return out
     }
@@ -672,6 +675,109 @@ internal object KeralaBuildingMeshGenerator {
         }
 
         return mb.build()
+    }
+
+    private fun buildGhatFrontage(id: String): SceneryModelAsset {
+        val mall = id == "bldg_mall"
+        val open = id == "bldg_lookout"
+        val tea = id == "bldg_tea_house"
+        val w = when { mall -> 14f; open -> 7f; tea -> 8f; else -> 10f }
+        val d = when { mall -> 8f; open -> 4f; tea -> 5f; else -> 6f }
+        fun mat(layer: Int, gloss: Boolean = false) = SceneryMatFlags.packMat(layer,
+            if (gloss) SceneryMatFlags.GLOSSY_METAL else SceneryMatFlags.ROUGH_RELIEF)
+        val stone = mat(BuildingAtlasLayers.WALL_GULF_STONE_ORNATE)
+        val glass = mat(BuildingAtlasLayers.WIN_MODERN_TINTED_GLASS, true)
+        val shop = mat(BuildingAtlasLayers.SHOPFRONT_GLASS_SHOWROOM, true)
+        val cream = mat(BuildingAtlasLayers.WALL_CREAM_WEATHERED)
+        val metal = mat(BuildingAtlasLayers.MODERN_SHOWROOM_CLADDING, true)
+        val iron = mat(BuildingAtlasLayers.METAL_RUSTED_IRON_POLE, true)
+        val paving = mat(BuildingAtlasLayers.SHOPFRONT_TILED_ENTRANCE)
+        val clay = mat(BuildingAtlasLayers.ROOF_MANGALORE_CLAY_TILE)
+        val wood = mat(BuildingAtlasLayers.TIMBER_LOG_STACK)
+        fun mesh(detail: Boolean): SceneryMeshLod {
+            val b = SceneryMeshBuilder(1400, 2400)
+            fun part(x: Float, y: Float, z: Float, u: Float, v: Float, t: Float, layer: Float) {
+                b.addTexturedBox(x,y,z,u,v,t,layer, uScaleFront=maxOf(1f,(u-x)/3f),
+                    vScaleFront=maxOf(1f,(v-y)/3f), uScaleSide=maxOf(1f,(t-z)/3f),
+                    uScaleTop=maxOf(1f,(u-x)/3f), vScaleTop=maxOf(1f,(t-z)/3f))
+            }
+            part(-w-.55f,-.65f,-d-1.9f,w+.55f,.24f,d+.5f,paving)
+            part(-w*.62f,0f,-d-2.38f,w*.62f,.12f,-d-1.9f,stone)
+            if (mall) {
+                // Recessed glazed entrance between two projecting retail wings.
+                for (s in listOf(-1f,1f)) {
+                    val x = s*9.5f
+                    part(x-4.5f,.24f,-d,x+4.5f,13.2f,d,stone)
+                    for (floor in 0..2) {
+                        val y = .32f+floor*4.2f
+                        part(x-4.22f,y,-d-.14f,x+4.22f,y+3.43f,-d,if (floor==0) shop else glass)
+                        part(x-4.62f,y+3.45f,-d-.61f,x+4.62f,y+3.96f,d+.16f,metal)
+                        if (detail) for (k in -2..2) {
+                            val post = x+k*1.58f
+                            part(post-.055f,y,-d-.24f,post+.055f,y+3.44f,-d-.14f,iron)
+                        }
+                    }
+                    for (k in 0..5) {
+                        val z = -d+.4f+k*2.75f
+                        part(s*w-.17f,.25f,z,s*w+.17f,13.5f,z+.27f,metal)
+                    }
+                    part(x-4.65f,13.2f,-d-.35f,x+4.65f,13.62f,d+.25f,cream)
+                    if (detail) for (k in 0..2) {
+                        part(x-3f+2*k,13.62f,1f,x-1.6f+2*k,14.64f,2.1f,metal)
+                    }
+                }
+                part(-5f,.24f,-d+1.1f,5f,15.4f,d,glass)
+                for (k in -3..3) part(k*1.55f-.08f,.25f,-d+.86f,k*1.55f+.08f,15.6f,-d+1.1f,metal)
+                for (k in 1..4) part(-5f,k*3.8f,-d+.84f,5f,k*3.8f+.14f,-d+1.1f,metal)
+                part(-6f,3.8f,-d-2.5f,6f,4.16f,-d+1.1f,metal)
+                part(-5.1f,4.16f,-d-.3f,5.1f,5.85f,-d+1f,stone)
+                part(-5.3f,15.4f,-d+.48f,5.3f,15.88f,d+.3f,cream)
+            } else {
+                // Tiled pavilion with deep eaves, a shaded verandah and open seating.
+                val roofY = if (open) 3.95f else 4.6f
+                addPyramidalRoof(b,0f,roofY,-.44f,w+.83f,d+1.42f,2.3f,clay)
+                part(-w-.56f,roofY-.22f,-d-1.55f,w+.56f,roofY,d+.42f,wood)
+                for (k in -2..2) {
+                    val x = k*w*.49f
+                    for (z in listOf(-d-1.15f,d-.3f)) {
+                        part(x-.23f,.24f,z-.23f,x+.23f,.92f,z+.23f,stone)
+                        part(x-.12f,.92f,z-.12f,x+.12f,roofY,z+.12f,wood)
+                    }
+                }
+                if (open) {
+                    for (y in listOf(.68f,1.31f)) {
+                        part(-w,y,d-.3f,w,y+.09f,d-.2f,iron)
+                        for (s in listOf(-1f,1f)) part(s*w-.07f,y,-d-1f,s*w+.07f,y+.09f,d-.2f,iron)
+                    }
+                    if (detail) for (k in -8..8) part(k*.82f,.24f,d-.3f,k*.82f+.06f,1.31f,d-.22f,iron)
+                } else {
+                    part(-w,.24f,0f,w,roofY-.16f,d,cream)
+                    for (k in -1..1) {
+                        val x = k*w*.65f
+                        part(x-w*.29f,.45f,-.15f,x+w*.29f,3.34f,0f,mat(BuildingAtlasLayers.SHUTTER_SHOP_OPEN_INTERIOR))
+                        part(x-w*.26f,.24f,-1f,x+w*.26f,1.28f,-.17f,mat(BuildingAtlasLayers.MARKET_STALL_COUNTER))
+                        if (detail) part(x-w*.18f,1.28f,-.8f,x+w*.18f,1.84f,-.24f,
+                            mat(if (tea || k==0) BuildingAtlasLayers.GOODS_TEA_CABINET_SACKS else BuildingAtlasLayers.GOODS_COCONUT_BANANA_VEG))
+                    }
+                }
+                if (detail) for (k in listOf(-1,1)) {
+                    val x = k*w*.52f
+                    val z = if (open) 1f else -3.35f
+                    for (side in listOf(-1f,1f)) {
+                        val seat = z+side*.9f
+                        part(x-1.52f,.67f,seat-.23f,x+1.52f,.79f,seat+.23f,wood)
+                        for (leg in listOf(-1f,1f)) part(x+leg-.09f,.24f,seat-.14f,x+leg+.09f,.67f,seat+.14f,iron)
+                    }
+                    part(x-.14f,.24f,z-.14f,x+.14f,1.04f,z+.14f,iron)
+                    part(x-1.55f,1.04f,z-.42f,x+1.55f,1.14f,z+.42f,wood)
+                }
+            }
+            return b.build()
+        }
+        val low = mesh(false)
+        return SceneryModelAsset(id,SceneryAtlasGroup.BUILDINGS_AND_PROPS,w+1f,d+2.5f,
+            if (mall) 16f else 7f,mesh(true),low,low,lod0MaxDist=85f,lod1MaxDist=190f,
+            lod2MaxDist=380f,maxDrawDist=480f)
     }
 
     private fun buildCinemaTheatre(): SceneryModelAsset {

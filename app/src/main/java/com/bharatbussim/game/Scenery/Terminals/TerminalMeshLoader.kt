@@ -21,7 +21,8 @@ internal object TerminalMeshLoader {
     private const val ASSET_NAME = "kerala_bus_stands.bin"
     private const val MAGIC = "KBS1"
     private const val FLOATS_PER_VERT = 10
-    private const val MAX_MODELS = 64
+    private const val MAX_LAYOUTS = 32
+    private const val MAX_MODELS = MAX_LAYOUTS * 9 + 1
     private const val MAX_VERTS = 65535
     private const val MAX_INDICES = 500_000
 
@@ -170,7 +171,7 @@ internal object TerminalMeshLoader {
         bb.get(marker)
         require(marker.decodeToString() == "BSL1")
         val count = bb.int
-        require(count == 7)
+        require(count in 1..MAX_LAYOUTS)
         fun readString(): String {
             val length = bb.short.toInt() and 0xFFFF
             require(length in 1..256)

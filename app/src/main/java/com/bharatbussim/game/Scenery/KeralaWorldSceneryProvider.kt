@@ -1,6 +1,7 @@
 package com.bharatbussim.game.scenery
 
 import android.content.Context
+import com.bharatbussim.game.model.BusTerminalRegistry
 import com.bharatbussim.game.model.CircleObstacleInput
 import com.bharatbussim.game.model.ImpactMaterial
 import com.bharatbussim.game.model.ObbObstacleInput
@@ -114,7 +115,9 @@ internal object KeralaWorldSceneryProvider : SceneryContentProvider {
             )
             if (payload != null) {
                 val baked = runCatching { WorldBakeSerializer.deserializeWorldScenery(payload) }.getOrNull()
-                val hasCompiledTerminals = baked != null && baked.assets.containsKey("term_sakthan_building_v2")
+                val hasCompiledTerminals = baked != null && BusTerminalRegistry.allTerminals().all {
+                    baked.assets.containsKey("term_${it.id.substringBefore('_')}_building_v2")
+                }
                 if (baked != null && hasCompiledTerminals && baked.instances.isNotEmpty() && baked.assets.isNotEmpty()) {
                     synchronized(this) {
                         cachedAssets = baked.assets
@@ -158,9 +161,17 @@ internal object KeralaWorldSceneryProvider : SceneryContentProvider {
                 return WorldPlacement(roads, SceneryContentBundle(allAssets, emptyList()), emptyList(), emptyList())
             }
 
-            val townPlacement = KeralaScenerySeededPlacer.ensureArchitectureAndPropsBuilt(roads)
-            val treeCorridor = KeralaTreeCorridorProvider.buildContent(roads)
-            val landUse = KeralaRoadLandUseMap.buildOrGet(roads)
+            // Keep flat lowland filler out of the cut slopes and across close return legs.
+            val lowland = roads.filterNot { it.id == "ROAD_GHAT_NH85" || it.id.contains("GHAT_MUNNAR") }
+            val townPlacement = KeralaScenerySeededPlacer.ensureArchitectureAndPropsBuilt(
+                lowland.filterNot { it.id.startsWith("ROAD_GHAT_") })
+            val ghatInstances = ArrayList<SceneryInstance>()
+            val ghatObbs = ArrayList<ObbObstacleInput>()
+            if (roads.any { it.id == "ROAD_GHAT_NH85" }) {
+                GhatSettlements.populate(allAssets, ghatInstances, ghatObbs)
+            }
+            val treeCorridor = KeralaTreeCorridorProvider.buildContent(lowland)
+            val landUse = KeralaRoadLandUseMap.buildOrGet(lowland)
             val terminalsWorld = runCatching {
                 BusTerminalsWorldProvider.ensureBuilt(context)
             }.onFailure { t ->
@@ -180,6 +191,7 @@ internal object KeralaWorldSceneryProvider : SceneryContentProvider {
             val allMaskObbs = ArrayList<ObbObstacleInput>(townPlacement.buildingObbs.size + terminalsWorld.buildingObbs.size)
             allMaskObbs.addAll(townPlacement.buildingObbs)
             allMaskObbs.addAll(terminalsWorld.buildingObbs)
+            allMaskObbs.addAll(ghatObbs)
             val maskGrid = buildBuildingMaskGrid(allMaskObbs, townPlacement.instances)
             val roadSegGrid = KeralaTreeCorridorProvider.buildRoadSegmentGrid(roads)
 
@@ -269,7 +281,7 @@ internal object KeralaWorldSceneryProvider : SceneryContentProvider {
                 }
             }
             val colliders = ArrayList<CircleObstacleInput>()
-            for (obstacle in townPlacement.treeCircles + KeralaTreeCorridorProvider.getTreeTrunkColliders(roads)) {
+            for (obstacle in townPlacement.treeCircles + KeralaTreeCorridorProvider.getTreeTrunkColliders(lowland)) {
                 if (obstacle.material != ImpactMaterial.TREE_WOOD) {
                     colliders.add(obstacle)
                     continue
@@ -282,11 +294,16 @@ internal object KeralaWorldSceneryProvider : SceneryContentProvider {
                     colliders.add(obstacle)
                 }
             }
-            fillRoadsideGaps(roads, maskGrid, roadSegGrid, allAssets, combined, colliders)
+            fillRoadsideGaps(lowland, maskGrid, roadSegGrid, allAssets, combined, colliders)
+            if (roads.any { it.id == "ROAD_GHAT_NH85" }) {
+                GhatRelief.plant(combined, allAssets)
+            }
 
             val combinedBuildingObbs = ArrayList<ObbObstacleInput>(townPlacement.buildingObbs.size + terminalsWorld.buildingObbs.size + 256)
             combinedBuildingObbs.addAll(townPlacement.buildingObbs)
             combinedBuildingObbs.addAll(terminalsWorld.buildingObbs)
+            combinedBuildingObbs.addAll(ghatObbs)
+            combined.addAll(ghatInstances)
             val (medianInstances, medianColliders) = KeralaMedianPropsAndFloraBuilder.buildMedianInstancesAndColliders(roads, allAssets)
             combined.addAll(medianInstances)
             colliders.addAll(medianColliders)
@@ -434,7 +451,7 @@ internal object KeralaWorldSceneryProvider : SceneryContentProvider {
             }
 
             KeralaRoadsideGapFiller.fillAllBlankRoadsides(
-                roads = roads,
+                roads = lowland,
                 assets = allAssets,
                 instances = filteredCombined,
                 buildingObbs = filteredObbs,
@@ -444,6 +461,18 @@ internal object KeralaWorldSceneryProvider : SceneryContentProvider {
 
             purgeBuildingOverlappingWalls(filteredCombined, filteredObbs, filteredColliders, allAssets)
 
+            // Last pass also catches trees inserted by the gap filler and adjusted placements.
+            val frontages = buildBuildingMaskGrid(filteredObbs.map {
+                it.copy(halfX = it.halfX + 1.5f, halfZ = it.halfZ + 10f)
+            }, emptyList())
+            val removedTrees = HashSet<Long>()
+            filteredCombined.removeAll { tree ->
+                val remove = (tree.modelId.startsWith("tree_") || tree.modelId.startsWith("flora_far_")) &&
+                    !isClearOfBuildingMasks(tree.cx, tree.cz, maxOf(tree.halfX, tree.halfZ, 3f), frontages, true)
+                if (remove) removedTrees.add(posKey(tree.cx, tree.cz))
+                remove
+            }
+            filteredColliders.removeAll { posKey(it.cx, it.cz) in removedTrees }
             KeralaRoadsideCoverageAnalyser.invalidateCache()
 
             return WorldPlacement(

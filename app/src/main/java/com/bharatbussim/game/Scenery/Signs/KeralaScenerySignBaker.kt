@@ -168,7 +168,12 @@ internal object SignAtlasLayers {
     const val MEDIAN_SIGN_UTURN_AHEAD = TerminalSignLayers.TOTAL_LAYERS_WITH_TERMINALS + 2
     const val MEDIAN_SIGN_CHEVRON = TerminalSignLayers.TOTAL_LAYERS_WITH_TERMINALS + 3
 
-    const val TOTAL_LAYERS = TerminalSignLayers.TOTAL_LAYERS_WITH_TERMINALS + 4
+    const val GHAT_MALL = MEDIAN_SIGN_CHEVRON + 1
+    const val GHAT_COURT = GHAT_MALL + 1
+    const val GHAT_TEA = GHAT_COURT + 1
+    const val GHAT_VIEW = GHAT_TEA + 1
+    const val GHAT_CINEMA = GHAT_VIEW + 1
+    const val TOTAL_LAYERS = GHAT_CINEMA + 1
 }
 
 internal data class SignMeta(
@@ -228,6 +233,16 @@ internal object KeralaScenerySignBaker {
     const val MODEL_FESTIVE_FLAG_POLE_SAFFRON = "sign_flag_pole_saffron"
 
     private val SHOP_SPECS = listOf(
+        ShopSignSpec(SignAtlasLayers.GHAT_MALL, 0xff183344.toInt(), 0xff0b1724.toInt(), 0xffc8a869.toInt(), 0xffffdc9c.toInt(),
+            "ഹൈറേഞ്ച് മാൾ", "HIGH RANGE MALL", "FASHION    •    LIFESTYLE    •    DINING", "", "KERALA"),
+        ShopSignSpec(SignAtlasLayers.GHAT_COURT, 0xff903826.toInt(), 0xff4b201a.toInt(), 0xffe2b26c.toInt(), 0xffffdc98.toInt(),
+            "നാട്ടുരുചി", "NAATTURUCHI  FOOD COURT", "MEALS    •    BAKERY    •    FRESH JUICE", "", "KERALA"),
+        ShopSignSpec(SignAtlasLayers.GHAT_TEA, 0xff235344.toInt(), 0xff102d24.toInt(), 0xffceb386.toInt(), 0xfff9dfad.toInt(),
+            "മലഞ്ചായ", "HILL TEA HOUSE", "TEA TASTING    •    SPICES", "", "MUNNAR"),
+        ShopSignSpec(SignAtlasLayers.GHAT_VIEW, 0xff18554b.toInt(), 0xff17393b.toInt(), 0xff91d9bf.toInt(), 0xffffecbd.toInt(),
+            "കാഴ്ചമാടം", "VALLEY VIEW", "VIEWING PAVILION", "", "MUNNAR"),
+        ShopSignSpec(SignAtlasLayers.GHAT_CINEMA, 0xff67203c.toInt(), 0xff291734.toInt(), 0xffedc791.toInt(), 0xffffdaa2.toInt(),
+            "വർണ്ണം സിനിമാസ്", "VARNAM CINEMAS", "SCREEN  1    •    SCREEN  2", "", "KERALA"),
         ShopSignSpec(
             SignAtlasLayers.SHOP_TEXTILES, 0xFF7B1628.toInt(), 0xFF4D0C18.toInt(), 0xFFE8BE5A.toInt(), 0xFFF5D57C.toInt(),
             "ശ്രീ ലക്ഷ്മി സിൽക്സ് & ടെക്സ്റ്റൈൽസ്", "SREE LAKSHMI SILKS & TEXTILES",
@@ -2024,6 +2039,8 @@ internal object KeralaScenerySignBaker {
 
         // 1. Shopfront illuminated/fluorescent fascia boxes (0..17, 32..51, Zone 1 & Zone 2/3 shops)
         val fasciaLayers = (0..17).toList() + (32..51).toList() + listOf(
+            SignAtlasLayers.GHAT_MALL, SignAtlasLayers.GHAT_COURT, SignAtlasLayers.GHAT_TEA,
+            SignAtlasLayers.GHAT_VIEW, SignAtlasLayers.GHAT_CINEMA,
             SignAtlasLayers.Z1_SIGN_MANIKANDANAL_THATTUKADA,
             SignAtlasLayers.Z1_SIGN_MANIKANDANAL_AUTO,
             SignAtlasLayers.Z1_HOARDING_SWARAJ_SILKS,

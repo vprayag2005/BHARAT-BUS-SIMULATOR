@@ -104,6 +104,12 @@ DESIGNS = (
     Design("shoranur", -math.pi / 2, -71.0, 9.0, 49.0, "arc", "barrel_rail",
            ("DCE0E4", "9E3B33", "2A323B", "ECEFF2"),
            ("Ticket", "Enquiry", "Tea", "Bookstall", "Pharmacy"), "rail"),
+    Design("angamaly", -math.pi / 2, -6.5, 76.0, 49.0, "straight", "sawtooth_copper",
+           ("E8DEC8", "C9A97E", "4A2521", "EFE7DC"),
+           ("Ticket", "Enquiry", "Tea", "Bookstall", "Pharmacy"), "arch", shift=1.25),
+    Design("munnar", 0.0, -6.5, 76.0, 49.0, "arc", "estate_gable",
+           ("D2DCD6", "2D6A4F", "1E252B", "E8EFEA"),
+           ("Ticket", "Enquiry", "Tea", "Snacks", "Bookstall"), "green", shift=1.25),
 )
 
 SHOP_TITLES = (
@@ -251,10 +257,17 @@ class PixelAtlas:
 
 
 def title_rect(index):
+    if index >= 7:
+        y = 768 + (index - 7) * 112
+        return 0, y, 448, y + 84
     return 0, index * 58, 448, index * 58 + 58
 
 
 def destination_rect(index, number):
+    if index >= 7:
+        x = 448 + ((number - 1) % 5) * 115
+        y = 768 + (index - 7) * 112 + ((number - 1) // 5) * 40
+        return x, y, x + 115, y + 40
     col, row = (number - 1) % 5, index * 2 + (number - 1) // 5
     return 448 + 115 * col, 24 * row, 448 + 115 * (col + 1), 24 * (row + 1)
 
@@ -288,6 +301,8 @@ def material(index, layer=ARCH, flags=0):
 
 
 def board(rect, flags=0):
+    if rect[1] >= 768 and rect[3] - rect[1] in (40, 84):
+        return GROUND, flags, uv(rect)
     return ARCH, flags, uv(rect)
 
 
@@ -703,7 +718,8 @@ class Terminal:
         self.ceilings = []
         self.platform_polygons = []
         self.wings, self.corner = make_wings(design)
-        self.wall, self.accent, self.fascia, self.lining = [material(index * 4 + i) for i in range(4)]
+        palette = {7: (12,21,22,23), 8: (8,9,2,11)}.get(index, range(index*4,index*4+4))
+        self.wall, self.accent, self.fascia, self.lining = map(material, palette)
         self.steel = pbr_mat(L_STRUCT_STEEL, 0, 0, 1, 1, GLOSS)
         self.white = material(WHITE)
         self.led = material(LED, flags=EMIT)
@@ -760,6 +776,10 @@ class Terminal:
                 (12.35, 5.95, roof_mat), (18.2, 6.95, skylight_mat),
                 (18.55, 5.95, roof_mat), (REAR + 0.4, 6.20, roof_mat)
             ]
+        if style == "estate_gable":
+            return [(-1.3, 5.92, material(TILE)), (0.4, 6.28, roof_mat),
+                    (11.5, 8.92, roof_mat), (12.5, 8.92, skylight_mat),
+                    (REAR+0.6, 6.1, roof_mat)]
         if style == "flat_tile_edge":
             return [
                 (-1.3, 5.92, material(TILE)), (1.2, 6.62, roof_mat),
@@ -1381,7 +1401,7 @@ class Terminal:
         mesh = self.meshes["apron"]
         props = self.meshes["props"]
         d = self.design
-        species = STAND_TREES[d.prefix]
+        species = STAND_TREES[{"angamaly": "chalakudy", "munnar": "shoranur"}.get(d.prefix, d.prefix)]
         first_group = 3 if len(species) == 6 else 2
 
         # ---------------------------------------------------------------------
@@ -1409,13 +1429,18 @@ class Terminal:
         drain_mat = pbr_mat(L_STAINLESS_DRAIN, 0.0, 0.0, 1.0, 1.0, GLOSS)
         stone_mat = pbr_mat(L_STONE_CLAD, 0.0, 0.0, 1.0, 1.0)
         gate_positions = sorted([0.0, self.exit_x] if self.exit_z == 0 else [0.0])
+        # Continue the public pavement to the sides of the 10.6 m road throat.
+        # The gate openings in the compound wall include the pillars as well.
+        regional = d.prefix in ("angamaly", "munnar")
+        throat = 5.30 if regional else GATE_OPENING_HALF
+        min_span = 0.05 if regional else 2.5
         raw_intervals = []
         x0 = d.left + 0.35
         for x in gate_positions + [d.right + 7.0]:
-            x1 = min(d.right - 0.35, x - GATE_OPENING_HALF)
-            if x1 - x0 > 2.5:
+            x1 = min(d.right - 0.35, x - throat)
+            if x1 - x0 > min_span:
                 raw_intervals.append((x0, x1))
-            x0 = x + GATE_OPENING_HALF
+            x0 = x + throat
         intervals = []
         for x0, x1 in raw_intervals:
             if d.layout == "L":
@@ -1423,12 +1448,15 @@ class Terminal:
                     x0 = max(x0, 36.8)
                 elif d.mirror and x1 < -20.0:
                     x1 = min(x1, -36.8)
-            if x1 - x0 > 2.5:
+            if x1 - x0 > min_span:
                 intervals.append((x0, x1))
         for x0, x1 in intervals:
             fp_mat = pbr_mat(L_ZONE_B_FOOTPATH, 0.0, 0.0, max(1.0, (x1 - x0) / 2.0), 1.0)
             # 2.05m interlocking terracotta/warm-grey footpath at +0.16m abutting compound wall
             mesh.plane(x0, 0.18, x1, 2.23, 0.16, fp_mat, 0.94)
+            if regional:
+                # Return the slab to the compound face, including the short corner bays.
+                mesh.box(x0, -0.25, 0, x1, 0.16, 0.18, fp_mat, 0.94)
             # Step riser down into 0.62m drain trough (+0.125m)
             mesh.quad(
                 (point(x1, 2.23, 0.125), point(x0, 2.23, 0.125),
@@ -1672,12 +1700,19 @@ def main():
     manifest = json.loads(specs_file.read_text(encoding="utf-8"))
     specs = manifest["terminals"]
     assert [s["id"].split("_")[0] for s in specs] == [d.prefix for d in DESIGNS]
-    make_atlases(specs)
+    # Retain hand-edited source atlases. Add shaped bilingual boards in unused ground tiles.
+    import subprocess
+    subprocess.run(["java", "-Djava.awt.headless=true", str(ROOT / "tools/munnar/StandBoards.java")],
+                   cwd=ROOT, check=True)
     terminals = [Terminal(i, spec, design) for i, (spec, design) in enumerate(zip(specs, DESIGNS))]
     light = Mesh("term_stand_street_light_v2")
     light.box(-0.05, -0.35, -0.05, 0.05, -0.25, 0.05, material(BLACK), 1.0)
     for terminal in terminals:
+        elevation = terminal.spec["entryPoint"]["y"]
         terminal.finish()
+        if terminal.index >= 7:
+            for key in ("entryPoint", "exitPoint", "center"):
+                terminal.spec[key]["y"] = elevation
     with (ASSETS / "kerala_bus_stands.bin").open("wb") as stream:
         stream.write(struct.pack("<4sII", b"KBS1", 1, len(terminals) * len(PARTS) + 1))
         light.write(stream)

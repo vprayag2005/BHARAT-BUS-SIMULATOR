@@ -85,9 +85,14 @@ class OfflineStartupAssetBakerTest {
             StartupBinaryCache.forceEnabledOverride = true
             StartupBinaryCache.testCacheDirOverride = null
 
-            val terminalBinIntact = runCatching {
-                com.bharatbussim.game.scenery.terminals.TerminalMeshLoader.loadAll(null).isNotEmpty()
-            }.getOrDefault(false)
+            val terminalBinIntact = File(assetsDir, "kerala_bus_stands.bin").isFile
+            if (terminalBinIntact) {
+                val specs = BusTerminalRegistry.parseJson(File(assetsDir,"terminals.json").readText())
+                for (spec in specs) {
+                    assertNotNull("Missing compiled layout for ${spec.id}",
+                        com.bharatbussim.game.scenery.terminals.TerminalMeshLoader.getLayout(spec.id,null))
+                }
+            }
 
             val expectedFiles = buildList {
                 add(WorldBakeSerializer.FILE_ROAD_NETWORK)

@@ -152,7 +152,7 @@ internal object KeralaRoadMeshBuilder {
         }
     }
 
-    private class DynamicFloatBuffer(initialFloats: Int = CHUNK_FLOATS) {
+    internal class DynamicFloatBuffer(initialFloats: Int = CHUNK_FLOATS) {
         val chunkCap: Int = if (initialFloats in 1 until CHUNK_FLOATS) {
             (((initialFloats + TRI_FLOATS - 1) / TRI_FLOATS) * TRI_FLOATS).coerceAtLeast(TRI_FLOATS * 64)
         } else {
@@ -557,7 +557,16 @@ internal object KeralaRoadMeshBuilder {
             }
             val stations = fuelPlacements.filter { it.roadId == road.id }
             for (station in stations) emitFuelStationDriveways(buf, road, plan, station)
-            emitRoadContinuousEdgesAndBarriers(barriers, road, iStart, iEnd, stations, plan, roads, bellmouths, crossingFrames[road.id].orEmpty(), straightEdges, platformSegments)
+            if (road.id == "ROAD_GHAT_NH85") {
+                // The last town street uses the same pavement as the terminal gates.
+                val townStart = frames.indexOfFirst { it.cumulativeDist >= frames.last().cumulativeDist - 180f }
+                    .coerceIn(iStart, iEnd - 1)
+                com.bharatbussim.game.scenery.GhatRelief.emit(buf, road, barriers, townStart)
+                emitRoadContinuousEdgesAndBarriers(barriers, road, townStart, iEnd, stations, plan,
+                    roads, bellmouths, crossingFrames[road.id].orEmpty(), straightEdges, platformSegments)
+            } else {
+                emitRoadContinuousEdgesAndBarriers(barriers, road, iStart, iEnd, stations, plan, roads, bellmouths, crossingFrames[road.id].orEmpty(), straightEdges, platformSegments)
+            }
             if (plan != null) {
                 KeralaMedianAndServiceBuilder.emitDividedMediansAndOpenings(
                     emitQuad = { x0, y0, z0, u0, v0, x1, y1, z1, u1, v1, x2, y2, z2, u2, v2, x3, y3, z3, u3, v3, nx, ny, nz, r, g, b, matBias, autoNorm ->
@@ -1469,6 +1478,7 @@ internal object KeralaRoadMeshBuilder {
     }
 
     private fun bridgeFadeScale(roadId: String, x: Float, y: Float, z: Float): Float {
+        if (com.bharatbussim.game.model.GhatSurface.regional(roadId)) return 1f
         var s = if (y > 0.14f) ((0.42f - y) / 0.28f).coerceIn(0f, 1f) else 1f
         if (isKuthiranTube(roadId) && x in 2154f..3122f) return 0f
         if (roadId == "ROAD_NH544_MANNUTHY_TO_KUTHIRAN" && x > 2144f) {
@@ -2112,7 +2122,7 @@ internal object KeralaRoadMeshBuilder {
                     isJunctionWeld ||
                     isStationPortal ||
                     kuthiranTube ||
-                    (s0.y > 0.68f && s1.y > 0.68f)
+                    (s0.y > 0.68f && s1.y > 0.68f && !com.bharatbussim.game.model.GhatSurface.regional(road.id))
 
                 if (skipSegment) {
                     isFullContinuous = false
@@ -2415,7 +2425,7 @@ internal object KeralaRoadMeshBuilder {
         }
 
         // 3. Sweep strictly concentric White Edge Lines + 0.15m Yellow/Black Curbs + Welded Grey Signboard Islands + Footpaths
-        val inElevated = bm.centerPos.y > 0.42f
+        val inElevated = bm.centerPos.y > 0.42f && !com.bharatbussim.game.model.GhatSurface.regional(branchRoad.id)
         val cxBm = bm.centerPos.x
         val czBm = bm.centerPos.z
         val nearbyOtherRoads = allRoads.filter { other ->

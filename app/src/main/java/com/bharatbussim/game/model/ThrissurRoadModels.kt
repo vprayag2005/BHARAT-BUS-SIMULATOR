@@ -209,13 +209,17 @@ object ThrissurRoadRepository {
         Pair("ROAD_KANJANI_TO_GURUVAYUR_CHAVAKKAD", "ROAD_NH66_CHAVAKKAD_TO_TRIPRAYAR"),
         Pair("ROAD_NH66_CHAVAKKAD_TO_TRIPRAYAR", "ROAD_NH66_TRIPRAYAR_TO_KOTTAPURAM"),
         Pair("ROAD_SWARAJ_TO_MANNUTHY", "ROAD_MANNUTHY_TO_PEECHI_DAM"),
-        Pair("ROAD_NH544_MANNUTHY_TO_PALIYEKKARA", "ROAD_NH544_PALIYEKKARA_TO_CHALAKUDY")
+        Pair("ROAD_NH544_MANNUTHY_TO_PALIYEKKARA", "ROAD_NH544_PALIYEKKARA_TO_CHALAKUDY"),
+        Pair("ROAD_NH544_PALIYEKKARA_TO_CHALAKUDY", "ROAD_GHAT_NH544"),
+        Pair("ROAD_GHAT_NH544", "ROAD_GHAT_CONNECTOR"),
+        Pair("ROAD_GHAT_CONNECTOR", "ROAD_GHAT_NH85")
     )
 
     internal fun isContinuationPair(idA: String, idB: String): Boolean =
         continuationPairs.any { (a, b) -> (a == idA && b == idB) || (a == idB && b == idA) }
 
     private fun roadPriority(id: String): Int = when (id) {
+        "ROAD_GHAT_NH544", "ROAD_GHAT_CONNECTOR", "ROAD_GHAT_NH85" -> 2
         "ROAD_SWARAJ_ROUND" -> 0
         "ROAD_SAKTHAN_TO_SWARAJ" -> 1
         "ROAD_SWARAJ_TO_MANNUTHY" -> 1
@@ -414,6 +418,7 @@ object ThrissurRoadRepository {
                 if (bundle != null && bundle.roads.isNotEmpty()) {
                     installBakedNetwork(bundle.bellmouths, bundle.mergeGores, bundle.endCaps)
                     BusTerminalRegistry.installBakedTerminals(context, bundle.terminals)
+                    GhatSurface.install(bundle.roads)
                     return bundle.roads
                 }
             }
@@ -1921,7 +1926,28 @@ object ThrissurRoadRepository {
             )
         }
 
+        // Offline samples have protected bridge, grade and bend anchors. Avoid re-fitting the
+        // lowland spline over them. Terminal branches still use the common gate treatment.
+        for (obj in (root["ghatRoads"] as? List<Map<String, Any?>>).orEmpty()) {
+            val id = obj["id"] as String
+            require(GhatSurface.regional(id))
+            val highway = id == "ROAD_GHAT_NH544"
+            val gate = id.contains("_TERMINAL_")
+            val points = (obj["xyz"] as List<List<Number>>).mapTo(ArrayList()) {
+                Vec3(it[0].toFloat(), it[1].toFloat(), it[2].toFloat())
+            }
+            require(points.size >= 4)
+            specs.add(MutableRoadSpec(
+                specs.size, id, obj["name"] as String,
+                if (highway) "national_highway" else if (gate) "terminal_access" else "ghat",
+                if (highway) typeA.baseWidthM else if (gate) 10.6f else 9.6f,
+                if (highway) 6 else 2, highway, false, false,
+                (obj["distance"] as Number).toFloat(), listOf(obj["name"] as String),
+                points, mutableListOf(), roadPriority(id), if (highway) "A" else if (gate) "D" else "C"
+            ))
+        }
         val specById = specs.associateBy { it.id }
+        val continuationPairs = getContinuationPairs().filter { it.first in specById && it.second in specById }
 
         // STEP 1: Smooth & lock all 4 end-to-end continuation joints so their splines have C1 continuity across the joint
         for ((idA, idB) in continuationPairs) {
@@ -1932,7 +1958,9 @@ object ThrissurRoadRepository {
             if (ptsA.size >= 4 && ptsB.size >= 4) {
                 val pPrev = ptsA[ptsA.size - 2]
                 val pNext = ptsB[1]
-                val midJoint = if (idA == "ROAD_NH544_MANNUTHY_TO_PALIYEKKARA" && idB == "ROAD_NH544_PALIYEKKARA_TO_CHALAKUDY") {
+                val midJoint = if (GhatSurface.regional(idB)) {
+                    ptsA.last()
+                } else if (idA == "ROAD_NH544_MANNUTHY_TO_PALIYEKKARA" && idB == "ROAD_NH544_PALIYEKKARA_TO_CHALAKUDY") {
                     Vec3(999.5f, ptsA.last().y, -1890.0f)
                 } else if (idA == "ROAD_NH66_CHAVAKKAD_TO_TRIPRAYAR" && idB == "ROAD_NH66_TRIPRAYAR_TO_KOTTAPURAM") {
                     Vec3(-2220.0f, ptsA.last().y, -2470.0f)
@@ -2126,8 +2154,8 @@ object ThrissurRoadRepository {
             var refined = refineCurvatureToQuarterTurn24(
                 pts = spec.smoothedPts,
                 closed = spec.closedLoop,
-                protectStartCount = if (spec.id in terminalsByExit) 1 else 0,
-                protectEndCount = if (spec.id in terminalsByEntry) 1 else 0
+                protectStartCount = if (spec.id in terminalsByExit) 2 else 0,
+                protectEndCount = if (spec.id in terminalsByEntry) 2 else 0
             )
             if (isTerminalAccess && refined.size >= 2) {
                 val densified = ArrayList<Vec3>(refined.size * 2)
@@ -2139,7 +2167,10 @@ object ThrissurRoadRepository {
                         (spec.id in terminalsByEntry && k == refined.lastIndex - 1)
                     val segLen = (b - a).lengthXZ()
                     if (!isProtectedGateSeg && segLen > 2.2f) {
-                        val sub = kotlin.math.ceil(segLen / 1.8f).toInt().coerceIn(2, 16)
+                        // Preserve a full flush crossing at the sill before raising the footpaths.
+                        val atSill = (spec.id in terminalsByExit && k == 1) ||
+                            (spec.id in terminalsByEntry && k == refined.lastIndex - 2)
+                        val sub = if (atSill) 2 else kotlin.math.ceil(segLen / 1.8f).toInt().coerceIn(2, 16)
                         for (s in 1 until sub) {
                             densified.add(lerp(a, b, s.toFloat() / sub.toFloat()))
                         }
@@ -2158,7 +2189,7 @@ object ThrissurRoadRepository {
             val pts = spec.smoothedPts
             for (k in pts.indices) {
                 val p = pts[k]
-                val exactY = ShoranurRailwaySystem.computeRoadSurfaceY(p.x, p.z)
+                val exactY = if (GhatSurface.regional(spec.id)) p.y else ShoranurRailwaySystem.computeRoadSurfaceY(p.x, p.z)
                 pts[k] = Vec3(p.x, exactY, p.z)
             }
         }
@@ -2200,7 +2231,7 @@ object ThrissurRoadRepository {
             val fB = rB.baseFrames
             if (fA.size < 6 || fB.size < 6) continue
 
-            val sharedY = ShoranurRailwaySystem.computeRoadSurfaceY(fA.last().pos.x, fA.last().pos.z)
+            val sharedY = if (GhatSurface.regional(idA)) fA.last().pos.y else ShoranurRailwaySystem.computeRoadSurfaceY(fA.last().pos.x, fA.last().pos.z)
             val sharedPos = Vec3(fA.last().pos.x, sharedY, fA.last().pos.z)
             val sharedTangent = (fA.last().tangent + fB.first().tangent).normalizedXZ()
             val sharedRight = Vec3(sharedTangent.z, 0f, -sharedTangent.x)
@@ -2758,6 +2789,8 @@ object ThrissurRoadRepository {
                         ((g.leftBranchId == spec.id || g.rightBranchId == spec.id) && g.branchAtStart == isStart)
                 }
                 if (isMergeEnd) continue
+                if (GhatSurface.regional(spec.id) &&
+                    (isStart && spec.id in terminalsByExit || !isStart && spec.id in terminalsByEntry)) continue
                 // Preserved Shoranur Junction Railway Station yard portals connect directly into the station forecourt!
                 if ((spec.id == "ROAD_SHORANUR_STATION_ENTRY" && !isStart) ||
                     (spec.id == "ROAD_SHORANUR_STATION_EXIT" && isStart)
@@ -2943,6 +2976,7 @@ object ThrissurRoadRepository {
         }
         widenedRoadAuditLog = auditEntries
 
+        GhatSurface.install(result)
         return result
     }
 

@@ -19,7 +19,8 @@ android {
     }
 
     androidResources {
-        noCompress += listOf("bbsc", "ktx2")
+        // Let FastAssetReader map the baked world directly from the APK.
+        noCompress += listOf("bbsc", "ktx2", "bbsk")
     }
 
     signingConfigs {

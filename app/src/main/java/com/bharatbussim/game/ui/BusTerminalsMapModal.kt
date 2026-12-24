@@ -36,6 +36,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -78,10 +80,11 @@ private data class MapPlacePin(
     val subtitle: String,
     val wx: Float,
     val wz: Float,
-    val isTown: Boolean
+    val isTown: Boolean,
+    val viewOnly: Boolean = false
 )
 
-private fun buildMapPlacePins(): List<MapPlacePin> {
+private fun buildMapPlacePins(includeGhats: Boolean): List<MapPlacePin> {
     val towns = KeralaTownStreet.entries.map {
         MapPlacePin(
             id = it.mapId,
@@ -117,7 +120,19 @@ private fun buildMapPlacePins(): List<MapPlacePin> {
         MapPlacePin("CHAVAKKAD_BEACH", "Chavakkad Beach & Seawall", "Place • Coastal Drive & Lighthouse", -4500.0f, 1132.0f, false),
         MapPlacePin("MANIKANDANAL_SIGNAL", "Manikandanal Junction", "Signal • Swaraj Round South", 21.5f, -72.0f, false)
     )
-    return towns + landmarks
+    if (!includeGhats) return towns + landmarks
+    // Matched to the reviewed centerline, with no implied parking or teleport access.
+    return towns + landmarks + listOf(
+        MapPlacePin("GHAT_ANGAMALY_TOWN", "Angamaly Town", "NH 544 • Cinema and retail street", 3551f, -7412f, true, true),
+        MapPlacePin("GHAT_MUNNAR_TOWN", "Munnar Town", "Town centre • Shops and food court", 26389f, -8671f, true, true),
+        MapPlacePin("GHAT_LOWER_VIEW", "Lower valley pavilion", "Scenic overlook • View only", 22740.1f, -11555.6f, false, true),
+        MapPlacePin("GHAT_TEA_HOUSE", "Hill Tea House", "Tea garden terrace • View only", 25941.1f, -10453.9f, false, true),
+        MapPlacePin("GHAT_UPPER_VIEW", "Upper valley pavilion", "Munnar approach • View only", 26380.4f, -9306.3f, false, true),
+        MapPlacePin("GHAT_PERIYAR", "Neriamangalam Bridge", "Periyar crossing • Drive through", 12344f, -10314f, false, true),
+        MapPlacePin("GHAT_CHEEYAPPARA", "Cheeyappara Waterfalls", "Roadside cascade • View only", 14920.5f, -10407.2f, false, true),
+        MapPlacePin("GHAT_VALARA", "Valara Waterfalls", "Valley cascade • View only", 15440.1f, -10775.7f, false, true),
+        MapPlacePin("GHAT_PALLIVASAL", "Pallivasal tea country", "Estate views • Stay on the public road", 25922f, -10384.9f, false, true)
+    )
 }
 
 /**
@@ -137,7 +152,14 @@ internal fun BusTerminalsMapModal(
     onClose: () -> Unit
 ) {
     val terminals = state.terminals
-    val placePins = remember { buildMapPlacePins() }
+    val placePins = remember(state.roads) { buildMapPlacePins(state.roads.any { it.id == "ROAD_GHAT_NH85" }) }
+    val densityScale = LocalDensity.current.density
+    var fitScale by remember { mutableFloatStateOf(.01f) }
+    val bounds = remember(state.roads) {
+        val points = state.roads.flatMap { it.points }
+        if (points.isEmpty()) floatArrayOf(-5000f, 4000f, -5400f, 3300f)
+        else floatArrayOf(points.minOf { it.x }, points.maxOf { it.x }, points.minOf { it.z }, points.maxOf { it.z })
+    }
     val townPins = remember(placePins) { placePins.filter { it.isTown } }
     val landmarkPins = remember(placePins) { placePins.filter { !it.isTown } }
 
@@ -214,7 +236,7 @@ internal fun BusTerminalsMapModal(
                     )
                     Column {
                         Text(
-                            text = "THRISSUR MAP • ${terminals.size} STANDS • ${townPins.size} TOWNS • ${landmarkPins.size} PLACES",
+                            text = "KERALA MAP • ${terminals.size} STANDS • ${townPins.size} TOWNS • ${landmarkPins.size} PLACES",
                             color = HudTextPrimary,
                             fontFamily = OutfitDisplayFamily,
                             fontSize = 13.5.sp,
@@ -222,7 +244,7 @@ internal fun BusTerminalsMapModal(
                             letterSpacing = 0.5.sp
                         )
                         Text(
-                            text = "Tap any Bus Stand, Town, Bridge or Toll Plaza on map or list to Fast Forward (Go here)",
+                            text = "Map data © OpenStreetMap contributors • ODbL 1.0 • Terrain from Copernicus DEM GLO-30",
                             color = HudTextMuted,
                             fontSize = 10.sp,
                             maxLines = 1,
@@ -282,9 +304,13 @@ internal fun BusTerminalsMapModal(
                             .clip(RoundedCornerShape(12.dp))
                             .background(Color(0xFF0A1220))
                             .border(1.dp, Color(0x4438BDF8), RoundedCornerShape(12.dp))
+                            .onSizeChanged {
+                                fitScale = .88f * minOf(it.width / (bounds[1]-bounds[0]).coerceAtLeast(1f),
+                                    it.height / (bounds[3]-bounds[2]).coerceAtLeast(1f)) / densityScale
+                            }
                             .pointerInput(Unit) {
                                 detectTransformGestures { _, pan, zoom, _ ->
-                                    val newZoom = (mapZoom * zoom).coerceIn(0.025f, 0.85f)
+                                    val newZoom = (mapZoom * zoom).coerceIn(0.002f, 0.85f)
                                     val invScale = 1f / (newZoom * density)
                                     mapCenterX -= pan.x * invScale
                                     mapCenterZ += pan.y * invScale
@@ -518,15 +544,15 @@ internal fun BusTerminalsMapModal(
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             MapControlButton("+", "map_zoom_in_button") {
-                                mapZoom = (mapZoom * 1.45f).coerceIn(0.025f, 0.85f)
+                                mapZoom = (mapZoom * 1.45f).coerceIn(0.002f, 0.85f)
                             }
                             MapControlButton("−", "map_zoom_out_button") {
-                                mapZoom = (mapZoom / 1.45f).coerceIn(0.025f, 0.85f)
+                                mapZoom = (mapZoom / 1.45f).coerceIn(0.002f, 0.85f)
                             }
                             MapControlButton("ALL", "map_fit_all_button") {
-                                mapCenterX = -1100f
-                                mapCenterZ = -1000f
-                                mapZoom = 0.036f
+                                mapCenterX = (bounds[0]+bounds[1])*.5f
+                                mapCenterZ = (bounds[2]+bounds[3])*.5f
+                                mapZoom = fitScale.coerceIn(.002f,.85f)
                             }
                             MapControlButton("BUS", "map_center_bus_button") {
                                 mapCenterX = state.busPos.x
@@ -620,7 +646,7 @@ internal fun BusTerminalsMapModal(
                                 )
                             }
                             Spacer(Modifier.width(8.dp))
-                            TerminalActionChip("Go here (Fast Forward)", Color(0xFF15803D), "place_go_here_button") {
+                            if (!selectedPlace.viewOnly) TerminalActionChip("Go here (Fast Forward)", Color(0xFF15803D), "place_go_here_button") {
                                 onSelectLandmark(selectedPlace.id)
                             }
                         }
@@ -884,7 +910,7 @@ private fun PlaceDirectoryCard(
             )
         }
         Spacer(Modifier.width(6.dp))
-        MiniActionChip("Go here", Color(0xFF15803D), "place_go_${pin.id}", onClick = onFastForward)
+        if (!pin.viewOnly) MiniActionChip("Go here", Color(0xFF15803D), "place_go_${pin.id}", onClick = onFastForward)
     }
 }
 

@@ -170,7 +170,7 @@ internal object KeralaBuildingAtlasBaker {
         BuildingAtlasLayers.TERM_ROAD_PAINT_1K to "terminal_pbr/term_road_paint_1k.png",
         BuildingAtlasLayers.TERM_BAY_NUMBERS_1K to "terminal_pbr/term_bay_ground_numbers_1k.png",
         BuildingAtlasLayers.TERM_ARCHITECTURE_ATLAS to "terminal_pbr/term_architecture_atlas.png",
-        BuildingAtlasLayers.TERM_GROUND_ATLAS to "terminal_pbr/term_ground_atlas.png"
+        BuildingAtlasLayers.TERM_GROUND_ATLAS to "terminal_pbr/term_ground_with_ghat_boards.png"
     )
 
     fun isPaletteTintableWallLayer(layer: Int): Boolean =

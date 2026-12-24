@@ -185,6 +185,7 @@ internal fun collectAllStaticLandmarkAndSignFaces(
     Zone5Nh66CoastalRenderer.collectAllZone5StaticFaces(roads, outFaces)
     // 7. W-Beam Highway Guardrails
     HighwayWBeamGuardrailRenderer.collectAllStaticGuardrailFaces(roads, outFaces)
+    for (item in KeralaRoadSignPrefabs.getOrBuildAllSigns(roads)) outFaces.addAll(item.faces)
 }
 
 internal fun collectManikandanalDynamicSignalFaces(
@@ -2577,7 +2578,7 @@ internal fun getZone1RoadSignClearancePoints(roads: List<ThrissurOsmRoad>): List
     emptyList()
 
 internal fun getRoadSignPostColliders(roads: List<ThrissurOsmRoad>): List<Triple<Float, Float, Float>> =
-    emptyList()
+    KeralaRoadSignPrefabs.getOrBuildAllSigns(roads).flatMap { it.postCoords }
 
 internal fun getRoadsideTreeColliders(roads: List<ThrissurOsmRoad>): List<Triple<Float, Float, Float>> {
     if (roads.isEmpty()) return emptyList()

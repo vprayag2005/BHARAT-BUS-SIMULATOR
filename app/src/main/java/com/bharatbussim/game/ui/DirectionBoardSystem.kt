@@ -1,5 +1,7 @@
 package com.bharatbussim.game.ui
 
+import com.bharatbussim.game.model.BusTerminalRegistry
+import com.bharatbussim.game.model.GhatSurface
 import com.bharatbussim.game.model.RoadBoardStripConfig
 import com.bharatbussim.game.model.RoadFrame
 import com.bharatbussim.game.model.RoadJunctionBellmouth
@@ -11,21 +13,7 @@ import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 
-/**
- * Reusable, data-driven Kerala direction board system applied globally across every road,
- * junction, highway corridor, and zone in the game.
- *
- * Guarantees:
- * - Zero bus collision (visual/navigational structures only, strictly outside driving lanes).
- * - Placed strictly inside the dedicated clear strip (`RoadBoardStripConfig.STRIP_WIDTH_M`)
- *   between the white edge line and the outer road platform edge.
- * - Fixed, configurable deterministic intervals (never random) plus a Type A board before
- *   every road junction.
- * - Every board (Type A, Type B, Type C) is supported by 2 pillars.
- * - Single-sided: bilingual Malayalam (top) + English (below) text only on the front face
- *   toward oncoming traffic; back face is blank galvanized metal.
- * - Strictly ZERO km or distance numbers anywhere.
- */
+/** Bilingual junction, reassurance and location boards for the playable network. */
 internal enum class DirectionBoardType {
     /** Type A: Roadside green direction board with white border, bilingual rows + arrows, 2 pillars. */
     TYPE_A_ROADSIDE,
@@ -88,7 +76,7 @@ internal data class DirectionBoardSpec(
     val groundY: Float,
     val pillarRadiusM: Float,
     val pillarBaseHalfWidthM: Float,
-    /** Optional header (used on Type B gantry: "NATIONAL HIGHWAY - 47") */
+    /** Optional header (used on Type B gantry: "NATIONAL HIGHWAY") */
     val headerText: String,
     /** Rows for Type A (direction rows) or Type B (overhead sections with UP arrow) */
     val rows: List<DirectionBoardRow>,
@@ -105,8 +93,6 @@ internal object DirectionBoardSystem {
     // ---- Configurable Global Placement Constants ----
     const val JUNCTION_ADVANCE_M = 40f
     const val INTERVAL_TYPE_A_M = 280f
-    const val INTERVAL_TYPE_C_M = 220f
-    const val OFFSET_TYPE_C_M = 110f
     const val INTERVAL_TYPE_B_M = 460f
     const val START_END_MARGIN_M = 34f
     const val MIN_SAME_SIDE_SPACING_M = 58f
@@ -117,7 +103,7 @@ internal object DirectionBoardSystem {
     const val TYPE_C_BOTTOM_Y_M = 2.25f
     const val GANTRY_CLEARANCE_Y_M = 5.95f
     const val GANTRY_PILLAR_OFFSET_FROM_WHITE_LINE_M = 1.15f
-    const val GANTRY_HEADER_TEXT = "NATIONAL HIGHWAY - 47"
+    const val GANTRY_HEADER_TEXT = "NATIONAL HIGHWAY"
 
     // ---- Authentic Bilingual Kerala Places (Zero km/distance numbers anywhere) ----
     private val PLACE_THRISSUR = BilingualPlace("തൃശ്ശൂർ", "Thrissur")
@@ -129,19 +115,15 @@ internal object DirectionBoardSystem {
     private val PLACE_PEECHI_DAM = BilingualPlace("പീച്ചി ഡാം", "Peechi Dam")
     private val PLACE_KUTHIRAN = BilingualPlace("കുതിരാൻ", "Kuthiran")
     private val PLACE_PALAKKAD = BilingualPlace("പാലക്കാട്", "Palakkad")
-    private val PLACE_COIMBATORE = BilingualPlace("കോയമ്പത്തൂർ", "Coimbatore")
     private val PLACE_PALIYEKKARA = BilingualPlace("പാലിയേക്കര", "Paliyekkara")
-    private val PLACE_TOLL_PLAZA = BilingualPlace("ടോൾ പ്ലാസ", "Toll Plaza")
     private val PLACE_OLLUR = BilingualPlace("ഒല്ലൂർ", "Ollur")
     private val PLACE_AMBALLUR = BilingualPlace("ആമ്പല്ലൂർ", "Amballur")
     private val PLACE_PUDUKKAD = BilingualPlace("പുതുക്കാട്", "Pudukkad")
     private val PLACE_KODAKARA = BilingualPlace("കൊടകര", "Kodakara")
     private val PLACE_CHALAKUDY = BilingualPlace("ചാലക്കുടി", "Chalakudy")
     private val PLACE_ANGAMALY = BilingualPlace("അങ്കമാലി", "Angamaly")
-    private val PLACE_KOCHI = BilingualPlace("കൊച്ചി", "Kochi")
     private val PLACE_SHORANUR = BilingualPlace("ഷൊർണൂർ", "Shoranur")
     private val PLACE_WADAKKANCHERY = BilingualPlace("വടക്കാഞ്ചേരി", "Wadakkanchery")
-    private val PLACE_ATHANI = BilingualPlace("അത്താണി", "Athani")
     private val PLACE_MULAMKUNNATHUKAVU = BilingualPlace("മുളങ്കുന്നത്തുകാവ്", "Mulamkunnathukavu")
     private val PLACE_CHERUTHURUTHY = BilingualPlace("ചെറുതുരുത്തി", "Cheruthuruthy")
     private val PLACE_WEST_FORT = BilingualPlace("വെസ്റ്റ് ഫോർട്ട്", "West Fort")
@@ -149,7 +131,6 @@ internal object DirectionBoardSystem {
     private val PLACE_ENAMAVU = BilingualPlace("ഏനാമാവ്", "Enamavu")
     private val PLACE_GURUVAYUR = BilingualPlace("ഗുരുവായൂർ", "Guruvayur")
     private val PLACE_CHAVAKKAD = BilingualPlace("ചാവക്കാട്", "Chavakkad")
-    private val PLACE_KUNNAMKULAM = BilingualPlace("കുന്നംകുളം", "Kunnamkulam")
     private val PLACE_MUTHUVARA = BilingualPlace("മുതുവറ", "Muthuvara")
     private val PLACE_AMALA_NAGAR = BilingualPlace("അമല നഗർ", "Amala Nagar")
     private val PLACE_TRIPRAYAR = BilingualPlace("തൃപ്രയാർ", "Triprayar")
@@ -161,216 +142,96 @@ internal object DirectionBoardSystem {
     private val PLACE_PATTURAIKKAL = BilingualPlace("പാട്ടുരായ്ക്കൽ", "Patturaikkal")
     private val PLACE_EAST_FORT = BilingualPlace("ഈസ്റ്റ് ഫോർട്ട്", "East Fort")
     private val PLACE_PUTHANPALLI = BilingualPlace("പുത്തൻപള്ളി", "Puthanpalli")
-    private val PLACE_KURANCHERY = BilingualPlace("കുറഞ്ചേരി", "Kuranchery")
-    private val PLACE_VANIYAMPARA = BilingualPlace("വാണിയമ്പാറ", "Vaniyampara")
     private val PLACE_PATTIKKAD = BilingualPlace("പട്ടിക്കാട്", "Pattikkad")
     private val PLACE_OLLUKKARA = BilingualPlace("ഒല്ലൂക്കര", "Ollukkara")
-    private val PLACE_CHELAKKARA = BilingualPlace("ചേലക്കര", "Chelakkara")
 
-    private data class RoadDestinationProfile(
-        val forwardPrimary: BilingualPlace,
-        val forwardSecondary: BilingualPlace,
-        val forwardTertiary: BilingualPlace,
-        val reversePrimary: BilingualPlace,
-        val reverseSecondary: BilingualPlace,
-        val reverseTertiary: BilingualPlace,
-        val waypoints: List<BilingualPlace>,
-        val isHighwayGantryEligible: Boolean
-    )
+    private val munnar = BilingualPlace("മൂന്നാർ", "Munnar")
+    private val kothamangalam = BilingualPlace("കോതമംഗലം", "Kothamangalam")
+    private val adimali = BilingualPlace("അടിമാലി", "Adimali")
+    private val neriamangalam = BilingualPlace("നേരിയമംഗലം", "Neriamangalam")
 
-    private fun profileForRoad(road: ThrissurOsmRoad): RoadDestinationProfile {
-        return when (road.id) {
-            "ROAD_SWARAJ_ROUND" -> RoadDestinationProfile(
-                PLACE_SWARAJ_ROUND, PLACE_MANNUTHY, PLACE_WEST_FORT,
-                PLACE_SWARAJ_ROUND, PLACE_SAKTHAN, PLACE_VADAKKE,
-                listOf(PLACE_SWARAJ_ROUND, PLACE_EAST_FORT, PLACE_WEST_FORT, PLACE_THRISSUR),
-                isHighwayGantryEligible = false
-            )
-            "ROAD_SAKTHAN_TO_SWARAJ" -> RoadDestinationProfile(
-                PLACE_SWARAJ_ROUND, PLACE_VADAKKE, PLACE_SHORANUR,
-                PLACE_SAKTHAN, PLACE_OLLUR, PLACE_CHALAKUDY,
-                listOf(PLACE_SAKTHAN, PLACE_THRISSUR, PLACE_SWARAJ_ROUND),
-                isHighwayGantryEligible = false
-            )
-            "ROAD_SAKTHAN_STAND_ENTRY" -> RoadDestinationProfile(
-                PLACE_SAKTHAN, PLACE_THRISSUR, PLACE_OLLUR,
-                PLACE_SWARAJ_ROUND, PLACE_MANNUTHY, PLACE_WEST_FORT,
-                listOf(PLACE_SAKTHAN),
-                isHighwayGantryEligible = false
-            )
-            "ROAD_SWARAJ_TO_VADAKKE" -> RoadDestinationProfile(
-                PLACE_VADAKKE, PLACE_SHORANUR, PLACE_GURUVAYUR,
-                PLACE_SWARAJ_ROUND, PLACE_SAKTHAN, PLACE_MANNUTHY,
-                listOf(PLACE_VADAKKE, PLACE_THRISSUR),
-                isHighwayGantryEligible = false
-            )
-            "ROAD_VADAKKE_STAND_EXIT" -> RoadDestinationProfile(
-                PLACE_SWARAJ_ROUND, PLACE_MANNUTHY, PLACE_SHORANUR,
-                PLACE_VADAKKE, PLACE_THRISSUR, PLACE_SWARAJ_ROUND,
-                listOf(PLACE_VADAKKE),
-                isHighwayGantryEligible = false
-            )
-            "ROAD_RAILWAY_STATION_ACCESS", "ROAD_RAILWAY_STATION_EXIT", "ROAD_STATION_ROAD" -> RoadDestinationProfile(
-                PLACE_RAILWAY, PLACE_SAKTHAN, PLACE_SWARAJ_ROUND,
-                PLACE_SWARAJ_ROUND, PLACE_THRISSUR, PLACE_WEST_FORT,
-                listOf(PLACE_RAILWAY, PLACE_THRISSUR),
-                isHighwayGantryEligible = false
-            )
-            "ROAD_PUTHANPALLI_LINK" -> RoadDestinationProfile(
-                PLACE_PUTHANPALLI, PLACE_EAST_FORT, PLACE_MANNUTHY,
-                PLACE_SWARAJ_ROUND, PLACE_SAKTHAN, PLACE_THRISSUR,
-                listOf(PLACE_PUTHANPALLI, PLACE_EAST_FORT),
-                isHighwayGantryEligible = false
-            )
-            "ROAD_PUNKUNNAM_TO_PATTURAIKKAL" -> RoadDestinationProfile(
-                PLACE_PATTURAIKKAL, PLACE_SHORANUR, PLACE_VADAKKE,
-                PLACE_PUNKUNNAM, PLACE_WEST_FORT, PLACE_GURUVAYUR,
-                listOf(PLACE_PUNKUNNAM, PLACE_PATTURAIKKAL),
-                isHighwayGantryEligible = false
-            )
-            "ROAD_SWARAJ_TO_MANNUTHY" -> RoadDestinationProfile(
-                PLACE_MANNUTHY, PLACE_PALAKKAD, PLACE_PEECHI_DAM,
-                PLACE_SWARAJ_ROUND, PLACE_THRISSUR, PLACE_SAKTHAN,
-                listOf(PLACE_EAST_FORT, PLACE_OLLUKKARA, PLACE_MANNUTHY),
-                isHighwayGantryEligible = true
-            )
-            "ROAD_MANNUTHY_TO_PEECHI_DAM", "ROAD_PEECHI_DAM_ENTRY", "ROAD_PEECHI_DAM_EXIT" -> RoadDestinationProfile(
-                PLACE_PEECHI_DAM, PLACE_PATTIKKAD, PLACE_VANIYAMPARA,
-                PLACE_MANNUTHY, PLACE_THRISSUR, PLACE_SWARAJ_ROUND,
-                listOf(PLACE_OLLUKKARA, PLACE_PATTIKKAD, PLACE_PEECHI_DAM),
-                isHighwayGantryEligible = false
-            )
-            "ROAD_NH544_MANNUTHY_TO_KUTHIRAN" -> RoadDestinationProfile(
-                PLACE_KUTHIRAN, PLACE_PALAKKAD, PLACE_COIMBATORE,
-                PLACE_MANNUTHY, PLACE_THRISSUR, PLACE_KOCHI,
-                listOf(PLACE_MANNUTHY, PLACE_PATTIKKAD, PLACE_KUTHIRAN),
-                isHighwayGantryEligible = true
-            )
-            "ROAD_NH544_KUTHIRAN_EAST_PALAKKAD" -> RoadDestinationProfile(
-                PLACE_PALAKKAD, PLACE_COIMBATORE, PLACE_VANIYAMPARA,
-                PLACE_KUTHIRAN, PLACE_THRISSUR, PLACE_KOCHI,
-                listOf(PLACE_KUTHIRAN, PLACE_VANIYAMPARA, PLACE_PALAKKAD),
-                isHighwayGantryEligible = true
-            )
-            "ROAD_NH544_MANNUTHY_TO_PALIYEKKARA" -> RoadDestinationProfile(
-                PLACE_PALIYEKKARA, PLACE_CHALAKUDY, PLACE_KOCHI,
-                PLACE_MANNUTHY, PLACE_THRISSUR, PLACE_PALAKKAD,
-                listOf(PLACE_MANNUTHY, PLACE_OLLUR, PLACE_AMBALLUR, PLACE_PALIYEKKARA),
-                isHighwayGantryEligible = true
-            )
-            "ROAD_NH544_PALIYEKKARA_TO_CHALAKUDY" -> RoadDestinationProfile(
-                PLACE_CHALAKUDY, PLACE_ANGAMALY, PLACE_KOCHI,
-                PLACE_PALIYEKKARA, PLACE_THRISSUR, PLACE_PALAKKAD,
-                listOf(PLACE_PALIYEKKARA, PLACE_PUDUKKAD, PLACE_KODAKARA, PLACE_CHALAKUDY),
-                isHighwayGantryEligible = true
-            )
-            "ROAD_SAKTHAN_TO_OLLUR" -> RoadDestinationProfile(
-                PLACE_OLLUR, PLACE_AMBALLUR, PLACE_PALIYEKKARA,
-                PLACE_SAKTHAN, PLACE_THRISSUR, PLACE_SWARAJ_ROUND,
-                listOf(PLACE_SAKTHAN, PLACE_OLLUR, PLACE_AMBALLUR),
-                isHighwayGantryEligible = false
-            )
-            "ROAD_CHALAKUDY_TERMINAL_ENTRY", "ROAD_CHALAKUDY_TERMINAL_EXIT" -> RoadDestinationProfile(
-                PLACE_CHALAKUDY, PLACE_ANGAMALY, PLACE_KOCHI,
-                PLACE_THRISSUR, PLACE_KODAKARA, PLACE_PALIYEKKARA,
-                listOf(PLACE_CHALAKUDY),
-                isHighwayGantryEligible = false
-            )
-            "ROAD_THRISSUR_TO_SHORANUR" -> RoadDestinationProfile(
-                PLACE_SHORANUR, PLACE_WADAKKANCHERY, PLACE_CHERUTHURUTHY,
-                PLACE_THRISSUR, PLACE_VADAKKE, PLACE_SWARAJ_ROUND,
-                listOf(PLACE_PATTURAIKKAL, PLACE_MULAMKUNNATHUKAVU, PLACE_ATHANI, PLACE_WADAKKANCHERY, PLACE_CHERUTHURUTHY, PLACE_SHORANUR),
-                isHighwayGantryEligible = false
-            )
-            "ROAD_SHORANUR_STATION_ENTRY", "ROAD_SHORANUR_STATION_EXIT",
-            "ROAD_SHORANUR_TERMINAL_ENTRY", "ROAD_SHORANUR_TERMINAL_EXIT" -> RoadDestinationProfile(
-                PLACE_SHORANUR, PLACE_RAILWAY, PLACE_CHERUTHURUTHY,
-                PLACE_WADAKKANCHERY, PLACE_THRISSUR, PLACE_CHELAKKARA,
-                listOf(PLACE_SHORANUR, PLACE_RAILWAY),
-                isHighwayGantryEligible = false
-            )
-            "ROAD_SWARAJ_TO_WEST_FORT" -> RoadDestinationProfile(
-                PLACE_WEST_FORT, PLACE_KANJANI, PLACE_GURUVAYUR,
-                PLACE_SWARAJ_ROUND, PLACE_THRISSUR, PLACE_MANNUTHY,
-                listOf(PLACE_WEST_FORT, PLACE_PUNKUNNAM),
-                isHighwayGantryEligible = false
-            )
-            "ROAD_WEST_FORT_TO_KANJANI" -> RoadDestinationProfile(
-                PLACE_KANJANI, PLACE_ENAMAVU, PLACE_CHAVAKKAD,
-                PLACE_WEST_FORT, PLACE_THRISSUR, PLACE_SWARAJ_ROUND,
-                listOf(PLACE_WEST_FORT, PLACE_KANJANI, PLACE_ENAMAVU),
-                isHighwayGantryEligible = false
-            )
-            "ROAD_KANJANI_TO_GURUVAYUR_CHAVAKKAD" -> RoadDestinationProfile(
-                PLACE_GURUVAYUR, PLACE_CHAVAKKAD, PLACE_KUNNAMKULAM,
-                PLACE_KANJANI, PLACE_THRISSUR, PLACE_TRIPRAYAR,
-                listOf(PLACE_KANJANI, PLACE_ENAMAVU, PLACE_CHAVAKKAD, PLACE_GURUVAYUR),
-                isHighwayGantryEligible = false
-            )
-            "ROAD_SH69_THRISSUR_MUTHUVARA_GURUVAYUR" -> RoadDestinationProfile(
-                PLACE_GURUVAYUR, PLACE_CHAVAKKAD, PLACE_KUNNAMKULAM,
-                PLACE_THRISSUR, PLACE_PUNKUNNAM, PLACE_SWARAJ_ROUND,
-                listOf(PLACE_PUNKUNNAM, PLACE_MUTHUVARA, PLACE_AMALA_NAGAR, PLACE_GURUVAYUR),
-                isHighwayGantryEligible = false
-            )
-            "ROAD_NH66_CHAVAKKAD_TO_TRIPRAYAR" -> RoadDestinationProfile(
-                PLACE_TRIPRAYAR, PLACE_KODUNGALLUR, PLACE_KOCHI,
-                PLACE_CHAVAKKAD, PLACE_GURUVAYUR, PLACE_KUNNAMKULAM,
-                listOf(PLACE_CHAVAKKAD, PLACE_VATANAPPALLY, PLACE_NATTIKA, PLACE_TRIPRAYAR),
-                isHighwayGantryEligible = true
-            )
-            "ROAD_NH66_TRIPRAYAR_TO_KOTTAPURAM" -> RoadDestinationProfile(
-                PLACE_KOTTAPURAM, PLACE_KODUNGALLUR, PLACE_KOCHI,
-                PLACE_TRIPRAYAR, PLACE_CHAVAKKAD, PLACE_GURUVAYUR,
-                listOf(PLACE_TRIPRAYAR, PLACE_KODUNGALLUR, PLACE_KOTTAPURAM),
-                isHighwayGantryEligible = true
-            )
-            "ROAD_SH61_TRIPRAYAR_TO_KANJANI" -> RoadDestinationProfile(
-                PLACE_KANJANI, PLACE_THRISSUR, PLACE_WEST_FORT,
-                PLACE_TRIPRAYAR, PLACE_NATTIKA, PLACE_KODUNGALLUR,
-                listOf(PLACE_TRIPRAYAR, PLACE_NATTIKA, PLACE_KANJANI),
-                isHighwayGantryEligible = false
-            )
-            "ROAD_GURUVAYUR_TERMINAL_ENTRY", "ROAD_GURUVAYUR_TERMINAL_EXIT" -> RoadDestinationProfile(
-                PLACE_GURUVAYUR, PLACE_CHAVAKKAD, PLACE_KUNNAMKULAM,
-                PLACE_THRISSUR, PLACE_MUTHUVARA, PLACE_KANJANI,
-                listOf(PLACE_GURUVAYUR),
-                isHighwayGantryEligible = false
-            )
-            "ROAD_CHAVAKKAD_TERMINAL_ENTRY", "ROAD_CHAVAKKAD_TERMINAL_EXIT" -> RoadDestinationProfile(
-                PLACE_CHAVAKKAD, PLACE_GURUVAYUR, PLACE_TRIPRAYAR,
-                PLACE_THRISSUR, PLACE_KANJANI, PLACE_GURUVAYUR,
-                listOf(PLACE_CHAVAKKAD),
-                isHighwayGantryEligible = false
-            )
-            "ROAD_TRIPRAYAR_TERMINAL_ENTRY", "ROAD_TRIPRAYAR_TERMINAL_EXIT" -> RoadDestinationProfile(
-                PLACE_TRIPRAYAR, PLACE_KODUNGALLUR, PLACE_KOTTAPURAM,
-                PLACE_CHAVAKKAD, PLACE_KANJANI, PLACE_THRISSUR,
-                listOf(PLACE_TRIPRAYAR),
-                isHighwayGantryEligible = false
-            )
-            else -> {
-                val isHw = road.roadClass == "A" || road.roadType == "national_highway" || (road.divided && road.widthM >= 14f)
-                RoadDestinationProfile(
-                    PLACE_THRISSUR, PLACE_MANNUTHY, PLACE_PALAKKAD,
-                    PLACE_SWARAJ_ROUND, PLACE_SAKTHAN, PLACE_KOCHI,
-                    listOf(PLACE_THRISSUR, PLACE_SWARAJ_ROUND),
-                    isHighwayGantryEligible = isHw
-                )
-            }
+    // Fractions refer to the compressed playable alignment, never to real kilometres.
+    private class Corridor(
+        val start: BilingualPlace, val end: BilingualPlace,
+        vararg val stops: Pair<Float, BilingualPlace>
+    ) {
+        fun ahead(fraction: Float, dir: Int): List<DirectionBoardRow> {
+            val sequence = if (dir > 0) stops.asList() else stops.reversed()
+            val names = sequence.filter { (it.first - fraction)*dir > .006f }.map { it.second }
+            return (names + if (dir > 0) end else start).distinct().take(3)
+                .map { DirectionBoardRow(it, DirectionArrow.STRAIGHT) }
         }
     }
 
-    private fun destinationForRoadEnd(roadId: String, headingIntoRoadFromStart: Boolean, roadsById: Map<String, ThrissurOsmRoad>): BilingualPlace {
-        val road = roadsById[roadId] ?: return PLACE_THRISSUR
-        val prof = profileForRoad(road)
-        return if (headingIntoRoadFromStart) prof.forwardPrimary else prof.reversePrimary
+    private val corridors = mapOf(
+        "ROAD_SWARAJ_ROUND" to Corridor(PLACE_SWARAJ_ROUND, PLACE_SWARAJ_ROUND),
+        "ROAD_SAKTHAN_TO_SWARAJ" to Corridor(PLACE_SAKTHAN, PLACE_SWARAJ_ROUND),
+        "ROAD_SWARAJ_TO_VADAKKE" to Corridor(PLACE_SWARAJ_ROUND, PLACE_VADAKKE),
+        "ROAD_RAILWAY_STATION_ACCESS" to Corridor(PLACE_SWARAJ_ROUND, PLACE_RAILWAY),
+        "ROAD_RAILWAY_STATION_EXIT" to Corridor(PLACE_RAILWAY, PLACE_SWARAJ_ROUND),
+        "ROAD_STATION_ROAD" to Corridor(PLACE_RAILWAY, PLACE_SWARAJ_ROUND),
+        "ROAD_PUTHANPALLI_LINK" to Corridor(PLACE_PUTHANPALLI, PLACE_EAST_FORT),
+        "ROAD_PUNKUNNAM_TO_PATTURAIKKAL" to Corridor(PLACE_PUNKUNNAM, PLACE_PATTURAIKKAL),
+        "ROAD_SWARAJ_TO_MANNUTHY" to Corridor(PLACE_SWARAJ_ROUND, PLACE_MANNUTHY,
+            .14f to PLACE_EAST_FORT, .73f to PLACE_OLLUKKARA),
+        "ROAD_MANNUTHY_TO_PEECHI_DAM" to Corridor(PLACE_MANNUTHY, PLACE_PEECHI_DAM),
+        "ROAD_PEECHI_DAM_ENTRY" to Corridor(PLACE_MANNUTHY, PLACE_PEECHI_DAM),
+        "ROAD_PEECHI_DAM_EXIT" to Corridor(PLACE_PEECHI_DAM, PLACE_MANNUTHY),
+        "ROAD_NH544_MANNUTHY_TO_KUTHIRAN" to Corridor(PLACE_MANNUTHY, PLACE_KUTHIRAN,
+            .57f to PLACE_PATTIKKAD),
+        "ROAD_NH544_KUTHIRAN_EAST_PALAKKAD" to Corridor(PLACE_KUTHIRAN, PLACE_PALAKKAD),
+        "ROAD_NH544_MANNUTHY_TO_PALIYEKKARA" to Corridor(PLACE_MANNUTHY, PLACE_PALIYEKKARA),
+        "ROAD_NH544_PALIYEKKARA_TO_CHALAKUDY" to Corridor(PLACE_PALIYEKKARA, PLACE_CHALAKUDY,
+            .14f to PLACE_AMBALLUR, .31f to PLACE_PUDUKKAD, .62f to PLACE_KODAKARA),
+        "ROAD_SAKTHAN_TO_OLLUR" to Corridor(PLACE_SAKTHAN, PLACE_OLLUR),
+        "ROAD_THRISSUR_TO_SHORANUR" to Corridor(PLACE_THRISSUR, PLACE_SHORANUR,
+            .30f to PLACE_MULAMKUNNATHUKAVU, .55f to PLACE_WADAKKANCHERY, .91f to PLACE_CHERUTHURUTHY),
+        "ROAD_SHORANUR_STATION_ENTRY" to Corridor(PLACE_SHORANUR, PLACE_RAILWAY),
+        "ROAD_SHORANUR_STATION_EXIT" to Corridor(PLACE_RAILWAY, PLACE_SHORANUR),
+        "ROAD_SWARAJ_TO_WEST_FORT" to Corridor(PLACE_SWARAJ_ROUND, PLACE_WEST_FORT),
+        "ROAD_WEST_FORT_TO_KANJANI" to Corridor(PLACE_WEST_FORT, PLACE_KANJANI),
+        "ROAD_KANJANI_TO_GURUVAYUR_CHAVAKKAD" to Corridor(PLACE_KANJANI, PLACE_CHAVAKKAD,
+            .10f to PLACE_ENAMAVU, .82f to PLACE_GURUVAYUR),
+        "ROAD_SH69_THRISSUR_MUTHUVARA_GURUVAYUR" to Corridor(PLACE_THRISSUR, PLACE_GURUVAYUR,
+            .21f to PLACE_MUTHUVARA, .32f to PLACE_AMALA_NAGAR),
+        "ROAD_NH66_CHAVAKKAD_TO_TRIPRAYAR" to Corridor(PLACE_CHAVAKKAD, PLACE_TRIPRAYAR,
+            .59f to PLACE_VATANAPPALLY, .87f to PLACE_NATTIKA),
+        "ROAD_NH66_TRIPRAYAR_TO_KOTTAPURAM" to Corridor(PLACE_TRIPRAYAR, PLACE_KOTTAPURAM,
+            .90f to PLACE_KODUNGALLUR),
+        "ROAD_SH61_TRIPRAYAR_TO_KANJANI" to Corridor(PLACE_TRIPRAYAR, PLACE_KANJANI),
+        "ROAD_GHAT_NH544" to Corridor(PLACE_CHALAKUDY, PLACE_ANGAMALY),
+        "ROAD_GHAT_CONNECTOR" to Corridor(PLACE_ANGAMALY, kothamangalam,
+            .12f to BilingualPlace("മറ്റൂർ", "Mattoor"), .424f to BilingualPlace("മലയാറ്റൂർ", "Malayattoor"),
+            .51f to BilingualPlace("കോടനാട്", "Kodanad"), .903f to BilingualPlace("നെല്ലിക്കുഴി", "Nellikuzhi")),
+        "ROAD_GHAT_NH85" to Corridor(kothamangalam, munnar,
+            .140f to neriamangalam, .321f to BilingualPlace("ചീയപ്പാറ", "Cheeyappara"),
+            .345f to BilingualPlace("വാളറ", "Valara"), .583f to adimali,
+            .912f to BilingualPlace("പള്ളിവാസൽ", "Pallivasal"))
+    )
+
+    // The downstream town belongs on a through route even when it is beyond
+    // this particular mesh segment. Never fill spare panels with unrelated cities.
+    private fun throughRows(id: String, dir: Int, fraction: Float): List<DirectionBoardRow> {
+        val road = corridors.getValue(id)
+        val next = when (id) {
+            "ROAD_NH544_MANNUTHY_TO_KUTHIRAN" -> if (dir > 0) PLACE_PALAKKAD else null
+            "ROAD_NH544_KUTHIRAN_EAST_PALAKKAD" -> if (dir < 0) PLACE_MANNUTHY else null
+            "ROAD_NH544_MANNUTHY_TO_PALIYEKKARA" -> if (dir > 0) PLACE_CHALAKUDY else null
+            "ROAD_NH544_PALIYEKKARA_TO_CHALAKUDY" -> if (dir > 0) PLACE_ANGAMALY else PLACE_MANNUTHY
+            "ROAD_GHAT_NH544" -> if (dir < 0) PLACE_PALIYEKKARA else null
+            "ROAD_NH66_CHAVAKKAD_TO_TRIPRAYAR" -> if (dir > 0) PLACE_KODUNGALLUR else null
+            "ROAD_NH66_TRIPRAYAR_TO_KOTTAPURAM" -> if (dir < 0) PLACE_CHAVAKKAD else null
+            else -> null
+        }
+        val rows = road.ahead(fraction, dir)
+        return if (next == null || rows.size >= 3) rows else rows + DirectionBoardRow(next, DirectionArrow.STRAIGHT)
     }
 
-    private fun secondaryForRoadEnd(roadId: String, headingIntoRoadFromStart: Boolean, roadsById: Map<String, ThrissurOsmRoad>): BilingualPlace {
-        val road = roadsById[roadId] ?: return PLACE_SWARAJ_ROUND
-        val prof = profileForRoad(road)
-        return if (headingIntoRoadFromStart) prof.forwardSecondary else prof.reverseSecondary
+    private fun highway(id: String) = when {
+        id.startsWith("ROAD_NH544_") || id == "ROAD_GHAT_NH544" -> "NH 544"
+        id.startsWith("ROAD_NH66_") -> "NH 66"
+        id == "ROAD_GHAT_NH85" -> "NH 85"
+        else -> null
     }
 
     private data class PlacedAnchor(
@@ -699,7 +560,8 @@ internal object DirectionBoardSystem {
             road: ThrissurOsmRoad,
             targetDistM: Float,
             fwdSections: List<DirectionBoardRow>,
-            revSections: List<DirectionBoardRow>?
+            revSections: List<DirectionBoardRow>?,
+            welcome: Boolean = false
         ): Boolean {
             if (road.id.endsWith("_TUBE") || road.frames.size < 2) return false
             val totalLen = road.frames.last().cumulativeDist
@@ -726,8 +588,8 @@ internal object DirectionBoardSystem {
             val leftPaved = RoadBoardStripConfig.pavedOuterOffsetM(road, frame, -1f)
             val rightPaved = RoadBoardStripConfig.pavedOuterOffsetM(road, frame, 1f)
             // Center each gantry pillar squarely in the canonical raised grey island on both sides
-            val leftPillarLat = (leftIslandInner + leftPaved) * 0.5f
-            val rightPillarLat = (rightIslandInner + rightPaved) * 0.5f
+            val leftPillarLat = if (welcome) frame.halfWidthM + 1.33f else (leftIslandInner + leftPaved) * 0.5f
+            val rightPillarLat = if (welcome) frame.halfWidthM + 1.33f else (rightIslandInner + rightPaved) * 0.5f
             if (leftPillarLat < leftIslandInner + 0.45f || leftPillarLat + 0.45f > leftPaved) return false
             if (rightPillarLat < rightIslandInner + 0.45f || rightPillarLat + 0.45f > rightPaved) return false
 
@@ -775,7 +637,8 @@ internal object DirectionBoardSystem {
             val halfPairOffset = pillarRadius + cabinetDepth + 0.04f
 
             // Forward carriageway (+1) gantry cabinet: faces -tangent
-            val fwdTexKey = buildTextureKey(DirectionBoardType.TYPE_B_GANTRY, GANTRY_HEADER_TEXT, fwdSections, null)
+            val header = highway(road.id) ?: return false
+            val fwdTexKey = buildTextureKey(DirectionBoardType.TYPE_B_GANTRY, header, fwdSections, null)
             val fwdSpec = DirectionBoardSpec(
                 id = "dir_board_${seqId++}",
                 roadId = road.id,
@@ -801,7 +664,7 @@ internal object DirectionBoardSystem {
                 groundY = gantryGroundY,
                 pillarRadiusM = pillarRadius,
                 pillarBaseHalfWidthM = 0.28f,
-                headerText = GANTRY_HEADER_TEXT,
+                headerText = header,
                 rows = fwdSections,
                 placeName = null,
                 textureKey = fwdTexKey,
@@ -811,7 +674,7 @@ internal object DirectionBoardSystem {
 
             // Opposite carriageway (-1) gantry cabinet on two-way highways: faces +tangent, shares pillars behind both cabinets
             if (revSections != null && revSections.isNotEmpty()) {
-                val revTexKey = buildTextureKey(DirectionBoardType.TYPE_B_GANTRY, GANTRY_HEADER_TEXT, revSections, null)
+                val revTexKey = buildTextureKey(DirectionBoardType.TYPE_B_GANTRY, header, revSections, null)
                 val revSpec = DirectionBoardSpec(
                     id = "dir_board_${seqId++}",
                     roadId = road.id,
@@ -837,7 +700,7 @@ internal object DirectionBoardSystem {
                     groundY = gantryGroundY,
                     pillarRadiusM = pillarRadius,
                     pillarBaseHalfWidthM = 0.28f,
-                    headerText = GANTRY_HEADER_TEXT,
+                    headerText = header,
                     rows = revSections,
                     placeName = null,
                     textureKey = revTexKey,
@@ -859,6 +722,13 @@ internal object DirectionBoardSystem {
             val trunkRoad = roadsById[bm.trunkRoadId]
 
             // 1A. Branch road approaching the junction
+            val trunk = corridors[bm.trunkRoadId] ?: continue
+            val end = corridors[bm.trunkRoadIdAfter] ?: trunk
+            val stand = BusTerminalRegistry.allTerminals().firstOrNull { it.entryRoadId == bm.branchRoadId }
+            if (BusTerminalRegistry.isTerminalExitRoad(bm.branchRoadId)) continue
+            val branch = corridors[bm.branchRoadId]
+            val branchPlace = if (stand != null) BilingualPlace(stand.malayalamName, stand.englishName)
+                else if (bm.isBranchStart) branch?.end ?: continue else branch?.start ?: continue
             if (branchRoad != null && !branchRoad.id.endsWith("_TUBE") && branchRoad.frames.size >= 2) {
                 val branchLen = branchRoad.frames.last().cumulativeDist
                 val adv = min(JUNCTION_ADVANCE_M, branchLen * 0.38f).coerceAtLeast(16f)
@@ -872,18 +742,16 @@ internal object DirectionBoardSystem {
                 val approachRightZ = -approachDirX
                 val trunkFwdDotRight = bm.tCenter.tangent.x * approachRightX + bm.tCenter.tangent.z * approachRightZ
 
-                val trunkIdForForward = bm.trunkRoadIdAfter.ifEmpty { bm.trunkRoadId }
-                val trunkFwdPlace = destinationForRoadEnd(trunkIdForForward, headingIntoRoadFromStart = true, roadsById = roadsById)
-                val trunkRevPlace = destinationForRoadEnd(bm.trunkRoadId, headingIntoRoadFromStart = false, roadsById = roadsById)
-
+                val trunkFwdPlace = end.end
+                val trunkRevPlace = trunk.start
                 val leftPlace = if (trunkFwdDotRight < 0f) trunkFwdPlace else trunkRevPlace
                 val rightPlace = if (trunkFwdDotRight < 0f) trunkRevPlace else trunkFwdPlace
 
                 val rows = buildUniqueRows(
-                    listOf(
-                        DirectionBoardRow(leftPlace, DirectionArrow.LEFT),
-                        DirectionBoardRow(rightPlace, DirectionArrow.RIGHT)
-                    )
+                    if (trunkRoad?.oneWayClockwise == true) listOf(DirectionBoardRow(trunkFwdPlace,
+                        if (trunkFwdDotRight < 0f) DirectionArrow.LEFT else DirectionArrow.RIGHT))
+                    else listOf(DirectionBoardRow(leftPlace, DirectionArrow.LEFT),
+                        DirectionBoardRow(rightPlace, DirectionArrow.RIGHT))
                 )
                 for (slideM in floatArrayOf(0f, 10f, 20f, -8f, 30f)) {
                     val candidateDist = distM - travelDir * slideM
@@ -906,25 +774,17 @@ internal object DirectionBoardSystem {
             // 1B. Trunk road approaching the junction (forward +tangent, and reverse -tangent if two-way)
             if (trunkRoad != null && !trunkRoad.id.endsWith("_TUBE") && trunkRoad.frames.size >= 2) {
                 val trunkLen = trunkRoad.frames.last().cumulativeDist
-                val branchOutX = if (bm.isBranchStart) bm.bTip.tangent.x else -bm.bTip.tangent.x
-                val branchOutZ = if (bm.isBranchStart) bm.bTip.tangent.z else -bm.bTip.tangent.z
-                val branchPlace = destinationForRoadEnd(
-                    bm.branchRoadId,
-                    headingIntoRoadFromStart = bm.isBranchStart,
-                    roadsById = roadsById
-                )
-                val trunkProf = profileForRoad(trunkRoad)
-
-                // Forward approach (+tangent)
+                // Use the throat position to handle a branch whose tip runs parallel to the trunk.
+                val branchOutX = bm.bThroat.pos.x - bm.tCenter.pos.x
+                val branchOutZ = bm.bThroat.pos.z - bm.tCenter.pos.z
                 val fwdDist = bm.tCenter.cumulativeDist - JUNCTION_ADVANCE_M
                 if (fwdDist > 12f && fwdDist < trunkLen - 12f) {
                     val branchDotRight = branchOutX * bm.tCenter.right.x + branchOutZ * bm.tCenter.right.z
                     val branchArrow = if (branchDotRight < 0f) DirectionArrow.LEFT else DirectionArrow.RIGHT
                     val rows = buildUniqueRows(
                         listOf(
-                            DirectionBoardRow(trunkProf.forwardPrimary, DirectionArrow.STRAIGHT),
-                            DirectionBoardRow(branchPlace, branchArrow),
-                            DirectionBoardRow(trunkProf.forwardSecondary, DirectionArrow.STRAIGHT)
+                            DirectionBoardRow(end.end, DirectionArrow.STRAIGHT),
+                            DirectionBoardRow(branchPlace, branchArrow)
                         )
                     )
                     for (slideM in floatArrayOf(0f, 10f, 20f, -8f, 30f)) {
@@ -955,9 +815,8 @@ internal object DirectionBoardSystem {
                         val branchArrow = if (branchDotRevRight < 0f) DirectionArrow.LEFT else DirectionArrow.RIGHT
                         val rows = buildUniqueRows(
                             listOf(
-                                DirectionBoardRow(trunkProf.reversePrimary, DirectionArrow.STRAIGHT),
-                                DirectionBoardRow(branchPlace, branchArrow),
-                                DirectionBoardRow(trunkProf.reverseSecondary, DirectionArrow.STRAIGHT)
+                                DirectionBoardRow(trunk.start, DirectionArrow.STRAIGHT),
+                                DirectionBoardRow(branchPlace, branchArrow)
                             )
                         )
                         for (slideM in floatArrayOf(0f, 10f, 20f, -8f, 30f)) {
@@ -984,89 +843,41 @@ internal object DirectionBoardSystem {
         // =====================================================================
         // PASS 2: Fixed-Interval Type B Gantries on ALL Highway Corridors
         // =====================================================================
-        for (rIdx in 0 until roads.size) {
-            val road = roads[rIdx]
-            if (road.id.endsWith("_TUBE") || road.frames.size < 2) continue
-            val prof = profileForRoad(road)
-            if (!prof.isHighwayGantryEligible) continue
-            val totalLen = road.frames.last().cumulativeDist
-            if (totalLen < 160f) continue
-
-            var d = min(140f, totalLen * 0.25f)
-            while (d <= totalLen - 90f) {
-                val fwdSections = buildGantrySections(road, prof, +1, d, totalLen)
-                val revSections = if (road.oneWayClockwise) null else buildGantrySections(road, prof, -1, d, totalLen)
-                tryAddGantryStation(road, d, fwdSections, revSections)
-                d += INTERVAL_TYPE_B_M
+        for (road in roads) {
+            val corridor = corridors[road.id] ?: continue
+            if (road.frames.size < 2) continue
+            val length = road.frames.last().cumulativeDist
+            if (length < 28f) continue
+            val ghat = road.id == "ROAD_GHAT_NH85"
+            if (ghat) {
+                // Just before the Periyar crossing and the forest ascent.
+                val greeting = BilingualPlace("മൂന്നാറിലേക്ക് സ്വാഗതം", "Welcome to Munnar")
+                for (at in 4050 downTo 3760 step 10) {
+                    if (tryAddGantryStation(road, at.toFloat(),
+                            listOf(DirectionBoardRow(greeting, DirectionArrow.STRAIGHT)), null, true)) break
+                }
+            } else if (highway(road.id) != null && length >= 160f) {
+                var d = min(140f, length * .25f)
+                while (d <= length - 90f) {
+                    tryAddGantryStation(road, d, throughRows(road.id, 1, d/length),
+                        if (road.oneWayClockwise) null else throughRows(road.id, -1, d/length))
+                    d += INTERVAL_TYPE_B_M
+                }
             }
-        }
-
-        // =====================================================================
-        // PASS 3: Fixed-Interval Type A & Type C Boards on EVERY Road in the Game
-        // =====================================================================
-        for (rIdx in 0 until roads.size) {
-            val road = roads[rIdx]
-            if (road.id.endsWith("_TUBE") || road.frames.size < 2) continue
-            val totalLen = road.frames.last().cumulativeDist
-            if (totalLen < 28f) continue
-
-            val prof = profileForRoad(road)
-            val directions = if (road.oneWayClockwise) intArrayOf(1) else intArrayOf(1, -1)
-            var boardsPlacedOnThisRoad = results.count { it.roadId == road.id }
-
-            // 3A. Fixed-interval Type A roadside direction boards
-            for (dir in directions) {
+            // Only actual junctions receive turn arrows. Reassurance signs list
+            // the next destinations in traversal order and never repeat passed towns.
+            for (dir in if (road.oneWayClockwise) intArrayOf(1) else intArrayOf(1,-1)) {
                 var d = START_END_MARGIN_M + if (dir > 0) 20f else 60f
-                var step = 0
-                while (d <= totalLen - START_END_MARGIN_M) {
-                    val rows = buildIntervalTypeARows(prof, dir, step)
-                    if (tryAddRoadsideBoard(road, d, dir, DirectionBoardType.TYPE_A_ROADSIDE, rows, null)) {
-                        boardsPlacedOnThisRoad++
-                    }
-                    d += INTERVAL_TYPE_A_M
-                    step++
+                while (d <= length - START_END_MARGIN_M) {
+                    tryAddRoadsideBoard(road, d, dir, DirectionBoardType.TYPE_A_ROADSIDE,
+                        corridor.ahead(d/length, dir), null)
+                    d += if (ghat) 1320f else if (GhatSurface.regional(road.id)) 640f else INTERVAL_TYPE_A_M
                 }
-            }
-
-            // 3B. Fixed-interval Type C bilingual place-name boards (staggered between Type A boards)
-            for (dir in directions) {
-                var d = START_END_MARGIN_M + OFFSET_TYPE_C_M + if (dir > 0) 0f else 40f
-                var step = 0
-                while (d <= totalLen - START_END_MARGIN_M) {
-                    val place = pickWaypointPlace(prof, d, totalLen, step)
-                    if (tryAddRoadsideBoard(road, d, dir, DirectionBoardType.TYPE_C_NAME, emptyList(), place)) {
-                        boardsPlacedOnThisRoad++
-                    }
-                    d += INTERVAL_TYPE_C_M
-                    step++
-                }
-            }
-
-            // 3C. Guarantee coverage for short roads / access roads (< 180m) for BOTH directions on two-way roads
-            if (boardsPlacedOnThisRoad == 0) {
-                val midDist = totalLen * 0.50f
-                val place = prof.waypoints.firstOrNull() ?: prof.forwardPrimary
-                tryAddRoadsideBoard(
-                    road = road,
-                    targetDistM = midDist,
-                    travelDir = 1,
-                    type = DirectionBoardType.TYPE_C_NAME,
-                    rows = emptyList(),
-                    placeName = place
-                )
-                if (!road.oneWayClockwise) {
-                    tryAddRoadsideBoard(
-                        road = road,
-                        targetDistM = midDist,
-                        travelDir = -1,
-                        type = DirectionBoardType.TYPE_C_NAME,
-                        rows = emptyList(),
-                        placeName = place
-                    )
+                for ((station, place) in corridor.stops) {
+                    tryAddRoadsideBoard(road, station * length, dir, DirectionBoardType.TYPE_C_NAME, emptyList(), place)
                 }
             }
         }
-
         return results
     }
 
@@ -1083,92 +894,8 @@ internal object DirectionBoardSystem {
         return out
     }
 
-    private fun buildIntervalTypeARows(prof: RoadDestinationProfile, travelDir: Int, step: Int): List<DirectionBoardRow> {
-        return if (travelDir > 0) {
-            val sideArrow = if (step % 2 == 0) DirectionArrow.LEFT else DirectionArrow.RIGHT
-            buildUniqueRows(
-                listOf(
-                    DirectionBoardRow(prof.forwardPrimary, DirectionArrow.STRAIGHT),
-                    DirectionBoardRow(prof.forwardSecondary, DirectionArrow.STRAIGHT),
-                    DirectionBoardRow(prof.forwardTertiary, sideArrow)
-                )
-            )
-        } else {
-            val sideArrow = if (step % 2 == 0) DirectionArrow.RIGHT else DirectionArrow.LEFT
-            buildUniqueRows(
-                listOf(
-                    DirectionBoardRow(prof.reversePrimary, DirectionArrow.STRAIGHT),
-                    DirectionBoardRow(prof.reverseSecondary, DirectionArrow.STRAIGHT),
-                    DirectionBoardRow(prof.reverseTertiary, sideArrow)
-                )
-            )
-        }
-    }
-
-    private fun buildGantrySections(
-        road: ThrissurOsmRoad,
-        prof: RoadDestinationProfile,
-        travelDir: Int,
-        distM: Float,
-        totalLen: Float
-    ): List<DirectionBoardRow> {
-        val wp = pickWaypointPlace(prof, distM, totalLen, 0)
-        val base = if (travelDir > 0) {
-            listOf(
-                wp,
-                prof.forwardPrimary,
-                if (road.id == "ROAD_NH544_MANNUTHY_TO_PALIYEKKARA" || road.id == "ROAD_NH66_CHAVAKKAD_TO_TRIPRAYAR") {
-                    PLACE_TOLL_PLAZA
-                } else {
-                    prof.forwardSecondary
-                },
-                prof.forwardTertiary
-            )
-        } else {
-            listOf(
-                wp,
-                prof.reversePrimary,
-                prof.reverseSecondary,
-                prof.reverseTertiary
-            )
-        }
-        val seen = HashSet<String>(4)
-        val out = ArrayList<DirectionBoardRow>(4)
-        for (p in base) {
-            if (seen.add(p.english)) {
-                out.add(DirectionBoardRow(p, DirectionArrow.STRAIGHT))
-            }
-        }
-        // Guarantee at least 3 gantry sections for authentic NH gantry look
-        val extras = listOf(PLACE_THRISSUR, PLACE_PALAKKAD, PLACE_KOCHI, PLACE_CHALAKUDY, PLACE_GURUVAYUR)
-        for (e in extras) {
-            if (out.size >= 4) break
-            if (seen.add(e.english)) {
-                out.add(DirectionBoardRow(e, DirectionArrow.STRAIGHT))
-            }
-        }
-        return out
-    }
-
-    private fun pickWaypointPlace(
-        prof: RoadDestinationProfile,
-        distM: Float,
-        totalLen: Float,
-        step: Int
-    ): BilingualPlace {
-        if (prof.waypoints.isEmpty()) return prof.forwardPrimary
-        val frac = (distM / totalLen.coerceAtLeast(1f)).coerceIn(0f, 0.999f)
-        val idx = ((frac * prof.waypoints.size).toInt() + step % 1).coerceIn(0, prof.waypoints.size - 1)
-        return prof.waypoints[idx]
-    }
-
-    /**
-     * Checks that the dedicated clear strip on `sideSign` is completely open, flat, uncovered,
-     * and wide enough to hold the entire board and both pillar bases without clipping kerbs,
-     * bridges, tunnels, bellmouths, or toll flares.
-     */
     private fun isClearStripAvailable(road: ThrissurOsmRoad, frame: RoadFrame, sideSign: Float): Boolean {
-        if (frame.pos.y > 0.24f) return false
+        if (!GhatSurface.regional(road.id) && frame.pos.y > 0.24f) return false
         val covered = if (sideSign < 0f) frame.leftEdgeCovered else frame.rightEdgeCovered
         if (covered) return false
         if (KeralaRoadMeshBuilder.isInsideTollPlazaFlare(road.id, frame.pos.z)) return false

@@ -34,9 +34,9 @@ internal object WorldBakeSerializer {
     const val FILE_STATIC_WORLD = "baked_static_world.bbsk"
     const val FILE_WORLD_SCENERY = "baked_world_scenery.bbsk"
 
-    const val VERSION_ROAD_NETWORK = 20
-    const val VERSION_STATIC_WORLD = 26
-    const val VERSION_WORLD_SCENERY = 26
+    const val VERSION_ROAD_NETWORK = 23
+    const val VERSION_STATIC_WORLD = 31
+    const val VERSION_WORLD_SCENERY = 32
 
     data class BakedRoadNetworkBundle(
         val roads: List<ThrissurOsmRoad>,
@@ -89,7 +89,7 @@ internal object WorldBakeSerializer {
     fun computeStaticWorldInputHash(context: Context?): ByteArray =
         FastAssetReader.computeAssetInputsHash(
             context = context,
-            assetPaths = listOf("thrissur_osm_roads.json", "road_types.json", "terminals.json"),
+            assetPaths = listOf("thrissur_osm_roads.json", "road_types.json", "terminals.json", GhatRelief.FILE),
             extraSalts = listOf("BBS_STATIC_WORLD_V$VERSION_STATIC_WORLD")
         )
 
@@ -101,7 +101,7 @@ internal object WorldBakeSerializer {
         }
         return FastAssetReader.computeAssetInputsHash(
             context = context,
-            assetPaths = paths,
+            assetPaths = paths + GhatRelief.FILE + GhatSettlements.FILE,
             extraSalts = listOf("BBS_WORLD_SCENERY_V$VERSION_WORLD_SCENERY")
         )
     }

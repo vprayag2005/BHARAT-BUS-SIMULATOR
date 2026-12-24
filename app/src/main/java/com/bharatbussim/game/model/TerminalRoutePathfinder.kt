@@ -43,7 +43,9 @@ object TerminalRoutePathfinder {
             return TerminalNavRoute(target.id, listOf(fromPos, target.entryPoint), d)
         }
 
-        val startNode = findNearestNode(graph.nodePos, fromPos, graph.nodePos.indices)
+        val origin = BusTerminalRegistry.findTerminalContainingPlot(fromPos.x, fromPos.z)
+        val departure = origin?.takeIf { it.id != target.id }?.let { graph.nodesByRoad[it.exitRoadId] }
+        val startNode = findNearestNode(graph.nodePos, fromPos, departure ?: graph.nodePos.indices)
         val goalNode = findNearestNode(
             graph.nodePos, target.entryPoint, graph.nodesByRoad[target.entryRoadId] ?: graph.nodePos.indices
         )
@@ -85,6 +87,8 @@ object TerminalRoutePathfinder {
             if (path.lastOrNull()?.let { hypot(it.x - target.entryPoint.x, it.z - target.entryPoint.z) > 3f } == true) {
                 path.add(target.entryPoint)
             }
+        } else if (GhatSurface.regional(target.entryRoadId) || fromPos.z < -5398f) {
+            return TerminalNavRoute(target.id, emptyList(), 0f)
         } else {
             path.add(fromPos)
             path.add(target.entryPoint)
@@ -148,8 +152,9 @@ object TerminalRoutePathfinder {
                 val trunk = nodesByRoad[junction.trunkRoadId] ?: continue
                 val branchTip = branch.elementAtOrNull(junction.bTipIdx) ?: continue
                 val trunkCenter = trunk.elementAtOrNull(junction.tCenterIdx) ?: continue
-                connect(branchTip, trunkCenter)
-                connect(trunkCenter, branchTip)
+                val gate = GhatSurface.regional(junction.branchRoadId)
+                if (!gate || !junction.isBranchStart) connect(branchTip, trunkCenter)
+                if (!gate || junction.isBranchStart) connect(trunkCenter, branchTip)
             }
             for ((fromId, toId) in ThrissurRoadRepository.getContinuationPairs()) {
                 val from = nodesByRoad[fromId] ?: continue

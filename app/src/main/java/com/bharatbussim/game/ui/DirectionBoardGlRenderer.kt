@@ -14,6 +14,7 @@ import androidx.core.content.res.ResourcesCompat
 import com.bharatbussim.game.R
 import com.bharatbussim.game.scenery.GlShaderProgramCache
 import com.bharatbussim.game.model.ThrissurOsmRoad
+import com.bharatbussim.game.scenery.CoachLights
 import com.bharatbussim.game.model.Vec3
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -43,7 +44,8 @@ import kotlin.math.sin
  *    white borders, crisp arrows, and subtle retro-reflective sheen on the highway green.
  *    Strict single-sided backface culling ensures text is ONLY visible to oncoming traffic.
  */
-internal class DirectionBoardGlRenderer {
+internal class DirectionBoardGlRenderer(private val lamps: CoachLights = CoachLights()) {
+    var hillMist = 0f
 
     companion object {
         private const val DRAW_DIST_M = 460f
@@ -133,6 +135,7 @@ internal class DirectionBoardGlRenderer {
 
             uniform highp vec3 uCamEye;
             uniform float uOvercast;
+            ${CoachLights.MIST}
 
             out vec4 fragColor;
 
@@ -151,7 +154,8 @@ internal class DirectionBoardGlRenderer {
 
                 float fogF = clamp((vCamDist - 120.0) / 360.0, 0.0, 0.78);
                 vec3 fogCol = mix(vec3(0.58, 0.72, 0.84), vec3(0.48, 0.55, 0.59), uOvercast);
-                col = mix(col, fogCol, fogF);
+                fogF = max(fogF, cloudOpacity(vCamDist));
+                col = mix(col, mix(fogCol, vec3(.715,.76,.785),uHillMist), fogF);
 
                 fragColor = vec4(col, 1.0);
             }
@@ -207,6 +211,7 @@ internal class DirectionBoardGlRenderer {
 
             uniform highp vec3 uCamEye;
             uniform float uOvercast;
+            ${CoachLights.MIST}
 
             out vec4 fragColor;
 
@@ -227,7 +232,8 @@ internal class DirectionBoardGlRenderer {
 
                 float fogF = clamp((vCamDist - 120.0) / 360.0, 0.0, 0.78);
                 vec3 fogCol = mix(vec3(0.58, 0.72, 0.84), vec3(0.48, 0.55, 0.59), uOvercast);
-                col = mix(col, fogCol, fogF);
+                fogF = max(fogF, cloudOpacity(vCamDist));
+                col = mix(col, mix(fogCol, vec3(.715,.76,.785),uHillMist), fogF);
 
                 fragColor = vec4(col, 1.0);
             }
@@ -284,6 +290,8 @@ internal class DirectionBoardGlRenderer {
             uniform sampler2D uBoardTex;
             uniform highp vec3 uCamEye;
             uniform float uOvercast;
+            ${CoachLights.MIST}
+            ${CoachLights.BEAM}
 
             out vec4 fragColor;
 
@@ -300,7 +308,8 @@ internal class DirectionBoardGlRenderer {
 
                 // Retro-reflective highway board stays bright & readable even when backlit
                 float ndl = max(dot(N, L), 0.0);
-                float retroHeadlight = pow(max(dot(N, V), 0.0), 3.0) * 0.16;
+                float retroHeadlight = pow(max(dot(N, V), 0.0), 3.0)
+                    * (.08 + headlamp(vWorldPos) * (.45 + .65 * whiteMask));
                 float lit = 0.68 + ndl * 0.36 * (1.0 - uOvercast * 0.22) + retroHeadlight;
 
                 // Subtle specular sheen + Fresnel glaze on the reflective green vinyl sheeting
@@ -314,7 +323,8 @@ internal class DirectionBoardGlRenderer {
                 // Keep text readable at mid-range by delaying haze slightly
                 float fogF = clamp((vCamDist - 150.0) / 360.0, 0.0, 0.72);
                 vec3 fogCol = mix(vec3(0.58, 0.72, 0.84), vec3(0.48, 0.55, 0.59), uOvercast);
-                col = mix(col, fogCol, fogF);
+                fogF = max(fogF, cloudOpacity(vCamDist));
+                col = mix(col, mix(fogCol, vec3(.715,.76,.785),uHillMist), fogF);
 
                 fragColor = vec4(col, 1.0);
             }
@@ -328,14 +338,18 @@ internal class DirectionBoardGlRenderer {
 
     private var pCamEye = -1; private var pCamRight = -1; private var pCamUp = -1; private var pCamFwd = -1
     private var pProjX = -1; private var pProjY = -1; private var pDepthA = -1; private var pDepthB = -1
+    private var pHillMist = -1
     private var pOvercast = -1
 
     private var mCamEye = -1; private var mCamRight = -1; private var mCamUp = -1; private var mCamFwd = -1
     private var mProjX = -1; private var mProjY = -1; private var mDepthA = -1; private var mDepthB = -1
+    private var mHillMist = -1
     private var mOvercast = -1
 
     private var fCamEye = -1; private var fCamRight = -1; private var fCamUp = -1; private var fCamFwd = -1
     private var fProjX = -1; private var fProjY = -1; private var fDepthA = -1; private var fDepthB = -1
+    private var fBeam = -1
+    private var fHillMist = -1
     private var fOvercast = -1; private var fTex = -1
 
     // ---- Shared Mesh & Streaming VBOs ----
@@ -417,6 +431,7 @@ internal class DirectionBoardGlRenderer {
         pProjY = GLES30.glGetUniformLocation(pillarProg, "uProjScaleY")
         pDepthA = GLES30.glGetUniformLocation(pillarProg, "uDepthA")
         pDepthB = GLES30.glGetUniformLocation(pillarProg, "uDepthB")
+        pHillMist = GLES30.glGetUniformLocation(pillarProg, "uHillMist")
         pOvercast = GLES30.glGetUniformLocation(pillarProg, "uOvercast")
 
         mCamEye = GLES30.glGetUniformLocation(metalBackProg, "uCamEye")
@@ -427,6 +442,7 @@ internal class DirectionBoardGlRenderer {
         mProjY = GLES30.glGetUniformLocation(metalBackProg, "uProjScaleY")
         mDepthA = GLES30.glGetUniformLocation(metalBackProg, "uDepthA")
         mDepthB = GLES30.glGetUniformLocation(metalBackProg, "uDepthB")
+        mHillMist = GLES30.glGetUniformLocation(metalBackProg, "uHillMist")
         mOvercast = GLES30.glGetUniformLocation(metalBackProg, "uOvercast")
 
         fCamEye = GLES30.glGetUniformLocation(frontProg, "uCamEye")
@@ -437,6 +453,8 @@ internal class DirectionBoardGlRenderer {
         fProjY = GLES30.glGetUniformLocation(frontProg, "uProjScaleY")
         fDepthA = GLES30.glGetUniformLocation(frontProg, "uDepthA")
         fDepthB = GLES30.glGetUniformLocation(frontProg, "uDepthB")
+        fBeam = GLES30.glGetUniformLocation(frontProg, "uBeam[0]")
+        fHillMist = GLES30.glGetUniformLocation(frontProg, "uHillMist")
         fOvercast = GLES30.glGetUniformLocation(frontProg, "uOvercast")
         fTex = GLES30.glGetUniformLocation(frontProg, "uBoardTex")
 
@@ -561,6 +579,8 @@ internal class DirectionBoardGlRenderer {
             val b = visibleBoards[i]
             if (!b.emitPillars) continue
 
+            // Socket the uprights below the sloping shoulder behind the parapet.
+            val footY = if (b.roadId == "ROAD_GHAT_NH85") b.groundY - 1.6f else b.groundY
             // Galvanized matte grey metal tone
             val pr = 0.64f
             val pg = 0.67f
@@ -569,15 +589,15 @@ internal class DirectionBoardGlRenderer {
             if (b.type == DirectionBoardType.TYPE_B_GANTRY) {
                 // Gantry pillars stand cleanly at the exact clear-strip centerline BEHIND both back-to-back cabinets
                 val topY = b.centerY + b.heightM * 0.40f
-                val pillarHeight = (topY - b.groundY).coerceAtLeast(3.5f)
+                val pillarHeight = (topY - footY).coerceAtLeast(3.5f)
                 val baseScale = (b.pillarBaseHalfWidthM / b.pillarRadiusM).coerceIn(1.5f, 2.2f)
                 val p1x = b.pillar1X
                 val p1z = b.pillar1Z
                 val p2x = b.pillar2X
                 val p2z = b.pillar2Z
 
-                pushInstance(p1x, b.groundY, p1z, b.pillarRadiusM, 0f, 1f, 0f, pillarHeight, pr, pg, pb, baseScale)
-                pushInstance(p2x, b.groundY, p2z, b.pillarRadiusM, 0f, 1f, 0f, pillarHeight, pr, pg, pb, baseScale)
+                pushInstance(p1x, footY, p1z, b.pillarRadiusM, 0f, 1f, 0f, pillarHeight, pr, pg, pb, baseScale)
+                pushInstance(p2x, footY, p2z, b.pillarRadiusM, 0f, 1f, 0f, pillarHeight, pr, pg, pb, baseScale)
 
                 // Top & bottom horizontal steel gantry truss rails tucked cleanly behind the boards
                 val dx = p2x - p1x
@@ -601,7 +621,7 @@ internal class DirectionBoardGlRenderer {
                 val rearGapM = 0.045f
                 val backShift = -(b.depthM + b.pillarRadiusM + rearGapM)
                 val topY = b.centerY + b.heightM * 0.36f
-                val pillarHeight = (topY - b.groundY).coerceAtLeast(1.2f)
+                val pillarHeight = (topY - footY).coerceAtLeast(1.2f)
                 val baseScale = (b.pillarBaseHalfWidthM / b.pillarRadiusM).coerceIn(1.8f, 2.8f)
 
                 val p1x = b.pillar1X + b.faceNormalX * backShift
@@ -610,8 +630,8 @@ internal class DirectionBoardGlRenderer {
                 val p2z = b.pillar2Z + b.faceNormalZ * backShift
 
                 // Perfectly vertical grey metal pillars with compact ground base plate
-                pushInstance(p1x, b.groundY, p1z, b.pillarRadiusM, 0f, 1f, 0f, pillarHeight, pr, pg, pb, baseScale)
-                pushInstance(p2x, b.groundY, p2z, b.pillarRadiusM, 0f, 1f, 0f, pillarHeight, pr, pg, pb, baseScale)
+                pushInstance(p1x, footY, p1z, b.pillarRadiusM, 0f, 1f, 0f, pillarHeight, pr, pg, pb, baseScale)
+                pushInstance(p2x, footY, p2z, b.pillarRadiusM, 0f, 1f, 0f, pillarHeight, pr, pg, pb, baseScale)
 
                 // Clean rear mounting brackets connecting each rear pillar forward to the metal back plate (-depthM)
                 val bracketLen = b.pillarRadiusM + rearGapM + 0.01f
@@ -639,6 +659,7 @@ internal class DirectionBoardGlRenderer {
         GLES30.glUniform1f(pProjY, projScaleY)
         GLES30.glUniform1f(pDepthA, depthA)
         GLES30.glUniform1f(pDepthB, depthB)
+        GLES30.glUniform1f(pHillMist, hillMist)
         GLES30.glUniform1f(pOvercast, overcastBlend)
 
         GLES30.glDisable(GLES30.GL_CULL_FACE)
@@ -811,6 +832,7 @@ internal class DirectionBoardGlRenderer {
         GLES30.glUniform1f(mProjY, projScaleY)
         GLES30.glUniform1f(mDepthA, depthA)
         GLES30.glUniform1f(mDepthB, depthB)
+        GLES30.glUniform1f(mHillMist, hillMist)
         GLES30.glUniform1f(mOvercast, overcastBlend)
 
         GLES30.glDisable(GLES30.GL_CULL_FACE)
@@ -882,6 +904,8 @@ internal class DirectionBoardGlRenderer {
         GLES30.glUniform1f(fProjY, projScaleY)
         GLES30.glUniform1f(fDepthA, depthA)
         GLES30.glUniform1f(fDepthB, depthB)
+        lamps.bind(fBeam)
+        GLES30.glUniform1f(fHillMist, hillMist)
         GLES30.glUniform1f(fOvercast, overcastBlend)
         GLES30.glUniform1i(fTex, 0)
 
@@ -1131,9 +1155,7 @@ internal class DirectionBoardGlRenderer {
 
         drawHighwayGreenBaseWithRoundedBorder(c, w, h, borderInset = 22f, borderWidth = 18f, cornerRadius = 42f)
 
-        val rows = spec.rows.ifEmpty {
-            listOf(DirectionBoardRow(BilingualPlace("തൃശ്ശൂർ", "Thrissur"), DirectionArrow.STRAIGHT))
-        }
+        val rows = spec.rows
         val innerLeft = 58f
         val innerRight = w - 58f
         val innerTop = 44f
@@ -1198,7 +1220,7 @@ internal class DirectionBoardGlRenderer {
     /**
      * Type B (Reference Image 2):
      * Full-width highway overhead gantry.
-     * Top centered header: "NATIONAL HIGHWAY - 47".
+     * Top centered header: "NATIONAL HIGHWAY".
      * Sections separated by crisp vertical white dividers.
      * Each section: bold white UP arrow on left + Malayalam (top) + English (below).
      * Strictly ZERO km/distance numbers, ZERO Hindi.
@@ -1229,14 +1251,8 @@ internal class DirectionBoardGlRenderer {
         }
         c.drawLine(38f, 108f, w - 38f, 108f, divPaint)
 
-        val sections = spec.rows.ifEmpty {
-            listOf(
-                DirectionBoardRow(BilingualPlace("തൃശ്ശൂർ", "Thrissur"), DirectionArrow.STRAIGHT),
-                DirectionBoardRow(BilingualPlace("പാലക്കാട്", "Palakkad"), DirectionArrow.STRAIGHT),
-                DirectionBoardRow(BilingualPlace("കൊച്ചി", "Kochi"), DirectionArrow.STRAIGHT)
-            )
-        }
-        val count = sections.size.coerceIn(2, 4)
+        val sections = spec.rows
+        val count = sections.size.coerceIn(1, 4)
         val innerLeft = 36f
         val innerRight = w - 36f
         val colW = (innerRight - innerLeft) / count
@@ -1269,14 +1285,14 @@ internal class DirectionBoardGlRenderer {
             }
 
             val arrowCx = x0 + 68f
-            drawCrispHighwayArrow(c, arrowCx, secMidY, 152f, DirectionArrow.STRAIGHT, arrowPaint)
+            drawCrispHighwayArrow(c, arrowCx, secMidY, 152f, sec.arrow, arrowPaint)
 
             val textLeft = x0 + 130f
             val maxTextW = (colW - 150f).coerceAtLeast(130f)
             val engUpper = sec.place.english.uppercase()
 
-            mlPaint.textSize = fitTextSize(mlPaint, sec.place.malayalam, 70f, 36f, maxTextW)
-            enPaint.textSize = fitTextSize(enPaint, engUpper, 62f, 34f, maxTextW)
+            mlPaint.textSize = fitTextSize(mlPaint, sec.place.malayalam, if (count == 1) 125f else 70f, 36f, maxTextW)
+            enPaint.textSize = fitTextSize(enPaint, engUpper, if (count == 1) 106f else 62f, 34f, maxTextW)
 
             c.drawText(sec.place.malayalam, textLeft, secTop + (secBottom - secTop) * 0.40f, mlPaint)
             c.drawText(engUpper, textLeft, secTop + (secBottom - secTop) * 0.78f, enPaint)
@@ -1299,7 +1315,7 @@ internal class DirectionBoardGlRenderer {
 
         drawHighwayGreenBaseWithRoundedBorder(c, w, h, borderInset = 22f, borderWidth = 16f, cornerRadius = 34f)
 
-        val place = spec.placeName ?: BilingualPlace("തൃശ്ശൂർ", "Thrissur")
+        val place = requireNotNull(spec.placeName)
         val maxTextW = w - 120f
 
         val mlPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {

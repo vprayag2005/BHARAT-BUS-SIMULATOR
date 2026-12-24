@@ -111,7 +111,7 @@ class BusTerminalsValidationTest {
 
     @Test
     fun validate_allSevenTerminalsMetadataBilingualNamesAndPlots() {
-        assertEquals("Expected exactly 7 bus terminals", 7, terminals.size)
+        assertEquals("Expected exactly 9 bus terminals", 9, terminals.size)
         val expectedIds = setOf(
             BusTerminalRegistry.ID_TRIPRAYAR,
             BusTerminalRegistry.ID_CHAVAKKAD,
@@ -119,7 +119,9 @@ class BusTerminalsValidationTest {
             BusTerminalRegistry.ID_GURUVAYUR,
             BusTerminalRegistry.ID_SAKTHAN,
             BusTerminalRegistry.ID_VADAKKE,
-            BusTerminalRegistry.ID_SHORANUR
+            BusTerminalRegistry.ID_SHORANUR,
+            BusTerminalRegistry.ID_ANGAMALY,
+            BusTerminalRegistry.ID_MUNNAR
         )
         assertEquals(expectedIds, terminals.map { it.id }.toSet())
 
@@ -151,12 +153,12 @@ class BusTerminalsValidationTest {
     @Test
     fun validate_pairwiseVisualDistinctnessAcrossAllSevenTerminals() {
         val sigs = BusTerminalsWorldProvider.getVisualSignatures()
-        assertEquals("Expected visual signatures for all 7 terminals", 7, sigs.size)
+        assertEquals("Expected visual signatures for all 9 terminals", 9, sigs.size)
         val list = sigs.values.toList()
 
         // All 7 roof types and palettes must be unique
-        assertEquals("All 7 terminals must have distinct roof types", 7, list.map { it.roofType }.toSet().size)
-        assertEquals("All 7 terminals must have distinct palettes", 7, list.map { it.paletteId }.toSet().size)
+        assertEquals("All 9 terminals must have distinct roof types", 9, list.map { it.roofType }.toSet().size)
+        assertEquals("All 9 terminals must have distinct palettes", 9, list.map { it.paletteId }.toSet().size)
 
         // All 21 pairs must share zero unique architecture models and zero unique sign layers
         for (i in list.indices) {
@@ -419,6 +421,13 @@ class BusTerminalsValidationTest {
                 val z = vertices[i + 2]
                 if (!wellInside(x, z)) continue
                 val mat = kotlin.math.floor((vertices[i + 11] + 0.5f) / 16f).toInt()
+                // The ghat terrain shares the road VBO. Check the substrate in 3D
+                // while retaining the exclusion for pavement and every other surface.
+                if (mat == GhatRelief.MAT_GROUND && terminal.entryRoadId.startsWith("ROAD_GHAT_")) {
+                    val clearance = minOf(terminal.entryPoint.y, terminal.exitPoint.y) - vertices[i + 1]
+                    assertTrue("${terminal.id}: terrain must stay below the entire apron", clearance >= .1f)
+                    continue
+                }
                 if (mat == KeralaRoadMeshBuilder.MAT_TERMINAL_THRESHOLD) {
                     var inGateTransition = false
                     val point = Vec3(x, vertices[i + 1], z)

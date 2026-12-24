@@ -24,7 +24,9 @@ import kotlin.math.sqrt
  *   cubemap reflection, and Cascaded Shadow Map reception) WITHOUT modifying a single road vertex,
  *   lane, OSM coordinate, or collider!
  */
-internal class KeralaEnvironmentGlSystem {
+internal class KeralaEnvironmentGlSystem(private val lamps: CoachLights = CoachLights()) {
+    var hillMist = 0f
+
 
     companion object {
         private const val TAG = "KeralaEnvGL"
@@ -86,7 +88,7 @@ void main() {
     float mieWide = pow(sunCos, 4.0) * 0.20 + pow(sunCos, 16.0) * 0.24;
     float mieTight = pow(sunCos, 64.0) * 0.62;
     float sunDisc = smoothstep(0.9988, 0.9996, sunCos) * 2.4;
-    sky += vec3(1.02, 0.92, 0.74) * (mieWide + mieTight + sunDisc) * (1.0 - uOvercast * 0.84);
+    sky += vec3(1.02, 0.92, 0.74) * (mieWide + mieTight + sunDisc) * (1.0 - smoothstep(0.0, .85, uOvercast));
 
     // Lean 4-tap drifting Kerala monsoon cumulus + wispy cirrus (75% fewer texture taps!)
     if (ray.y > 0.015) {
@@ -146,6 +148,7 @@ void main() {
     float belowMask = 1.0 - smoothstep(-0.08, 0.0, ray.y);
     sky = mix(sky, vec3(0.24, 0.38, 0.20), belowMask * step(ray.y, 0.0));
 
+    sky = mix(sky, horizonCol, uOvercast * (1.0 - smoothstep(.02,.34,ray.y)) * .72);
     fragColor = vec4(sky, 1.0);
 }
 """
@@ -258,6 +261,9 @@ float minDistToRoadCorridorSpine(vec2 wp) {
 
 // Deterministic world-space Kerala elevation matching KeralaGroundHeightSampler.sampleTerrainY identically
 float computeKeralaTerrainY(vec2 wp) {
+    // Match KeralaGroundHeightSampler. Fade before the weld, including coarse grid cells.
+    float legacy = 1.0 - smoothstep(1750.0, 2250.0, wp.x) * (1.0 - smoothstep(-5100.0, -4650.0, wp.y));
+    if (legacy == 0.0) return -0.12;
     float distFromCenter = length(wp);
     float eastHillMask = smoothstep(1850.0, 3100.0, wp.x) * smoothstep(150.0, 1250.0, wp.y);
     float northMidland = smoothstep(850.0, 2200.0, wp.y) * smoothstep(260.0, 700.0, abs(wp.x - 100.0));
@@ -272,7 +278,7 @@ float computeKeralaTerrainY(vec2 wp) {
     float mound = (sin(wp.x * 0.0040 + 0.4) * cos(wp.y * 0.0036 - 0.2) * 0.5 + 0.5) * 20.0
                 + (sin(wp.x * 0.0115 + wp.y * 0.0088) * 0.5 + 0.5) * 7.5
                 + (cos(wp.x * 0.023 - wp.y * 0.019) * 0.5 + 0.5) * 2.4;
-    return -0.12 + mound * safeMask * corridorClear * smoothstep(220.0, 480.0, distFromCenter);
+    return -0.12 + legacy * mound * safeMask * corridorClear * smoothstep(220.0, 480.0, distFromCenter);
 }
 
 void main() {
@@ -316,6 +322,8 @@ uniform highp vec3 uCamEye;
 uniform vec3 uSunDir;
 uniform float uOvercast;
 uniform float uFogFar;
+${CoachLights.MIST}
+${CoachLights.BEAM}
 
 in highp vec3 vWorldPos;
 in highp float vDist;
@@ -436,7 +444,11 @@ void main() {
     vec3 horizonCol = mix(vec3(0.74, 0.83, 0.88), vec3(0.71, 0.75, 0.79), uOvercast);
     float fogT = clamp((float(vDist) - 125.0) / max(uFogFar - 125.0, 300.0), 0.0, 1.0);
     float fog = 1.0 - exp(-fogT * fogT * 2.45);
-    fragColor = vec4(mix(lit, horizonCol, clamp(fog, 0.0, 0.94)), 1.0);
+    float cloud = cloudOpacity(float(vDist));
+    lit *= 1.0 - .19*uHillMist;
+    lit += lightSurface(vWorldPos, N, albedo, 1.0);
+    horizonCol = mix(horizonCol, vec3(.715,.76,.785), uHillMist);
+    fragColor = vec4(mix(lit, horizonCol, max(clamp(fog, 0.0, 0.94), cloud)), 1.0);
 }
 """
 
@@ -499,7 +511,10 @@ uniform highp vec3 uCamEye;
 uniform vec3 uSunDir;
 uniform float uOvercast;
 uniform float uFogFar;
+${CoachLights.MIST}
+${CoachLights.BEAM}
 uniform float uWetSheen;
+uniform highp float uFlowTime;
 
 in highp vec3 vWorldPos;
 in vec3 vNormal;
@@ -570,6 +585,16 @@ void main() {
             0.0,
             (texA.g - 0.5) * 0.06
         );
+        if (matId == 0 && wp.y < -5398.0 && wp.x > 2500.0) {
+            float across = abs(vRoadUv.x);
+            float shoulder = smoothstep(0.78, 1.0, across + 0.07 * (nFine.r - 0.5));
+            float polish = 1.0 - smoothstep(0.055, 0.18, abs(abs(across - 0.5) - 0.21));
+            float grain = 0.84 + 0.27 * texA.g + 0.18 * (texB.r - 0.5);
+            albedo = mix(vec3(0.142,0.148,0.149), vec3(0.098,0.103,0.105), polish * 0.67) * grain;
+            albedo = mix(albedo, vec3(0.28,0.205,0.139), shoulder * nMacro.r * 0.63);
+            roughness = 0.89 - polish * 0.16;
+            bump *= 2.2;
+        }
         if (matId == 11) {
             // Blend from roadway black asphalt into a clean concrete terminal apron inside the gate.
             asphaltMask = 0.0;
@@ -716,6 +741,97 @@ void main() {
         float wear = smoothstep(0.58, 0.88, nFine.r * nMicro.b) * 0.35;
         albedo = mix(vColor, vec3(0.18, 0.19, 0.20), wear);
         roughness = 0.68;
+    } else if (matId == 13 || matId == 14) {
+        // Warp different scales independently to break up repeating ground tiles.
+        highp vec2 hill = mat2(0.8,0.6,-0.6,0.8) * wp;
+        vec3 patchNoise = texture(uAsphaltTex, hill * 0.0032).rgb;
+        vec3 fern = texture(uAsphaltTex, hill * 0.032 + patchNoise.rg * 0.035).rgb;
+        float cover = clamp(0.47 + (patchNoise.b-0.5)*1.15 + (fern.r-0.5)*0.68,0.0,1.0);
+        float fleck = nFine.g * 0.58 + nMicro.r * 0.42;
+        float cliff = smoothstep(0.11,0.38,1.0-vNormal.y + (fern.b-0.5)*0.14);
+        vec3 undergrowth = mix(vec3(0.046,0.101,0.063),vec3(0.168,0.249,0.089),cover);
+        vec3 outcrop = mix(vec3(0.116,0.103,0.079),vec3(0.32,0.277,0.217),fern.g);
+        albedo = mix(undergrowth,outcrop,cliff);
+        if (matId == 14) {
+            // Terraces follow the same contour interval as the close-up hedges.
+            highp float row = vWorldPos.y / 1.15 + (fern.r - 0.5) * 0.39 + (patchNoise.g-0.5)*0.28;
+            float crest = abs(fract(row + 0.5) - 0.5);
+            float leaf = 1.0 - smoothstep(0.08,0.48,crest);
+            leaf = mix(leaf,0.68,smoothstep(0.17,0.48,fwidth(row)));
+            vec3 tips = mix(vec3(0.061,0.143,0.053),vec3(0.182,0.284,0.079),cover);
+            albedo = mix(vec3(0.058,0.098,0.043),tips,leaf);
+        }
+        albedo *= 0.83 + 0.32 * fern.b + (fleck - 0.5) * detailFade * 0.34;
+        bump = vec3(nFine.r-0.5,0.0,nFine.g-0.5) * 0.33;
+        roughness = 0.95;
+    } else if (matId == 15) {
+        // Staggered rough stone courses, with damp joints and a lighter coping.
+        highp float along = abs(vNormal.x) > abs(vNormal.z) ? wp.y : wp.x;
+        highp float course = vWorldPos.y * 3.6 + (nFine.g-0.5)*0.08;
+        highp vec2 block = vec2(along * 1.63 + mod(floor(course),2.0)*0.5,course);
+        vec2 edge = abs(fract(block)-0.5);
+        float joint = smoothstep(0.415,0.493,max(edge.x,edge.y));
+        float shade = texture(uSplatAtlas, floor(block)*0.043).r;
+        vec3 rock = mix(vec3(0.13,0.13,0.118),vec3(0.32,0.286,0.239),shade);
+        rock = mix(rock,vec3(0.088,0.116,0.047),smoothstep(0.55,0.76,nMacro.g*0.6+nFine.b*0.4));
+        albedo = mix(rock,vec3(0.39,0.38,0.32),step(0.88,vNormal.y));
+        albedo *= (0.79+nMicro.g*0.38)*(1.0-joint*0.48*detailFade);
+        roughness = 0.91;
+    } else if (matId == 16) {
+        albedo = mix(vec3(0.114,0.098,0.079),vec3(0.323,0.264,0.185),nFine.b);
+        albedo *= 0.69 + 0.58*nMicro.g;
+        roughness = 0.94;
+    } else if (matId == 17) {
+        // Counter-moving ripples break up the reflection of the cloud deck.
+        highp vec2 river = mat2(.8,.6,-.6,.8)*wp;
+        vec2 a = texture(uAsphaltTex,river*vec2(.052,.17)+uFlowTime*vec2(.014,.024)).rg;
+        vec2 b = texture(uAsphaltTex,river*vec2(.12,.065)-uFlowTime*vec2(.019,.007)).gr;
+        vec2 ripple = (a+b-1.0)*.32;
+        bump = vec3(ripple.x,0.0,ripple.y);
+        albedo = mix(vec3(.022,.086,.082),vec3(.105,.216,.174),a.r*.55+b.g*.45);
+        roughness = .23;
+        specScale = .24;
+        wetFactor = .85;
+    } else if (matId == 18 || matId == 19) {
+        // Cross-stream axes and crest levels of the two baked escarpments.
+        bool west = wp.x < 15200.0;
+        highp vec2 across = west ? vec2(.893,-.450) : vec2(-.821,-.571);
+        highp vec2 local = wp - (west ? vec2(14920.,-10406.) : vec2(15440.,-10776.));
+        highp float drop = max(.0,(west ? 163.3 : 192.0) - vWorldPos.y);
+        // Inverse travel time for a stream accelerating down a rough slope.
+        // Constant texture phase moves down the face, stretching as it falls.
+        highp float travel = (sqrt(6.25 + 7.2*drop) - 2.5) / 3.6;
+        highp float phase = travel - uFlowTime;
+        highp float crossFlow = dot(local,across);
+        float eddy = texture(uAsphaltTex,vec2(crossFlow*.09,drop*.055-uFlowTime*.065)).b - .5;
+        crossFlow += eddy*.48;
+        float surge = texture(uAsphaltTex,vec2(crossFlow*.10,phase*.42)).b;
+        float ribbons = texture(uAsphaltTex,vec2(crossFlow*.18,phase*.086)).r;
+        float beads = texture(uAsphaltTex,vec2(crossFlow*.17,phase*.096+travel*.024)).g;
+        float air = smoothstep(.24,.74,.45*surge+.39*ribbons+.16*beads);
+        float impact = smoothstep(.27,.76,beads*.42+surge*.58);
+        float pool = smoothstep((west ? 30.0 : 38.0)+eddy*3.0,west ? 35.0 : 43.0,drop);
+        float froth = matId == 19 ? .53+.46*impact : mix(air,.54+.46*impact,pool);
+        albedo = mix(vec3(.135,.264,.285),vec3(.94,.985,.99),froth);
+        albedo += (beads-.5)*.22;
+        bump = vec3(ribbons-.5,.0,beads-.5)*.24;
+        roughness = .56;
+        specScale = .08;
+    } else if (matId == 12) {
+        // Project vertically on escarpments and piers to avoid stretching the ground UVs.
+        highp vec2 stoneUv = abs(vNormal.x) > abs(vNormal.z) ? vWorldPos.zy : vWorldPos.xy;
+        vec3 rock = texture(uAsphaltTex, stoneUv*.17).rgb;
+        float wall = 1.0 - smoothstep(.28,.78,abs(vNormal.y));
+        albedo = vColor * mix(0.55 + nMacro.g*.36 + nFine.r*.43, .52 + rock.r*.87, wall);
+        bump = vec3(rock.g-.5,rock.r-.5,rock.b-.5)*wall*.40;
+        if (vColor.g > vColor.r * 1.14 && vColor.b < 0.3) {
+            vec3 shoots = texture(uAsphaltTex, wp*.21 + vWorldPos.y*.14).rgb;
+            float tuft = smoothstep(.29,.71,shoots.r*.54 + shoots.g*.46);
+            albedo = mix(vec3(.041,.099,.039),vec3(.172,.277,.067),tuft) *
+                     (0.63 + 0.37*abs(vNormal.y)) * (0.79 + 0.36*nMacro.g);
+            bump = vec3(shoots.r-.5,0.0,shoots.g-.5)*.64;
+        }
+        roughness = 0.87;
     } else if (matId == 8) {
         float jx = 1.0 - smoothstep(0.0, 0.018, abs(fract(wp.x * 0.22) - 0.5));
         float jz = 1.0 - smoothstep(0.0, 0.018, abs(fract(wp.y * 0.22) - 0.5));
@@ -758,12 +874,25 @@ void main() {
     float reflStrength = (1.0 - asphaltMask) * clamp((1.0 - roughness) * fresnel * 0.34 + wetFactor * (0.10 + 0.32 * fresnel), 0.0, 0.42);
 
     vec3 lit = albedo * (envAmbient + sunCol * ndl * shadow) + sunCol * sunSpec;
+    // Cloudy skylight softens cast shadows and water highlights without emission.
+    vec3 diffuseSky = albedo * vec3(.68,.73,.76) * (.86 + .14*N.y);
+    lit = mix(lit, diffuseSky, uHillMist * .66);
+    envRefl = mix(envRefl, vec3(.56,.64,.68), uHillMist);
     lit = mix(lit, envRefl * 0.85, reflStrength);
 
     vec3 horizonCol = mix(vec3(0.76, 0.85, 0.89), vec3(0.72, 0.76, 0.79), uOvercast);
     float fogT = clamp((float(vDist) - 110.0) / max(uFogFar - 110.0, 280.0), 0.0, 1.0);
     float fog = 1.0 - exp(-fogT * fogT * 2.85);
-    fragColor = vec4(mix(lit, horizonCol, clamp(fog, 0.0, 0.95)), 1.0);
+    float cloud = cloudOpacity(float(vDist));
+    // Aerated water scatters skylight in all directions. Hard per-triangle
+    // lighting here made each rock ledge look like a separate shelf of water.
+    if (matId == 18 || matId == 19) {
+        lit = mix(lit, albedo * vec3(.88,.936,.96) * (.9+.1*shadow), .90);
+    }
+    lit *= 1.0 - .19*uHillMist;
+    lit += lightSurface(vWorldPos, N, albedo, matId == 1 ? 1.52 : 1.0);
+    horizonCol = mix(horizonCol, vec3(.715,.76,.785), uHillMist);
+    fragColor = vec4(mix(lit, horizonCol, max(clamp(fog, 0.0, 0.95), cloud)), 1.0);
 }
 """
     }
@@ -809,6 +938,8 @@ void main() {
     private var uTerCascades = -1
     private var uTerSunDir = -1
     private var uTerOvercast = -1
+    private var uTerBeam = -1
+    private var uTerHillMist = -1
     private var uTerFogFar = -1
 
     // Road PBR uniforms
@@ -825,6 +956,10 @@ void main() {
     private var uRoadCascades = -1
     private var uRoadSunDir = -1
     private var uRoadOvercast = -1
+    private var uRoadBeam = -1
+    private var uRoadHillMist = -1
+    var flowTime = 0f
+    private var uFlowTime = -1
     private var uRoadFogFar = -1
     private var uRoadWetSheen = -1
 
@@ -884,6 +1019,8 @@ void main() {
             uTerCascades = GLES30.glGetUniformLocation(terrainProg, "uActiveCascades")
             uTerSunDir = GLES30.glGetUniformLocation(terrainProg, "uSunDir")
             uTerOvercast = GLES30.glGetUniformLocation(terrainProg, "uOvercast")
+            uTerBeam = GLES30.glGetUniformLocation(terrainProg, "uBeam[0]")
+            uTerHillMist = GLES30.glGetUniformLocation(terrainProg, "uHillMist")
             uTerFogFar = GLES30.glGetUniformLocation(terrainProg, "uFogFar")
         }
         if (roadPbrProg != 0) {
@@ -900,6 +1037,9 @@ void main() {
             uRoadCascades = GLES30.glGetUniformLocation(roadPbrProg, "uActiveCascades")
             uRoadSunDir = GLES30.glGetUniformLocation(roadPbrProg, "uSunDir")
             uRoadOvercast = GLES30.glGetUniformLocation(roadPbrProg, "uOvercast")
+            uRoadBeam = GLES30.glGetUniformLocation(roadPbrProg, "uBeam[0]")
+            uRoadHillMist = GLES30.glGetUniformLocation(roadPbrProg, "uHillMist")
+            uFlowTime = GLES30.glGetUniformLocation(roadPbrProg, "uFlowTime")
             uRoadFogFar = GLES30.glGetUniformLocation(roadPbrProg, "uFogFar")
             uRoadWetSheen = GLES30.glGetUniformLocation(roadPbrProg, "uWetSheen")
         }
@@ -1283,6 +1423,8 @@ void main() {
         val s = KeralaPostProcessGlPipeline.SUN_DIR
         GLES30.glUniform3f(uTerSunDir, s[0], s[1], s[2])
         GLES30.glUniform1f(uTerOvercast, overcastBlend)
+        lamps.bind(uTerBeam)
+        GLES30.glUniform1f(uTerHillMist, hillMist)
         GLES30.glUniform1f(uTerFogFar, quality.farClipM * 0.92f)
         GLES30.glUniform1i(uTerCascades, postFx.activeShadowCascades)
         if (postFx.activeShadowCascades > 0 && uTerShadowMats >= 0) {
@@ -1343,6 +1485,9 @@ void main() {
         val s = KeralaPostProcessGlPipeline.SUN_DIR
         GLES30.glUniform3f(uRoadSunDir, s[0], s[1], s[2])
         GLES30.glUniform1f(uRoadOvercast, overcastBlend)
+        lamps.bind(uRoadBeam)
+        GLES30.glUniform1f(uRoadHillMist, hillMist)
+        GLES30.glUniform1f(uFlowTime, flowTime)
         GLES30.glUniform1f(uRoadFogFar, quality.farClipM * 0.92f)
         val wetAmount = if (quality.enableWetAsphaltSheen) (0.35f + overcastBlend * 0.65f).coerceIn(0f, 1f) else 0.0f
         GLES30.glUniform1f(uRoadWetSheen, wetAmount)

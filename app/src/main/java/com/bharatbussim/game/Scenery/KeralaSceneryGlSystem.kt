@@ -40,8 +40,11 @@ import kotlin.math.sqrt
  * - Strictly GLES 3.00 compliant, precompiled shaders, zero per-frame heap allocations.
  */
 internal class KeralaSceneryGlSystem(
-    @Volatile private var contentProvider: SceneryContentProvider = EmptyCleanSlateSceneryProvider
+    @Volatile private var contentProvider: SceneryContentProvider = EmptyCleanSlateSceneryProvider,
+    private val lamps: CoachLights = CoachLights()
 ) {
+    var hillMist = 0f
+
 
     companion object {
         private const val TAG = "KeralaSceneryGL"
@@ -264,6 +267,8 @@ uniform int uActiveCascades;
 uniform vec3 uSunDir;
 uniform float uOvercast;
 uniform float uFogFar;
+${CoachLights.MIST}
+${CoachLights.BEAM}
 uniform float uLodDebugEnabled;
 uniform float uSolidDebugMode;
 
@@ -397,7 +402,11 @@ void main() {
     vec3 horizonCol = mix(vec3(0.69, 0.78, 0.85), vec3(0.69, 0.73, 0.77), uOvercast);
     float fogT = clamp((vDist - 85.0) / max(uFogFar - 85.0, 240.0), 0.0, 1.0);
     float fog = 1.0 - exp(-fogT * fogT * 2.20);
-    fragColor = vec4(mix(lit, horizonCol, clamp(fog, 0.0, 0.90)), 1.0);
+    float cloud = cloudOpacity(float(vDist));
+    lit *= 1.0 - .19*uHillMist;
+    lit += lightSurface(vWorldPos, N, albedo, 1.0);
+    horizonCol = mix(horizonCol, vec3(.715,.76,.785), uHillMist);
+    fragColor = vec4(mix(lit, horizonCol, max(clamp(fog, 0.0, 0.90), cloud)), 1.0);
 }
 """
 
@@ -418,6 +427,8 @@ uniform int uActiveCascades;
 uniform vec3 uSunDir;
 uniform float uOvercast;
 uniform float uFogFar;
+${CoachLights.MIST}
+${CoachLights.BEAM}
 uniform float uLodDebugEnabled;
 uniform highp float uDrawIsImpostor;
 uniform float uDrawIsTree;
@@ -540,7 +551,11 @@ void main() {
     vec3 horizonCol = mix(vec3(0.74, 0.83, 0.88), vec3(0.71, 0.75, 0.79), uOvercast);
     float fogT = clamp((vDist - 125.0) / max(uFogFar - 125.0, 300.0), 0.0, 1.0);
     float fog = 1.0 - exp(-fogT * fogT * 1.95);
-    fragColor = vec4(mix(lit, horizonCol, clamp(fog, 0.0, 0.88)), 1.0);
+    float cloud = cloudOpacity(float(vDist));
+    lit *= 1.0 - .19*uHillMist;
+    lit += lightSurface(vWorldPos, N, albedo, 1.0);
+    horizonCol = mix(horizonCol, vec3(.715,.76,.785), uHillMist);
+    fragColor = vec4(mix(lit, horizonCol, max(clamp(fog, 0.0, 0.88), cloud)), 1.0);
 }
 """
 
@@ -803,6 +818,8 @@ void main() {
         var uMaxDrawDist = -1
         var uSunDir = -1
         var uOvercast = -1
+        var uBeam = -1
+        var uHillMist = -1
         var uFogFar = -1
         var uTexArray = -1
         var uPbrDetailTex = -1
@@ -831,6 +848,8 @@ void main() {
             uMaxDrawDist = GLES30.glGetUniformLocation(prog, "uMaxDrawDist")
             uSunDir = GLES30.glGetUniformLocation(prog, "uSunDir")
             uOvercast = GLES30.glGetUniformLocation(prog, "uOvercast")
+            uBeam = GLES30.glGetUniformLocation(prog, "uBeam[0]")
+            uHillMist = GLES30.glGetUniformLocation(prog, "uHillMist")
             uFogFar = GLES30.glGetUniformLocation(prog, "uFogFar")
             uTexArray = GLES30.glGetUniformLocation(prog, "uTexArray")
             uPbrDetailTex = GLES30.glGetUniformLocation(prog, "uPbrDetailTex")
@@ -3016,6 +3035,8 @@ void main() {
         val s = KeralaPostProcessGlPipeline.SUN_DIR
         if (u.uSunDir >= 0) GLES30.glUniform3f(u.uSunDir, s[0], s[1], s[2])
         if (u.uOvercast >= 0) GLES30.glUniform1f(u.uOvercast, overcastBlend)
+        lamps.bind(u.uBeam)
+        if (u.uHillMist >= 0) GLES30.glUniform1f(u.uHillMist, hillMist)
         if (u.uFogFar >= 0) GLES30.glUniform1f(u.uFogFar, quality.farClipM * 0.92f)
         if (u.uActiveCascades >= 0) GLES30.glUniform1i(u.uActiveCascades, postFx.activeShadowCascades)
         if (postFx.activeShadowCascades > 0 && u.uShadowMats >= 0) {

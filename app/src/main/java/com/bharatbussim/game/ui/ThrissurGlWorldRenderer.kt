@@ -12,7 +12,6 @@ import android.opengl.GLSurfaceView
 import android.opengl.GLUtils
 import androidx.compose.ui.graphics.Color
 import com.bharatbussim.game.model.CameraViewMode
-import com.bharatbussim.game.model.HeadlightBeamMode
 import com.bharatbussim.game.model.RoadsideBarrierInput
 import com.bharatbussim.game.model.ThrissurOsmRoad
 import com.bharatbussim.game.model.TrafficSignalAspect
@@ -24,6 +23,7 @@ import com.bharatbussim.game.scenery.GlShaderProgramCache
 import com.bharatbussim.game.scenery.GpuTimerQueryProfiler
 import com.bharatbussim.game.scenery.GraphicsQualityPreset
 import com.bharatbussim.game.scenery.KeralaEnvironmentGlSystem
+import com.bharatbussim.game.scenery.CoachLights
 import com.bharatbussim.game.scenery.KeralaGroundHeightSampler
 import com.bharatbussim.game.scenery.KeralaPostProcessGlPipeline
 import com.bharatbussim.game.scenery.KeralaRoadsideCoverageAnalyser
@@ -511,7 +511,7 @@ internal class ThrissurGlWorldRenderer(
     private val signClipOutU = FloatArray(8)
     private val signClipOutV = FloatArray(8)
 
-    // Dynamic small VBO for Manikandanal active traffic signal lenses, animated barriers & bus shadow/headlamp cones
+    // Dynamic small VBO for Manikandanal active traffic signal lenses, animated barriers & bus shadows
     private var dynamicColorVbo = 0
     private val busShadowFloats = FloatArray(192 * 3 * 8)
     private val busShadowDirectBuf: FloatBuffer = ByteBuffer
@@ -619,13 +619,14 @@ internal class ThrissurGlWorldRenderer(
     private var builtPeechiDam = false
 
     // Kerala Town-Distinct Buildings/Props/Signs + 27-Species Photorealistic Tree Corridor GPU-Instanced PBR System (100m road-graph chunk streaming + merged static + instanced + LOD0/1/2/billboard)
-    private val keralaSceneryGl = KeralaSceneryGlSystem(KeralaWorldSceneryProvider)
+    private val lamps = CoachLights()
+    private val keralaSceneryGl = KeralaSceneryGlSystem(KeralaWorldSceneryProvider, lamps)
     // Photorealistic Procedural Atmospheric Sky Dome + Textured Splat Terrain + PBR Asphalt Road + Ambient Cubemap
-    private val keralaEnvGl = KeralaEnvironmentGlSystem()
+    private val keralaEnvGl = KeralaEnvironmentGlSystem(lamps)
     // Cascaded Shadow Maps (2 cascades max) + HDR FBO + Half-Res Bloom + Half-Res Depth SSAO + ACES Filmic Tonemap
     private val keralaPostFx = KeralaPostProcessGlPipeline()
     // Global data-driven Kerala direction board system (Type A roadside, Type B gantry, Type C place name; instanced pillars + shared textures)
-    private val directionBoardGl = DirectionBoardGlRenderer()
+    private val directionBoardGl = DirectionBoardGlRenderer(lamps)
     private var renderFrameIndex = 0L
 
     // Zero-allocation per-frame performance telemetry counters (published at 4 Hz to HUD & 0.2 Hz to KeralaPerf logcat)
@@ -1077,7 +1078,17 @@ internal class ThrissurGlWorldRenderer(
         val depthB = (-2.0f * farZ * nearZ) / (farZ - nearZ)
 
         val inKuthiranValley = camEye.x in 1760f..3520f && camEye.z > 780f
-        val kuthiranOvercast = if (inKuthiranValley) 1.0f else 0.0f
+        // Gradual cloud entry from Neriamangalam. Vary visibility over hundreds of
+        // metres so hairpin legs share the same fog bank and camera cuts stay stable.
+        val foothills = if (camEye.z < -6000f) ((camEye.x - 11800f)/1200f).coerceIn(0f,1f) else 0f
+        val altitude = ((camEye.y - 12f)/275f).coerceIn(0f,1f)
+        val mist = CoachLights.density(camEye, state.simTimeSec)
+        lamps.update(state.busPos, state.busHeadingRad, state.headlightMode)
+        val cloudCover = if (inKuthiranValley) 1f else foothills * (.85f + .15f*altitude)
+        keralaEnvGl.hillMist = mist
+        keralaEnvGl.flowTime = state.simTimeSec
+        keralaSceneryGl.hillMist = mist
+        directionBoardGl.hillMist = mist
         renderFrameIndex++
 
         // 0A. Non-blocking 100m road-graph scenery chunk streaming (<= 24 active chunks, hysteresis)
@@ -1176,7 +1187,7 @@ internal class ThrissurGlWorldRenderer(
             depthB = depthB,
             quality = quality,
             postFx = keralaPostFx,
-            overcastBlend = kuthiranOvercast
+            overcastBlend = cloudCover
         )
         gpuProfiler.endPassTimer(GpuTimerQueryProfiler.PASS_TERRAIN)
         frameDrawCalls += 1
@@ -1205,7 +1216,7 @@ internal class ThrissurGlWorldRenderer(
                 depthA = depthA,
                 depthB = depthB,
                 quality = quality,
-                overcastBlend = kuthiranOvercast
+                overcastBlend = cloudCover
             )
             gpuProfiler.endPassTimer(GpuTimerQueryProfiler.PASS_ROAD)
         }
@@ -1290,7 +1301,7 @@ internal class ThrissurGlWorldRenderer(
             depthA = depthA, depthB = depthB,
             quality = quality,
             postFx = keralaPostFx,
-            overcastBlend = kuthiranOvercast,
+            overcastBlend = cloudCover,
             overdrawDebug = overdrawDebug,
             solidTreeDebug = solidTreeDebug
         )
@@ -1305,7 +1316,7 @@ internal class ThrissurGlWorldRenderer(
             quality = quality,
             envSystem = keralaEnvGl,
             postFx = keralaPostFx,
-            overcastBlend = kuthiranOvercast,
+            overcastBlend = cloudCover,
             lodDebugEnabled = lodDebugEnabled
         )
         if (overdrawDebug) {
@@ -1409,7 +1420,7 @@ internal class ThrissurGlWorldRenderer(
                 projScaleY = projScaleY,
                 depthA = depthA,
                 depthB = depthB,
-                overcastBlend = kuthiranOvercast
+                overcastBlend = cloudCover
             )
             GpuTimerQueryProfiler.traceEnd()
         }
@@ -1428,7 +1439,7 @@ internal class ThrissurGlWorldRenderer(
                 projScaleY = projScaleY,
                 depthA = depthA,
                 depthB = depthB,
-                overcastBlend = kuthiranOvercast
+                overcastBlend = cloudCover
             )
             frameDrawCalls += directionBoardGl.lastDrawCalls
             frameTriangles += directionBoardGl.lastTriangles
@@ -1446,7 +1457,7 @@ internal class ThrissurGlWorldRenderer(
                 projScaleX = projScaleX,
                 projScaleY = projScaleY,
                 simTimeSec = state.simTimeSec,
-                overcastBlend = kuthiranOvercast
+                overcastBlend = cloudCover
             )
             gpuProfiler.endPassTimer(GpuTimerQueryProfiler.PASS_SKY)
             frameDrawCalls += 1
@@ -1471,7 +1482,7 @@ internal class ThrissurGlWorldRenderer(
             quality = quality,
             envSystem = keralaEnvGl,
             postFx = keralaPostFx,
-            overcastBlend = kuthiranOvercast,
+            overcastBlend = cloudCover,
             lodDebugEnabled = lodDebugEnabled
         )
         GLES30.glEnable(GLES30.GL_BLEND)
@@ -1531,7 +1542,7 @@ internal class ThrissurGlWorldRenderer(
             quality = quality,
             envSystem = keralaEnvGl,
             postFx = keralaPostFx,
-            overcastBlend = kuthiranOvercast,
+            overcastBlend = cloudCover,
             lodDebugEnabled = lodDebugEnabled
         )
         gpuProfiler.endPassTimer(GpuTimerQueryProfiler.PASS_FOLIAGE_BILLBOARD)
@@ -1612,7 +1623,7 @@ internal class ThrissurGlWorldRenderer(
                 viewportW = viewportW,
                 viewportH = viewportH,
                 quality = quality,
-                overcastBlend = kuthiranOvercast,
+                overcastBlend = cloudCover,
                 overdrawDebug = overdrawDebug
             )
             gpuProfiler.endPassTimer(GpuTimerQueryProfiler.PASS_TONEMAP_COMPOSITE)
@@ -4914,7 +4925,7 @@ internal class ThrissurGlWorldRenderer(
         val s = sin(yaw)
         val c = cos(yaw)
 
-        // 1. Soft Feathered Contact Ambient-Occlusion Shadow + Tire Contact Patches + Headlamp Cones
+        // 1. Soft Feathered Contact Ambient-Occlusion Shadow + Tire Contact Patches
         fun busWorld(localX: Float, localY: Float, localZ: Float): Vec3 = Vec3(
             pos.x + localX * c + localZ * s,
             pos.y + localY,
@@ -4935,12 +4946,6 @@ internal class ThrissurGlWorldRenderer(
             busShadowFloats[shC++] = v2.x; busShadowFloats[shC++] = v2.y; busShadowFloats[shC++] = v2.z
             busShadowFloats[shC++] = r; busShadowFloats[shC++] = g; busShadowFloats[shC++] = b; busShadowFloats[shC++] = a2; busShadowFloats[shC++] = b2
         }
-        fun emitShadowQuad(v0: Vec3, v1: Vec3, v2: Vec3, v3: Vec3, col: Color, bias: Float) {
-            val r = col.red; val g = col.green; val b = col.blue; val a = col.alpha
-            emitShadowTri(v0, a, bias, v1, a, bias, v2, a, bias, r, g, b)
-            emitShadowTri(v0, a, bias, v2, a, bias, v3, a, bias, r, g, b)
-        }
-
         // Cool slate under-chassis contact AO squircle fading smoothly to 0.0 at perimeter (no black rectangle edges)
         val aoR = 0.015f; val aoG = 0.022f; val aoB = 0.036f
         val coreA = (0.50f * (1f - 0.30f * overcastBlend)).coerceIn(0.28f, 0.54f)
@@ -4992,19 +4997,6 @@ internal class ThrissurGlWorldRenderer(
             }
         }
 
-        val halfL = 5.80f
-        if (state.headlightMode != HeadlightBeamMode.Off) {
-            val isHighBeam = state.headlightMode == HeadlightBeamMode.High
-            val outerLen = if (isHighBeam) 56f else 31f
-            val outerHalfW = if (isHighBeam) 7.4f else 5.2f
-            val outerCol = if (isHighBeam) Color(0x3AE0F2FE) else Color(0x26E0F2FE)
-            val innerLen = if (isHighBeam) 30f else 15f
-            val innerHalfW = if (isHighBeam) 3.8f else 2.6f
-            val innerCol = if (isHighBeam) Color(0x4CF8FAFC) else Color(0x32F8FAFC)
-            emitShadowQuad(busWorld(-1.10f, 0.075f, halfL + 0.2f), busWorld(1.10f, 0.075f, halfL + 0.2f), busWorld(outerHalfW, 0.075f, halfL + outerLen), busWorld(-outerHalfW, 0.075f, halfL + outerLen), outerCol, -0.008f)
-            emitShadowQuad(busWorld(-0.90f, 0.076f, halfL + 0.2f), busWorld(0.90f, 0.076f, halfL + 0.2f), busWorld(innerHalfW, 0.076f, halfL + innerLen), busWorld(-innerHalfW, 0.076f, halfL + innerLen), innerCol, -0.009f)
-        }
-
         if (shC > 0) {
             busShadowDirectBuf.clear()
             busShadowDirectBuf.put(busShadowFloats, 0, shC)
@@ -5042,7 +5034,7 @@ internal class ThrissurGlWorldRenderer(
         GLES30.glUniform2f(uSteerWheelCSLoc, cos(swRotRad), sin(swRotRad))
         GLES30.glUniform4f(
             uLightFlagsLoc,
-            if (state.headlightsOn) 1f else 0f,
+            lamps.setting,
             if (brakeActive) 1f else 0f,
             if (revActive) 1f else 0f,
             if (leftBlinkOn) 1f else 0f
@@ -8279,8 +8271,9 @@ internal class ThrissurGlWorldRenderer(
                     vec3 col;
                     if (matType == 3) {
                         if (uLightFlags.x > 0.5) {
-                            float core = clamp(0.84 + 0.46 * ndotv, 0.0, 1.40);
-                            col = texAlb.rgb * vec3(1.18 * core, 1.24 * core, 1.34 * core) + vec3(lensGlint * 0.45);
+                            float core = pow(ndotv, 6.0) * mix(.72,1.18,step(1.5,uLightFlags.x));
+                            col = texAlb.rgb * (.70 + .26 * ndotv) + vec3(1.0,.92,.78) * (.32 + core)
+                                + vec3(lensGlint*.26);
                         } else {
                             col = mix(texAlb.rgb * vec3(0.76, 0.82, 0.88) * dContour, cubeEnv, lensFres) + vec3(lensGlint);
                         }

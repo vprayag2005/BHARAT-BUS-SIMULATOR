@@ -453,6 +453,9 @@ internal object RoadPlatformConfig {
         // Coalesce collinear straight runs (<= 24m, <= 0.4mm chord error) for non-striped strips
         // (C) island, (D) drain, (E) footpath, and (F) outer grass border skirt so straight highways
         // use 4x fewer triangles while preserving exact sub-millimeter geometry and linear UVs.
+        // The southern corridor has a local cut surface, not the sea-level ground plane.
+        fun skirtY(s: RailSample) = if (s.baseZ <= -5398f && s.baseX > 2500f)
+            s.baseY - 0.72f else min(s.baseY - 0.16f, -0.10f)
         fun isLinearStripRun(
             startIdx: Int,
             endIdx: Int,
@@ -472,8 +475,8 @@ internal object RoadPlatformConfig {
             val bx0 = inX(b); val bz0 = inZ(b); val bx1 = outX(b); val bz1 = outZ(b)
             val ayTop = a.baseY + KERB_RISE_M * a.kerbScale
             val byTop = b.baseY + KERB_RISE_M * b.kerbScale
-            val aySk = if (checkSkirt) min(a.baseY - 0.16f, -0.10f) else 0f
-            val bySk = if (checkSkirt) min(b.baseY - 0.16f, -0.10f) else 0f
+            val aySk = if (checkSkirt) skirtY(a) else 0f
+            val bySk = if (checkSkirt) skirtY(b) else 0f
             for (j in (startIdx + 1) until endIdx) {
                 val sj = dense[j]
                 val t = (sj.distM - a.distM) * invSpan
@@ -485,7 +488,7 @@ internal object RoadPlatformConfig {
                 val jyTop = sj.baseY + KERB_RISE_M * sj.kerbScale
                 if (abs(jyTop - (ayTop + (byTop - ayTop) * t)) > 0.0004f) return false
                 if (checkSkirt) {
-                    val jySk = min(sj.baseY - 0.16f, -0.10f)
+                    val jySk = skirtY(sj)
                     if (abs(jySk - (aySk + (bySk - aySk) * t)) > 0.0004f) return false
                     if (abs(sj.skNx - a.skNx) > 0.002f || abs(sj.skNz - a.skNz) > 0.002f) return false
                 }
@@ -629,8 +632,8 @@ internal object RoadPlatformConfig {
                     val s1 = dense[end]
                     val topY0 = s0.baseY + KERB_RISE_M * s0.kerbScale
                     val topY1 = s1.baseY + KERB_RISE_M * s1.kerbScale
-                    val gY0 = min(s0.baseY - 0.16f, -0.10f)
-                    val gY1 = min(s1.baseY - 0.16f, -0.10f)
+                    val gY0 = skirtY(s0)
+                    val gY1 = skirtY(s1)
                     val fpSpan = hypot(s1.fpX - s0.fpX, s1.fpZ - s0.fpZ)
                     val skSpan = hypot(s1.skX - s0.skX, s1.skZ - s0.skZ)
                     val diag01 = hypot(s1.skX - s0.fpX, s1.skZ - s0.fpZ)
