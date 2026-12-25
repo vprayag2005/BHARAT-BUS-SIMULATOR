@@ -213,9 +213,10 @@ for town, ml, i, j, offset, destination in [
             p if action == "entry" else p[::-1],
             np.linalg.norm(offset),
         )
-    term["terminals"].append(spec)
+    term["terminals"].insert(7 if town == "Angamaly" else 8, spec)
 file.write_text(json.dumps(term, ensure_ascii=False, indent=2), encoding="utf8")
 file = assets / "thrissur_osm_roads.json"
+palakkad = json.loads(file.read_text(encoding="utf8")).get("palakkadRoads")
 base = file.read_text(encoding="utf8").split(',\n  "ghatRoads":')[0].rstrip()
 if base.endswith("}"):
     base = base[:-1].rstrip()
@@ -223,6 +224,7 @@ file.write_text(
     base
     + ',\n  "ghatRoads": '
     + json.dumps(roads, ensure_ascii=False, separators=(",", ":"))
+    + (',\n  "palakkadRoads": ' + json.dumps(palakkad, ensure_ascii=False, separators=(",", ":")) if palakkad else "")
     + "\n}\n",
     encoding="utf8",
 )

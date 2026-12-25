@@ -11,9 +11,17 @@ data class TerminalNavRoute(
 
 /**
  * Shortest-path router over the real Thrissur OSM road network (`thrissur_osm_roads.json`)
- * connecting any player bus position to any of the 7 bus terminals' dedicated entry gates.
+ * connecting any player bus position to the selected terminal entry gate.
  */
 object TerminalRoutePathfinder {
+
+    // Keep the existing directed graph and terminal gates. Exclude the two
+    // competing through links for a service selected on the stand map.
+    enum class Approach(val label: String, vararg val avoid: String) {
+        SHORANUR("Shoranur – Ottapalam", "THIRUVILWAMALA_OTTAPALAM", "KUTHIRAN_PALAKKAD"),
+        CHELAKKARA("Chelakkara – Thiruvilwamala – Mayannur – Ottapalam", "SHORANUR_OTTAPALAM", "KUTHIRAN_PALAKKAD"),
+        KUTHIRAN_NH544("Kuthiran Tunnel (NH 544)", "SHORANUR_OTTAPALAM", "THIRUVILWAMALA_OTTAPALAM")
+    }
 
     private data class Edge(val to: Int, val cost: Float)
 
@@ -30,7 +38,8 @@ object TerminalRoutePathfinder {
     fun computeRoute(
         roads: List<ThrissurOsmRoad>,
         fromPos: Vec3,
-        target: BusTerminalSpec
+        target: BusTerminalSpec,
+        approach: Approach? = null
     ): TerminalNavRoute {
         if (roads.isEmpty()) {
             val d = hypot(target.entryPoint.x - fromPos.x, target.entryPoint.z - fromPos.z)
@@ -50,6 +59,7 @@ object TerminalRoutePathfinder {
             graph.nodePos, target.entryPoint, graph.nodesByRoad[target.entryRoadId] ?: graph.nodePos.indices
         )
 
+        val avoid = approach?.avoid?.mapNotNull { graph.nodesByRoad["ROAD_PALAKKAD_$it"] }.orEmpty()
         val dist = FloatArray(n) { Float.POSITIVE_INFINITY }
         val prev = IntArray(n) { -1 }
         dist[startNode] = 0f
@@ -64,6 +74,7 @@ object TerminalRoutePathfinder {
             val edges = graph.adj[u]
             for (i in edges.indices) {
                 val e = edges[i]
+                if (avoid.any { u in it && e.to in it }) continue
                 val nd = d + e.cost
                 if (nd < dist[e.to]) {
                     dist[e.to] = nd
@@ -87,7 +98,7 @@ object TerminalRoutePathfinder {
             if (path.lastOrNull()?.let { hypot(it.x - target.entryPoint.x, it.z - target.entryPoint.z) > 3f } == true) {
                 path.add(target.entryPoint)
             }
-        } else if (GhatSurface.regional(target.entryRoadId) || fromPos.z < -5398f) {
+        } else if (approach != null || GhatSurface.regionalTrip(target, fromPos)) {
             return TerminalNavRoute(target.id, emptyList(), 0f)
         } else {
             path.add(fromPos)
@@ -152,7 +163,7 @@ object TerminalRoutePathfinder {
                 val trunk = nodesByRoad[junction.trunkRoadId] ?: continue
                 val branchTip = branch.elementAtOrNull(junction.bTipIdx) ?: continue
                 val trunkCenter = trunk.elementAtOrNull(junction.tCenterIdx) ?: continue
-                val gate = GhatSurface.regional(junction.branchRoadId)
+                val gate = GhatSurface.regionalOrPalakkad(junction.branchRoadId) && junction.branchRoadId.contains("_TERMINAL_")
                 if (!gate || !junction.isBranchStart) connect(branchTip, trunkCenter)
                 if (!gate || junction.isBranchStart) connect(trunkCenter, branchTip)
             }

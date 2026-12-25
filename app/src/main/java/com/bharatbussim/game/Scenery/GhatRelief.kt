@@ -9,15 +9,41 @@ import kotlin.math.*
 /** Offline source for the normal static-world and scenery bakes. Never retained after building. */
 internal object GhatRelief {
     const val FILE = "ghat_relief.bin"
+    const val PALAKKAD_FILE = "palakkad_relief.bin"
     const val MAT_GROUND = 13
-    private fun read(): ByteBuffer {
-        val bytes = requireNotNull(FastAssetReader.readAssetBytes(BusTerminalRegistry.getAppContext(), FILE))
+    private fun read(file: String = FILE): ByteBuffer {
+        val bytes = requireNotNull(FastAssetReader.readAssetBytes(BusTerminalRegistry.getAppContext(), file))
         val b = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
         require(b.int == 0x31544847)
         val trees = b.getInt(4)
         val faces = b.getInt(8)
         require(trees >= 0 && faces >= 0 && 12L + trees*12L + faces*40L == bytes.size.toLong())
         return b
+    }
+
+    fun plantPalakkad(out: MutableList<SceneryInstance>, assets: Map<String, SceneryModelAsset>) {
+        val b = read(PALAKKAD_FILE)
+        val count = b.int
+        b.int
+        val preferred = listOf("coconut_palm", "toddy_palm", "mango", "jackfruit", "rain_tree", "neem", "mahogany", "teak", "arecanut_palm")
+        val pool = assets.keys.filter { k -> k.startsWith("tree_") && preferred.any { k.contains(it) } }.sorted()
+            .ifEmpty { assets.keys.filter { it.startsWith("tree_") }.sorted() }
+        if (pool.isEmpty()) return
+        repeat(count) { i ->
+            val x = b.float
+            val y = b.float
+            val z = b.float
+            val id = pool[(i * 7 + (i / 5)) % pool.size]
+            val asset = assets[id] ?: return@repeat
+            val scale = 0.82f + (i * 41 % 52) / 100f
+            val tint = 0.78f + (i * 17 % 20) * 0.01f
+            out.add(SceneryInstance(id, x, y - 0.28f, z, (i * 2.17f) % 6.28f, scale,
+                tint, 0.94f * tint + 0.08f, 0.88f * tint, asset.halfX * scale, asset.halfZ * scale))
+        }
+    }
+
+    fun emitPalakkad(buf: KeralaRoadMeshBuilder.DynamicFloatBuffer) {
+        emitTerrain(buf, PALAKKAD_FILE)
     }
 
     fun plant(out: MutableList<SceneryInstance>, assets: Map<String, SceneryModelAsset>) {
@@ -40,19 +66,13 @@ internal object GhatRelief {
 
     fun emit(buf: KeralaRoadMeshBuilder.DynamicFloatBuffer, road: ThrissurOsmRoad,
              barriers: MutableList<RoadsideBarrierInput>, townStart: Int) {
-        val data = read()
-        val trees = data.int
-        val faces = data.int
-        data.position(12 + trees*12)
-        val mat = KeralaRoadMeshBuilder.packMatBias(12)
-        val elevations = HashMap<Long, Float>()
-        fun cell(x: Float,z: Float) = (floor(x/16).toLong() shl 32) xor (floor(z/16).toLong() and 0xffffffffL)
-        fun point(): Vec3 {
-            val p = Vec3(data.float,data.float,data.float)
-            elevations.putIfAbsent(cell(p.x,p.z),p.y)
-            return p
-        }
-        fun tri(a: Vec3,b: Vec3,c: Vec3,color: Int, material: Float = mat, face: Vec3? = null) {
+        val elevations = emitTerrain(buf, FILE)
+        emitRetainingWalls(buf, road, barriers, townStart, elevations)
+    }
+
+    private fun cell(x: Float,z: Float) = (floor(x/16).toLong() shl 32) xor (floor(z/16).toLong() and 0xffffffffL)
+
+    private fun KeralaRoadMeshBuilder.DynamicFloatBuffer.tri(a: Vec3,b: Vec3,c: Vec3,color: Int, material: Float, face: Vec3? = null) {
             val u = b-a
             val v = c-a
             val nx = u.y*v.z-u.z*v.y
@@ -60,8 +80,20 @@ internal object GhatRelief {
             val nz = u.x*v.y-u.y*v.x
             val sign = if (face != null) nx*face.x+nz*face.z else ny
             val f = (if (sign < 0f) -1f else 1f) / sqrt(nx*nx+ny*ny+nz*nz).coerceAtLeast(.00001f)
-            buf.emitTri(a.x,a.y,a.z,a.x,a.z,b.x,b.y,b.z,b.x,b.z,c.x,c.y,c.z,c.x,c.z,
+            emitTri(a.x,a.y,a.z,a.x,a.z,b.x,b.y,b.z,b.x,b.z,c.x,c.y,c.z,c.x,c.z,
                 f*nx,f*ny,f*nz,(color shr 16)/255f,((color shr 8) and 255)/255f,(color and 255)/255f,material)
+        }
+
+    private fun emitTerrain(buf: KeralaRoadMeshBuilder.DynamicFloatBuffer, file: String): Map<Long,Float> {
+        val data = read(file)
+        val trees = data.int
+        val faces = data.int
+        data.position(12 + trees*12)
+        val elevations = HashMap<Long, Float>()
+        fun point(): Vec3 {
+            val p = Vec3(data.float,data.float,data.float)
+            elevations.putIfAbsent(cell(p.x,p.z),p.y)
+            return p
         }
         // Share slope normals across DEM triangles, keeping rock ledges and hedges sharp.
         val normals = HashMap<Vec3,Vec3>()
@@ -102,9 +134,14 @@ internal object GhatRelief {
                     0xDCE9E6 -> 19 // aerated plunge pool
                     else -> 12
                 }
-                tri(a,b,c,col,KeralaRoadMeshBuilder.packMatBias(surface))
+                buf.tri(a,b,c,col,KeralaRoadMeshBuilder.packMatBias(surface))
             }
         }
+        return elevations
+    }
+
+    private fun emitRetainingWalls(buf: KeralaRoadMeshBuilder.DynamicFloatBuffer, road: ThrissurOsmRoad,
+            barriers: MutableList<RoadsideBarrierInput>, townStart: Int, elevations: Map<Long,Float>) {
         val stone = KeralaRoadMeshBuilder.packMatBias(15)
         val drain = KeralaRoadMeshBuilder.packMatBias(16)
         val frames = road.frames
@@ -129,14 +166,14 @@ internal object GhatRelief {
                 val capEnd = b.right * (.35f*side)
                 val lowP = p.copy(y=p.y-.32f)
                 val lowQ = q.copy(y=q.y-.32f)
-                tri(edge(a,0f),p,q,0x77644e,drain)
-                tri(edge(a,0f),q,edge(b,0f),0x77644e,drain)
-                tri(lowP,top,end,0x676755,stone,inside)
-                tri(lowP,end,lowQ,0x676755,stone,inside)
-                tri(top,top+cap,end+capEnd,0x99978b,stone)
-                tri(top,end+capEnd,end,0x99978b,stone)
-                tri(lowP+cap,end+capEnd,top+cap,0x545746,stone,cap)
-                tri(lowP+cap,lowQ+capEnd,end+capEnd,0x545746,stone,cap)
+                buf.tri(edge(a,0f),p,q,0x77644e,drain)
+                buf.tri(edge(a,0f),q,edge(b,0f),0x77644e,drain)
+                buf.tri(lowP,top,end,0x676755,stone,inside)
+                buf.tri(lowP,end,lowQ,0x676755,stone,inside)
+                buf.tri(top,top+cap,end+capEnd,0x99978b,stone)
+                buf.tri(top,end+capEnd,end,0x99978b,stone)
+                buf.tri(lowP+cap,end+capEnd,top+cap,0x545746,stone,cap)
+                buf.tri(lowP+cap,lowQ+capEnd,end+capEnd,0x545746,stone,cap)
                 barriers.add(RoadsideBarrierInput(p.x,p.z,q.x,q.z,.19f,"Ghat parapet",ImpactMaterial.STONE_WALL))
             }
         }

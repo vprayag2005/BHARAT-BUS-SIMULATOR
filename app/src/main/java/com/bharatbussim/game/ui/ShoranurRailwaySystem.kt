@@ -61,11 +61,11 @@ internal object ShoranurRailwaySystem {
     const val POOTHOLE_VIADUCT_RAMP_N_Z = 76.0f
     const val POOTHOLE_VIADUCT_TOP_Y = 6.38f
 
-    // Mullurkara Southern Railway Elevated Rail Viaduct (over flat SH 22 at X=96.5, Z=2420)
-    const val MULLURKARA_VIADUCT_RAMP_S_Z = 2240.0f
-    const val MULLURKARA_VIADUCT_FLAT_S_Z = 2386.0f
-    const val MULLURKARA_VIADUCT_FLAT_N_Z = 2454.0f
-    const val MULLURKARA_VIADUCT_RAMP_N_Z = 2600.0f
+    // Mullurkara Southern Railway Elevated Rail Viaduct (re-routed south to Z=2000 so NO train crosses SH 74 / Thiruvilwamala!)
+    const val MULLURKARA_VIADUCT_RAMP_S_Z = 1860.0f
+    const val MULLURKARA_VIADUCT_FLAT_S_Z = 1965.0f
+    const val MULLURKARA_VIADUCT_FLAT_N_Z = 2035.0f
+    const val MULLURKARA_VIADUCT_RAMP_N_Z = 2150.0f
     const val MULLURKARA_VIADUCT_TOP_Y = 6.45f
 
     data class TrackSample(
@@ -213,8 +213,8 @@ internal object ShoranurRailwaySystem {
         if (x in -121.0f..-103.0f && z in -30.0f..-4.0f) {
             return 5.45f
         }
-        // Mullurkara Rail Viaduct over flat SH 22
-        if (x in 84.0f..109.0f && z in 2394.0f..2446.0f) {
+        // Mullurkara Rail Viaduct over flat SH 22 (Z=2000, well south of SH 74 Thiruvilwamala turn)
+        if (x in 84.0f..109.0f && z in 1974.0f..2026.0f) {
             return 5.50f
         }
         return 1000f
@@ -266,13 +266,13 @@ internal object ShoranurRailwaySystem {
             Pair(92.0f, 1680.0f),      // Directly UNDERNEATH Wadakkanchery ROB (road deck Y=7.40m, rail Y=0.04m!)
             Pair(112.0f, 1720.0f),
             Pair(138.0f, 1785.0f),
-            Pair(155.0f, 1875.0f),     // East of SH 22 past Wadakkanchery Town (well clear of buildings at X=101..125)
-            Pair(158.0f, 2020.0f),
-            Pair(152.0f, 2180.0f),     // Mullurkara South approach
-            Pair(130.0f, 2310.0f),     // Climbing smoothly on Mullurkara Rail Viaduct
-            Pair(96.5f, 2420.0f),      // Crossing OVER flat SH 22 (rail Y=6.45m, soffit 5.92m!)
-            Pair(62.0f, 2530.0f),      // Descending smoothly on West side of SH 22
-            Pair(38.0f, 2680.0f),      // Back on ground level (Y=0.04m) West of SH 22
+            Pair(155.0f, 1875.0f),     // East of SH 22 past Wadakkanchery Town -> begins Mullurkara viaduct climb
+            Pair(132.0f, 1945.0f),     // Climbing smoothly on Mullurkara Rail Viaduct
+            Pair(96.5f, 2000.0f),      // Crossing OVER flat SH 22 (rail Y=6.45m, soffit 5.92m, south of SH 74!)
+            Pair(50.0f, 2060.0f),      // Descending smoothly on West side of SH 22 (clear of fuel station)
+            Pair(32.0f, 2145.0f),      // Ground level (Y=0.04m) WEST of Mullurkara fuel station (Z=2110)
+            Pair(28.0f, 2320.0f),      // Strictly WEST of SH 22 past the SH 74 Thiruvilwamala turn (Z=2240)
+            Pair(26.0f, 2550.0f),      // Continuing North WEST of SH 22
             Pair(22.0f, 2860.0f),
             Pair(12.0f, 3020.0f),
             Pair(8.6f, 3140.0f),       // Shoranur Junction South throat
@@ -291,7 +291,7 @@ internal object ShoranurRailwaySystem {
             val p3 = ctrlPts[min(nCtrl - 1, i + 2)]
             val segLen = hypot(p2.first - p1.first, p2.second - p1.second)
             val isNearViaduct = (p1.second in -120f..100f || p2.second in -120f..100f) ||
-                (p1.second in 2200f..2640f || p2.second in 2200f..2640f)
+                (p1.second in 1840f..2180f || p2.second in 1840f..2180f)
             val targetStep = if (isNearViaduct) 4.5f else 9.0f
             val steps = max(2, (segLen / targetStep).toInt())
             for (s in 0 until steps) {
@@ -785,7 +785,7 @@ internal fun collectRailwayViaductFaces(
     outFaces: MutableList<QuadFace3D>
 ) {
     val nearPoothole = hypot(camEye.x - (-112f), camEye.z - (-17f)) < 480f
-    val nearMullurkara = hypot(camEye.x - 96.5f, camEye.z - 2420f) < 560f
+    val nearMullurkara = hypot(camEye.x - 96.5f, camEye.z - 2000f) < 560f
     if (!nearPoothole && !nearMullurkara) return
     outFaces.addAll(cachedRailwayViaductFaces)
 }

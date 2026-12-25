@@ -1,0 +1,4120 @@
+{
+ "out": {
+  "ways": {
+   "30342043": {
+    "comment": "Most part it is single line with vehicles need to wait for road to clear, and nowhere you could take more than 50 km",
+    "highway": "trunk",
+    "lanes": "2",
+    "maxspeed": "50",
+    "name": "Kochi - Dhanushkodi Road",
+    "oneway": "no",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "30342047": {
+    "highway": "trunk",
+    "lanes": "2",
+    "maxspeed": "70",
+    "name": "Kochi - Dhanushkodi Road",
+    "oneway": "no",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "44142209": {
+    "highway": "primary",
+    "lanes": "2",
+    "maxspeed": "70",
+    "oneway": "no",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "45726369": {
+    "comment": "Primary:State Highway:Motor Vehicle Speed as per Kerala Govt restriction G.O. (P) No. 20/2014/Tran src: http://www.keralamvd.gov.in/images/mvd/notifications/2014/20-14.pdf",
+    "highway": "primary",
+    "maxspeed": "50",
+    "maxspeed:bus": "40",
+    "maxspeed:hgv": "40",
+    "maxspeed:motorcycle": "50",
+    "name": "Aluva - Munnar Road",
+    "oneway": "no",
+    "source": "GPS",
+    "surface": "asphalt"
+   },
+   "45732255": {
+    "comment": "Most part it is single line with vehicles need to wait for road to clear, and nowhere you could take more than 50 km",
+    "highway": "trunk",
+    "lanes": "2",
+    "maxspeed": "50",
+    "name": "Kochi - Dhanushkodi Road",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt",
+    "width": "5"
+   },
+   "45732331": {
+    "bicycle": "yes",
+    "comment": "Most part it is single line with vehicles need to wait for road to clear, and nowhere you could take more than 50 km",
+    "cycleway": "no",
+    "foot": "yes",
+    "highway": "trunk",
+    "lanes": "2",
+    "maxspeed": "50",
+    "name": "Kochi - Dhanushkodi Road",
+    "oneway": "no",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "45732332": {
+    "highway": "trunk",
+    "lanes": "2",
+    "maxspeed": "50",
+    "name": "Kochi - Dhanushkodi Road",
+    "oneway": "no",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "51808239": {
+    "comment": "trunk:National%20Highway:Motor%20Vehicle%20Speed%20as%20per%20Kerala%20Govt%20restriction%20G.O.%20(P)%20No.%2020/2014/Tran%20src:%20http://www.keralamvd.gov.in/images/mvd/notifications/2014/20-14.pdf",
+    "highway": "trunk",
+    "is_in": "kerala;india",
+    "lanes": "2",
+    "maxspeed": "85",
+    "maxspeed:bus": "65",
+    "maxspeed:goods": "65",
+    "maxspeed:hgv": "60",
+    "maxspeed:motorcar": "85",
+    "maxspeed:motorcycle": "60",
+    "maxspeed:taxi": "65",
+    "name": "Kochi - Dhanushkodi Road",
+    "oneway": "no",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "154317411": {
+    "comment": "trunk:National%20Highway:Motor%20Vehicle%20Speed%20as%20per%20Kerala%20Govt%20restriction%20G.O.%20(P)%20No.%2020/2014/Tran%20src:%20http://www.keralamvd.gov.in/images/mvd/notifications/2014/20-14.pdf",
+    "highway": "trunk",
+    "is_in": "kerala;india",
+    "lanes": "2",
+    "maxspeed": "85",
+    "maxspeed:bus": "65",
+    "maxspeed:goods": "65",
+    "maxspeed:hgv": "60",
+    "maxspeed:motorcar": "85",
+    "maxspeed:motorcycle": "60",
+    "maxspeed:taxi": "65",
+    "name": "Kochi - Dhanushkodi Road",
+    "oneway": "no",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "161703721": {
+    "highway": "secondary",
+    "name": "Malayattoor Road"
+   },
+   "161704516": {
+    "highway": "secondary",
+    "name": "Kaippattoor - Mekkalady Road",
+    "oneway": "no",
+    "ref": "MDR",
+    "surface": "asphalt"
+   },
+   "173661083": {
+    "comment": "Primary:State Highway:Motor Vehicle Speed as per Kerala Govt restriction G.O. (P) No. 20/2014/Tran src: http://www.keralamvd.gov.in/images/mvd/notifications/2014/20-14.pdf",
+    "highway": "primary",
+    "maxspeed": "80",
+    "maxspeed:bus": "60",
+    "maxspeed:goods": "65",
+    "maxspeed:hgv": "60",
+    "maxspeed:motorcar": "80",
+    "maxspeed:motorcycle": "50",
+    "maxspeed:taxi": "65",
+    "name": "Aluva - Munnar Road",
+    "ref": "SH16"
+   },
+   "174822187": {
+    "highway": "trunk",
+    "lanes": "2",
+    "maxspeed": "50",
+    "name": "Kochi - Dhanushkodi Road",
+    "oneway": "no",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "174907932": {
+    "comment": "Most part it is single line with vehicles need to wait for road to clear, and nowhere you could take more than 50 km",
+    "highway": "trunk",
+    "lanes": "2",
+    "maxspeed": "50",
+    "name": "Kochi - Dhanushkodi Road",
+    "oneway": "no",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt",
+    "width": "5"
+   },
+   "174907943": {
+    "highway": "trunk",
+    "lanes": "2",
+    "maxspeed": "50",
+    "name": "Kochi - Dhanushkodi Road",
+    "oneway": "no",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "175792499": {
+    "comment": "Most part it is single line with vehicles need to wait for road to clear, and nowhere you could take more than 50 km",
+    "highway": "trunk",
+    "lanes": "2",
+    "maxspeed": "50",
+    "name": "Kochi - Dhanushkodi Road",
+    "oneway": "no",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "222283481": {
+    "bicycle": "yes",
+    "foot": "yes",
+    "highway": "secondary",
+    "horse": "no",
+    "lanes": "2",
+    "maxspeed": "50",
+    "name": "Kodanad Akanad Road",
+    "oneway": "no",
+    "ref": "MDR",
+    "surface": "asphalt"
+   },
+   "222284318": {
+    "bicycle": "yes",
+    "foot": "yes",
+    "highway": "secondary",
+    "horse": "no",
+    "lanes": "1",
+    "maxspeed": "50",
+    "oneway": "no",
+    "ref": "MDR",
+    "surface": "asphalt"
+   },
+   "222285482": {
+    "highway": "secondary",
+    "ref": "MDR"
+   },
+   "235994624": {
+    "comment": "4way trunk:National Highway:Motor Vehicle Speed as per Kerala Govt restriction src:http://www.thehindu.com/news/national/kerala/now-cars-can-run-at-90-kmph/article5801789.ece and http://www.deepika.com/archives/News_view.aspx",
+    "dual_carriageway": "yes",
+    "expressway": "yes",
+    "highway": "trunk",
+    "lanes": "2",
+    "maxspeed": "90",
+    "maxspeed:bus": "65",
+    "maxspeed:goods": "65",
+    "maxspeed:hgv": "65",
+    "maxspeed:motorcar": "90",
+    "maxspeed:motorcycle": "70",
+    "maxspeed:taxi": "70",
+    "name": "Salem - Kochi - Kanyakumari Highway",
+    "name:ur": "سیلم - کوچی - کنیاکماری شاہراہ",
+    "oneway": "yes",
+    "ref": "NH544",
+    "ref:old": "NH47",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "240180821": {
+    "access": "yes",
+    "bicycle": "yes",
+    "bridge": "yes",
+    "comment": "4way trunk:National Highway:Motor Vehicle Speed as per Kerala Govt restriction src:http://www.thehindu.com/news/national/kerala/now-cars-can-run-at-90-kmph/article5801789.ece and http://www.deepika.com/archives/News_view.aspx",
+    "cycleway": "no",
+    "dual_carriageway": "yes",
+    "expressway": "yes",
+    "foot": "yes",
+    "highway": "trunk",
+    "lanes": "2",
+    "layer": "1",
+    "maxspeed": "90",
+    "maxspeed:bus": "65",
+    "maxspeed:goods": "65",
+    "maxspeed:hgv": "65",
+    "maxspeed:motorcar": "90",
+    "maxspeed:motorcycle": "70",
+    "maxspeed:taxi": "70",
+    "oneway": "yes",
+    "ref": "NH544",
+    "ref:old": "NH47",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "240180827": {
+    "comment": "4way trunk:National Highway:Motor Vehicle Speed as per Kerala Govt restriction src:http://www.thehindu.com/news/national/kerala/now-cars-can-run-at-90-kmph/article5801789.ece and http://www.deepika.com/archives/News_view.aspx",
+    "dual_carriageway": "yes",
+    "expressway": "yes",
+    "foot": "no",
+    "highway": "trunk",
+    "lanes": "2",
+    "maxspeed": "90",
+    "maxspeed:bus": "65",
+    "maxspeed:goods": "65",
+    "maxspeed:hgv": "65",
+    "maxspeed:motorcar": "90",
+    "maxspeed:motorcycle": "70",
+    "maxspeed:taxi": "70",
+    "name": "Salem - Kochi - Kanyakumari Highway",
+    "name:ur": "سیلم - کوچی - کنیاکماری شاہراہ",
+    "oneway": "yes",
+    "ref": "NH544",
+    "ref:old": "NH47",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "253495506": {
+    "highway": "secondary",
+    "name": "Kaippatoor - Mattoor Road",
+    "ref": "MDR",
+    "surface": "asphalt"
+   },
+   "265226534": {
+    "comment": "4way trunk:National Highway:Motor Vehicle Speed as per Kerala Govt restriction src:http://www.thehindu.com/news/national/kerala/now-cars-can-run-at-90-kmph/article5801789.ece and http://www.deepika.com/archives/News_view.aspx",
+    "dual_carriageway": "yes",
+    "expressway": "yes",
+    "highway": "trunk",
+    "lanes": "2",
+    "lit": "yes",
+    "maxspeed": "90",
+    "maxspeed:bus": "65",
+    "maxspeed:goods": "65",
+    "maxspeed:hgv": "65",
+    "maxspeed:motorcar": "90",
+    "maxspeed:motorcycle": "70",
+    "maxspeed:taxi": "70",
+    "name": "Salem - Kochi - Kanyakumari Highway",
+    "name:ur": "سیلم - کوچی - کنیاکماری شاہراہ",
+    "oneway": "yes",
+    "ref": "NH544",
+    "ref:old": "NH47",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "265228304": {
+    "comment": "4way trunk:National Highway:Motor Vehicle Speed as per Kerala Govt restriction src:http://www.thehindu.com/news/national/kerala/now-cars-can-run-at-90-kmph/article5801789.ece and http://www.deepika.com/archives/News_view.aspx",
+    "dual_carriageway": "yes",
+    "expressway": "yes",
+    "highway": "trunk",
+    "lanes": "2",
+    "maxspeed": "90",
+    "maxspeed:bus": "65",
+    "maxspeed:goods": "65",
+    "maxspeed:hgv": "65",
+    "maxspeed:motorcar": "90",
+    "maxspeed:motorcycle": "70",
+    "maxspeed:taxi": "70",
+    "name": "Salem - Kochi - Kanyakumari Highway",
+    "name:ur": "سیلم - کوچی - کنیاکماری شاہراہ",
+    "oneway": "yes",
+    "ref": "NH544",
+    "ref:old": "NH47",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "265772990": {
+    "comment": "4way trunk:National Highway:Motor Vehicle Speed as per Kerala Govt restriction src:http://www.thehindu.com/news/national/kerala/now-cars-can-run-at-90-kmph/article5801789.ece and http://www.deepika.com/archives/News_view.aspx",
+    "dual_carriageway": "yes",
+    "expressway": "yes",
+    "highway": "trunk",
+    "lanes": "2",
+    "maxspeed": "90",
+    "maxspeed:bus": "65",
+    "maxspeed:goods": "65",
+    "maxspeed:hgv": "65",
+    "maxspeed:motorcar": "90",
+    "maxspeed:motorcycle": "70",
+    "maxspeed:taxi": "70",
+    "name": "Salem - Kochi - Kanyakumari Highway",
+    "name:ur": "سیلم - کوچی - کنیاکماری شاہراہ",
+    "oneway": "yes",
+    "ref": "NH544",
+    "ref:old": "NH47",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "265772992": {
+    "comment": "4way trunk:National Highway:Motor Vehicle Speed as per Kerala Govt restriction src:http://www.thehindu.com/news/national/kerala/now-cars-can-run-at-90-kmph/article5801789.ece and http://www.deepika.com/archives/News_view.aspx",
+    "dual_carriageway": "yes",
+    "expressway": "yes",
+    "foot": "yes",
+    "highway": "trunk",
+    "lanes": "2",
+    "maxspeed": "90",
+    "maxspeed:bus": "65",
+    "maxspeed:goods": "65",
+    "maxspeed:hgv": "65",
+    "maxspeed:motorcar": "90",
+    "maxspeed:motorcycle": "70",
+    "maxspeed:taxi": "70",
+    "name": "Salem - Kochi - Kanyakumari Highway",
+    "name:ur": "سیلم - کوچی - کنیاکماری شاہراہ",
+    "oneway": "yes",
+    "ref": "NH544",
+    "ref:old": "NH47",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "265941416": {
+    "comment": "4way trunk:National Highway:Motor Vehicle Speed as per Kerala Govt restriction src:http://www.thehindu.com/news/national/kerala/now-cars-can-run-at-90-kmph/article5801789.ece and http://www.deepika.com/archives/News_view.aspx",
+    "dual_carriageway": "yes",
+    "expressway": "yes",
+    "highway": "trunk",
+    "lanes": "2",
+    "maxspeed": "90",
+    "maxspeed:bus": "65",
+    "maxspeed:goods": "65",
+    "maxspeed:hgv": "65",
+    "maxspeed:motorcar": "90",
+    "maxspeed:motorcycle": "70",
+    "maxspeed:taxi": "70",
+    "name": "Salem - Kochi - Kanyakumari Highway",
+    "name:ur": "سیلم - کوچی - کنیاکماری شاہراہ",
+    "oneway": "yes",
+    "ref": "NH544",
+    "ref:old": "NH47",
+    "sidewalk": "no"
+   },
+   "276953642": {
+    "bridge": "yes",
+    "highway": "trunk",
+    "lanes": "2",
+    "layer": "1",
+    "maxspeed": "70",
+    "name": "Kochi - Dhanushkodi Road",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt",
+    "wikimedia_commons": "File:Neriamangalam_Bridge.JPG"
+   },
+   "279036302": {
+    "comment": "Most part it is single line with vehicles need to wait for road to clear, and nowhere you could take more than 50 km",
+    "highway": "trunk",
+    "lanes": "2",
+    "maxspeed": "50",
+    "name": "Kochi - Dhanushkodi Road",
+    "oneway": "no",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "279036303": {
+    "bridge": "yes",
+    "comment": "Most part it is single line with vehicles need to wait for road to clear, and nowhere you could take more than 50 km",
+    "highway": "trunk",
+    "lanes": "2",
+    "layer": "1",
+    "maxspeed": "50",
+    "name": "Kochi - Dhanushkodi Road",
+    "oneway": "no",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "279036614": {
+    "bridge": "yes",
+    "comment": "Most part it is single line with vehicles need to wait for road to clear, and nowhere you could take more than 50 km",
+    "highway": "trunk",
+    "lanes": "2",
+    "layer": "1",
+    "maxspeed": "50",
+    "name": "Kochi - Dhanushkodi Road",
+    "oneway": "no",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "284944302": {
+    "alt_name": "Main - Central Road",
+    "highway": "trunk_link",
+    "lanes": "2",
+    "maxspeed": "30",
+    "name": "MC Road",
+    "oneway": "yes",
+    "ref": "SH1",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "284944304": {
+    "alt_name": "Main - Central Road",
+    "comment": "Primary:State Highway:Motor Vehicle Speed as per Kerala Govt restriction G.O. (P) No. 20/2014/Tran src: http://www.keralamvd.gov.in/images/mvd/notifications/2014/20-14.pdf",
+    "highway": "primary",
+    "lanes": "2",
+    "maxspeed": "80",
+    "maxspeed:bus": "60",
+    "maxspeed:goods": "65",
+    "maxspeed:hgv": "60",
+    "maxspeed:motorcar": "80",
+    "maxspeed:motorcycle": "50",
+    "maxspeed:taxi": "65",
+    "name": "MC Road",
+    "oneway": "no",
+    "ref": "SH1",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "288800447": {
+    "alt_name": "Munnar - Udumalpet Road",
+    "highway": "primary",
+    "lanes": "2",
+    "maxspeed": "50",
+    "maxspeed:bus": "40",
+    "maxspeed:hgv": "40",
+    "maxspeed:motorcycle": "50",
+    "name": "Northern Outlet Road",
+    "oneway": "no",
+    "ref": "SH17",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "383754670": {
+    "comment": "Primary:State Highway:Motor Vehicle Speed as per Kerala Govt restriction G.O. (P) No. 20/2014/Tran src: http://www.keralamvd.gov.in/images/mvd/notifications/2014/20-14.pdf",
+    "highway": "primary",
+    "maxspeed": "80",
+    "maxspeed:bus": "60",
+    "maxspeed:goods": "65",
+    "maxspeed:hgv": "60",
+    "maxspeed:motorcar": "80",
+    "maxspeed:motorcycle": "50",
+    "maxspeed:taxi": "65",
+    "name": "Aluva - Munnar Road",
+    "ref": "SH16"
+   },
+   "383754671": {
+    "bridge": "yes",
+    "comment": "Primary:State Highway:Motor Vehicle Speed as per Kerala Govt restriction G.O. (P) No. 20/2014/Tran src: http://www.keralamvd.gov.in/images/mvd/notifications/2014/20-14.pdf",
+    "highway": "primary",
+    "layer": "1",
+    "maxspeed": "80",
+    "maxspeed:bus": "60",
+    "maxspeed:goods": "65",
+    "maxspeed:hgv": "60",
+    "maxspeed:motorcar": "80",
+    "maxspeed:motorcycle": "50",
+    "maxspeed:taxi": "65",
+    "name": "Aluva - Munnar Road",
+    "ref": "SH16"
+   },
+   "383754672": {
+    "comment": "Primary:State Highway:Motor Vehicle Speed as per Kerala Govt restriction G.O. (P) No. 20/2014/Tran src: http://www.keralamvd.gov.in/images/mvd/notifications/2014/20-14.pdf",
+    "highway": "primary",
+    "maxspeed": "80",
+    "maxspeed:bus": "60",
+    "maxspeed:goods": "65",
+    "maxspeed:hgv": "60",
+    "maxspeed:motorcar": "80",
+    "maxspeed:motorcycle": "50",
+    "maxspeed:taxi": "65",
+    "name": "Aluva - Munnar Road",
+    "ref": "SH16"
+   },
+   "383754673": {
+    "comment": "Primary:State Highway:Motor Vehicle Speed as per Kerala Govt restriction G.O. (P) No. 20/2014/Tran src: http://www.keralamvd.gov.in/images/mvd/notifications/2014/20-14.pdf",
+    "highway": "primary",
+    "maxspeed": "80",
+    "maxspeed:bus": "60",
+    "maxspeed:goods": "65",
+    "maxspeed:hgv": "60",
+    "maxspeed:motorcar": "80",
+    "maxspeed:motorcycle": "50",
+    "maxspeed:taxi": "65",
+    "name": "Aluva - Munnar Road",
+    "ref": "SH16"
+   },
+   "383754674": {
+    "comment": "Most part it is single line with vehicles need to wait for road to clear, and nowhere you could take more than 50 km",
+    "highway": "trunk",
+    "lanes": "2",
+    "maxspeed": "50",
+    "name": "Kochi - Dhanushkodi Road",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt",
+    "width": "5"
+   },
+   "383754675": {
+    "bridge": "yes",
+    "comment": "Most part it is single line with vehicles need to wait for road to clear, and nowhere you could take more than 50 km",
+    "highway": "trunk",
+    "lanes": "2",
+    "layer": "1",
+    "maxspeed": "50",
+    "name": "Kochi - Dhanushkodi Road",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt",
+    "width": "5"
+   },
+   "473721111": {
+    "comment": "4way trunk:National Highway:Motor Vehicle Speed as per Kerala Govt restriction src:http://www.thehindu.com/news/national/kerala/now-cars-can-run-at-90-kmph/article5801789.ece and http://www.deepika.com/archives/News_view.aspx",
+    "dual_carriageway": "yes",
+    "expressway": "yes",
+    "highway": "trunk",
+    "lanes": "2",
+    "maxspeed": "90",
+    "maxspeed:bus": "65",
+    "maxspeed:goods": "65",
+    "maxspeed:hgv": "65",
+    "maxspeed:motorcar": "90",
+    "maxspeed:motorcycle": "70",
+    "maxspeed:taxi": "70",
+    "name": "Salem - Kochi - Kanyakumari Highway",
+    "name:ur": "سیلم - کوچی - کنیاکماری شاہراہ",
+    "oneway": "yes",
+    "ref": "NH544",
+    "ref:old": "NH47",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "474852805": {
+    "bridge": "yes",
+    "highway": "secondary",
+    "layer": "1",
+    "name": "Kottamam Bridge"
+   },
+   "474852806": {
+    "highway": "secondary",
+    "name": "Kalady-Malayattoor Road"
+   },
+   "498447422": {
+    "highway": "primary",
+    "lanes": "2",
+    "maxspeed": "70",
+    "oneway": "no",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "549017314": {
+    "highway": "secondary",
+    "maxspeed": "40",
+    "name": "Kodanad Malayattoor Road",
+    "surface": "asphalt"
+   },
+   "549017315": {
+    "bridge": "yes",
+    "highway": "secondary",
+    "lanes": "2",
+    "layer": "1",
+    "maxspeed": "40",
+    "name": "Malayatoor-Kodanad Bridge",
+    "oneway": "no",
+    "surface": "asphalt"
+   },
+   "549017316": {
+    "highway": "secondary",
+    "maxspeed": "40",
+    "name": "Kodanad Malayattoor road",
+    "surface": "asphalt"
+   },
+   "617958587": {
+    "bicycle": "yes",
+    "foot": "yes",
+    "highway": "secondary",
+    "horse": "no",
+    "lanes": "2",
+    "name": "Kodanad Akanad Road",
+    "oneway": "no",
+    "surface": "asphalt"
+   },
+   "617958588": {
+    "bicycle": "yes",
+    "bridge": "yes",
+    "foot": "yes",
+    "highway": "secondary",
+    "horse": "no",
+    "lanes": "2",
+    "layer": "1",
+    "name": "Kodanad Akanad Road",
+    "oneway": "no",
+    "ref": "MDR",
+    "surface": "asphalt"
+   },
+   "617958603": {
+    "bicycle": "yes",
+    "foot": "yes",
+    "highway": "secondary",
+    "horse": "no",
+    "lanes": "2",
+    "maxspeed": "50",
+    "name": "Kodanad Akanad Road",
+    "oneway": "no",
+    "ref": "MDR",
+    "surface": "asphalt"
+   },
+   "617958604": {
+    "bicycle": "yes",
+    "foot": "yes",
+    "highway": "secondary",
+    "horse": "no",
+    "lanes": "2",
+    "maxspeed": "50",
+    "name": "Kodanad Akanad Road",
+    "oneway": "no",
+    "ref": "MDR",
+    "surface": "asphalt"
+   },
+   "617958605": {
+    "bicycle": "yes",
+    "bridge": "aqueduct",
+    "foot": "yes",
+    "highway": "secondary",
+    "horse": "no",
+    "lanes": "2",
+    "layer": "1",
+    "maxspeed": "50",
+    "name": "Akanad Bridge",
+    "oneway": "no",
+    "ref": "MDR",
+    "surface": "asphalt"
+   },
+   "617958606": {
+    "bicycle": "yes",
+    "foot": "yes",
+    "highway": "secondary",
+    "horse": "no",
+    "lanes": "2",
+    "maxspeed": "50",
+    "name": "Kodanad Akanad Road",
+    "oneway": "no",
+    "ref": "MDR",
+    "surface": "asphalt"
+   },
+   "618192406": {
+    "comment": "Most part it is single line with vehicles need to wait for road to clear, and nowhere you could take more than 50 km",
+    "highway": "trunk",
+    "lanes": "2",
+    "maxspeed": "50",
+    "name": "Kochi - Dhanushkodi Road",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt",
+    "width": "5"
+   },
+   "618192407": {
+    "bridge": "yes",
+    "comment": "Most part it is single line with vehicles need to wait for road to clear, and nowhere you could take more than 50 km",
+    "highway": "trunk",
+    "lanes": "2",
+    "layer": "1",
+    "maxspeed": "50",
+    "name": "Kochi - Dhanushkodi Road",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt",
+    "width": "5"
+   },
+   "618425508": {
+    "comment": "Most part it is single line with vehicles need to wait for road to clear, and nowhere you could take more than 50 km",
+    "highway": "trunk",
+    "lanes": "2",
+    "maxspeed": "50",
+    "name": "Kochi - Dhanushkodi Road",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt",
+    "width": "5"
+   },
+   "618425512": {
+    "comment": "Most part it is single line with vehicles need to wait for road to clear, and nowhere you could take more than 50 km",
+    "highway": "trunk",
+    "lanes": "2",
+    "maxspeed": "50",
+    "name": "Kochi - Dhanushkodi Road",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt",
+    "width": "5"
+   },
+   "622942566": {
+    "comment": "Most part it is single line with vehicles need to wait for road to clear, and nowhere you could take more than 50 km",
+    "highway": "trunk",
+    "lanes": "2",
+    "maxspeed": "50",
+    "name": "Kochi - Dhanushkodi Road",
+    "oneway": "no",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "744809411": {
+    "comment": "Primary:State Highway:Motor Vehicle Speed as per Kerala Govt restriction G.O. (P) No. 20/2014/Tran src: http://www.keralamvd.gov.in/images/mvd/notifications/2014/20-14.pdf",
+    "highway": "primary",
+    "maxspeed": "80",
+    "maxspeed:bus": "60",
+    "maxspeed:goods": "65",
+    "maxspeed:hgv": "60",
+    "maxspeed:motorcar": "80",
+    "maxspeed:motorcycle": "50",
+    "maxspeed:taxi": "65",
+    "name": "Aluva - Munnar Road",
+    "ref": "SH16"
+   },
+   "744809412": {
+    "bridge": "yes",
+    "comment": "Primary:State Highway:Motor Vehicle Speed as per Kerala Govt restriction G.O. (P) No. 20/2014/Tran src: http://www.keralamvd.gov.in/images/mvd/notifications/2014/20-14.pdf",
+    "highway": "primary",
+    "layer": "1",
+    "maxspeed": "80",
+    "maxspeed:bus": "60",
+    "maxspeed:goods": "65",
+    "maxspeed:hgv": "60",
+    "maxspeed:motorcar": "80",
+    "maxspeed:motorcycle": "50",
+    "maxspeed:taxi": "65",
+    "name": "Aluva - Munnar Road",
+    "ref": "SH16"
+   },
+   "768705620": {
+    "bridge": "yes",
+    "comment": "trunk:National%20Highway:Motor%20Vehicle%20Speed%20as%20per%20Kerala%20Govt%20restriction%20G.O.%20(P)%20No.%2020/2014/Tran%20src:%20http://www.keralamvd.gov.in/images/mvd/notifications/2014/20-14.pdf",
+    "highway": "trunk",
+    "is_in": "kerala;india",
+    "lanes": "2",
+    "maxspeed": "85",
+    "maxspeed:bus": "65",
+    "maxspeed:goods": "65",
+    "maxspeed:hgv": "60",
+    "maxspeed:motorcar": "85",
+    "maxspeed:motorcycle": "60",
+    "maxspeed:taxi": "65",
+    "oneway": "no",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "768705621": {
+    "comment": "trunk:National%20Highway:Motor%20Vehicle%20Speed%20as%20per%20Kerala%20Govt%20restriction%20G.O.%20(P)%20No.%2020/2014/Tran%20src:%20http://www.keralamvd.gov.in/images/mvd/notifications/2014/20-14.pdf",
+    "highway": "trunk",
+    "is_in": "kerala;india",
+    "lanes": "2",
+    "maxspeed": "85",
+    "maxspeed:bus": "65",
+    "maxspeed:goods": "65",
+    "maxspeed:hgv": "60",
+    "maxspeed:motorcar": "85",
+    "maxspeed:motorcycle": "60",
+    "maxspeed:taxi": "65",
+    "name": "Kochi - Dhanushkodi Road",
+    "oneway": "no",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "792983985": {
+    "bicycle": "yes",
+    "comment": "Most part it is single line with vehicles need to wait for road to clear, and nowhere you could take more than 50 km",
+    "cycleway": "no",
+    "foot": "yes",
+    "highway": "trunk",
+    "lanes": "2",
+    "maxspeed": "50",
+    "name": "Kochi - Dhanushkodi Road",
+    "oneway": "no",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "792983986": {
+    "bicycle": "yes",
+    "bridge": "yes",
+    "comment": "Most part it is single line with vehicles need to wait for road to clear, and nowhere you could take more than 50 km",
+    "cycleway": "no",
+    "foot": "yes",
+    "highway": "trunk",
+    "lanes": "2",
+    "layer": "1",
+    "maxspeed": "50",
+    "oneway": "no",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "797848009": {
+    "highway": "secondary",
+    "name": "Kaippattoor - Mekkalady Road",
+    "oneway": "no",
+    "ref": "MDR",
+    "surface": "asphalt"
+   },
+   "798633922": {
+    "highway": "secondary",
+    "lanes": "2",
+    "ref": "MDR",
+    "surface": "asphalt"
+   },
+   "798821138": {
+    "highway": "secondary",
+    "lanes": "2",
+    "name": "Mattoor - Kaippattoor - Mekkalady Road",
+    "ref": "MDR",
+    "surface": "asphalt"
+   },
+   "798821139": {
+    "bridge": "yes",
+    "highway": "secondary",
+    "layer": "1",
+    "ref": "MDR",
+    "surface": "asphalt"
+   },
+   "799267746": {
+    "comment": "Primary:State Highway:Motor Vehicle Speed as per Kerala Govt restriction G.O. (P) No. 20/2014/Tran src: http://www.keralamvd.gov.in/images/mvd/notifications/2014/20-14.pdf",
+    "highway": "primary",
+    "maxspeed": "80",
+    "maxspeed:bus": "60",
+    "maxspeed:goods": "65",
+    "maxspeed:hgv": "60",
+    "maxspeed:motorcar": "80",
+    "maxspeed:motorcycle": "50",
+    "maxspeed:taxi": "65",
+    "name": "Aluva - Munnar Road",
+    "ref": "SH16",
+    "surface": "asphalt"
+   },
+   "799267747": {
+    "bridge": "yes",
+    "comment": "Primary:State Highway:Motor Vehicle Speed as per Kerala Govt restriction G.O. (P) No. 20/2014/Tran src: http://www.keralamvd.gov.in/images/mvd/notifications/2014/20-14.pdf",
+    "highway": "primary",
+    "layer": "1",
+    "maxspeed": "80",
+    "maxspeed:bus": "60",
+    "maxspeed:goods": "65",
+    "maxspeed:hgv": "60",
+    "maxspeed:motorcar": "80",
+    "maxspeed:motorcycle": "50",
+    "maxspeed:taxi": "65",
+    "name": "Aluva - Munnar Road",
+    "ref": "SH16",
+    "surface": "asphalt"
+   },
+   "802011879": {
+    "comment": "trunk:National%20Highway:Motor%20Vehicle%20Speed%20as%20per%20Kerala%20Govt%20restriction%20G.O.%20(P)%20No.%2020/2014/Tran%20src:%20http://www.keralamvd.gov.in/images/mvd/notifications/2014/20-14.pdf",
+    "highway": "trunk",
+    "lanes": "2",
+    "maxspeed": "85",
+    "maxspeed:bus": "65",
+    "maxspeed:goods": "65",
+    "maxspeed:hgv": "60",
+    "maxspeed:motorcar": "85",
+    "maxspeed:motorcycle": "60",
+    "maxspeed:taxi": "65",
+    "name": "Kochi - Dhanushkodi Road",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "802011880": {
+    "bridge": "yes",
+    "comment": "trunk:National%20Highway:Motor%20Vehicle%20Speed%20as%20per%20Kerala%20Govt%20restriction%20G.O.%20(P)%20No.%2020/2014/Tran%20src:%20http://www.keralamvd.gov.in/images/mvd/notifications/2014/20-14.pdf",
+    "highway": "trunk",
+    "is_in": "kerala;india",
+    "lanes": "2",
+    "layer": "1",
+    "maxspeed": "85",
+    "maxspeed:bus": "65",
+    "maxspeed:goods": "65",
+    "maxspeed:hgv": "60",
+    "maxspeed:motorcar": "85",
+    "maxspeed:motorcycle": "60",
+    "maxspeed:taxi": "65",
+    "name": "Kochi - Dhanushkodi Road",
+    "oneway": "no",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "827902580": {
+    "bridge": "yes",
+    "comment": "Primary:State Highway:Motor Vehicle Speed as per Kerala Govt restriction G.O. (P) No. 20/2014/Tran src: http://www.keralamvd.gov.in/images/mvd/notifications/2014/20-14.pdf",
+    "highway": "primary",
+    "layer": "1",
+    "maxspeed": "80",
+    "maxspeed:bus": "60",
+    "maxspeed:goods": "65",
+    "maxspeed:hgv": "60",
+    "maxspeed:motorcar": "80",
+    "maxspeed:motorcycle": "50",
+    "maxspeed:taxi": "65",
+    "name": "Aluva - Munnar Road",
+    "ref": "SH16"
+   },
+   "835275859": {
+    "highway": "secondary"
+   },
+   "837513232": {
+    "comment": "trunk:National%20Highway:Motor%20Vehicle%20Speed%20as%20per%20Kerala%20Govt%20restriction%20G.O.%20(P)%20No.%2020/2014/Tran%20src:%20http://www.keralamvd.gov.in/images/mvd/notifications/2014/20-14.pdf",
+    "highway": "trunk",
+    "is_in": "kerala;india",
+    "lanes": "2",
+    "maxspeed": "85",
+    "maxspeed:bus": "65",
+    "maxspeed:goods": "65",
+    "maxspeed:hgv": "60",
+    "maxspeed:motorcar": "85",
+    "maxspeed:motorcycle": "60",
+    "maxspeed:taxi": "65",
+    "name": "Kochi - Dhanushkodi Road",
+    "oneway": "no",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "841475908": {
+    "comment": "Most part it is single line with vehicles need to wait for road to clear, and nowhere you could take more than 50 km",
+    "highway": "trunk",
+    "lanes": "2",
+    "maxspeed": "50",
+    "name": "Kochi - Dhanushkodi Road",
+    "oneway": "no",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "854301033": {
+    "bridge": "yes",
+    "highway": "secondary",
+    "name": "4th Mile AA Road",
+    "ref": "MDR",
+    "surface": "asphalt"
+   },
+   "854301034": {
+    "highway": "secondary",
+    "name": "Kaippatoor - Mattoor Road",
+    "ref": "MDR",
+    "surface": "asphalt"
+   },
+   "878202158": {
+    "highway": "trunk",
+    "lanes": "2",
+    "maxspeed": "50",
+    "name": "Kochi - Dhanushkodi Road",
+    "oneway": "no",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "878202159": {
+    "bridge": "yes",
+    "highway": "trunk",
+    "lanes": "2",
+    "layer": "1",
+    "maxspeed": "50",
+    "oneway": "no",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "895434595": {
+    "comment": "trunk:National%20Highway:Motor%20Vehicle%20Speed%20as%20per%20Kerala%20Govt%20restriction%20G.O.%20(P)%20No.%2020/2014/Tran%20src:%20http://www.keralamvd.gov.in/images/mvd/notifications/2014/20-14.pdf",
+    "highway": "trunk",
+    "lanes": "2",
+    "maxspeed": "85",
+    "maxspeed:bus": "65",
+    "maxspeed:goods": "65",
+    "maxspeed:hgv": "60",
+    "maxspeed:motorcar": "85",
+    "maxspeed:motorcycle": "60",
+    "maxspeed:taxi": "65",
+    "name": "Kochi - Dhanushkodi Road",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "895434596": {
+    "bridge": "yes",
+    "comment": "trunk:National%20Highway:Motor%20Vehicle%20Speed%20as%20per%20Kerala%20Govt%20restriction%20G.O.%20(P)%20No.%2020/2014/Tran%20src:%20http://www.keralamvd.gov.in/images/mvd/notifications/2014/20-14.pdf",
+    "highway": "trunk",
+    "lanes": "2",
+    "layer": "1",
+    "maxspeed": "85",
+    "maxspeed:bus": "65",
+    "maxspeed:goods": "65",
+    "maxspeed:hgv": "60",
+    "maxspeed:motorcar": "85",
+    "maxspeed:motorcycle": "60",
+    "maxspeed:taxi": "65",
+    "name": "Kochi - Dhanushkodi Road",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "1010545513": {
+    "comment": "4way trunk:National Highway:Motor Vehicle Speed as per Kerala Govt restriction src:http://www.thehindu.com/news/national/kerala/now-cars-can-run-at-90-kmph/article5801789.ece and http://www.deepika.com/archives/News_view.aspx",
+    "dual_carriageway": "yes",
+    "expressway": "yes",
+    "highway": "trunk",
+    "lanes": "2",
+    "maxspeed": "90",
+    "maxspeed:bus": "65",
+    "maxspeed:goods": "65",
+    "maxspeed:hgv": "65",
+    "maxspeed:motorcar": "90",
+    "maxspeed:motorcycle": "70",
+    "maxspeed:taxi": "70",
+    "name": "Salem - Kochi - Kanyakumari Highway",
+    "name:ur": "سیلم - کوچی - کنیاکماری شاہراہ",
+    "oneway": "yes",
+    "ref": "NH544",
+    "ref:old": "NH47",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "1010545515": {
+    "alt_name": "Main - Central Road",
+    "comment": "Primary:State Highway:Motor Vehicle Speed as per Kerala Govt restriction G.O. (P) No. 20/2014/Tran src: http://www.keralamvd.gov.in/images/mvd/notifications/2014/20-14.pdf",
+    "highway": "primary",
+    "lanes": "2",
+    "maxspeed": "80",
+    "maxspeed:bus": "60",
+    "maxspeed:goods": "65",
+    "maxspeed:hgv": "60",
+    "maxspeed:motorcar": "80",
+    "maxspeed:motorcycle": "50",
+    "maxspeed:taxi": "65",
+    "name": "MC Road",
+    "oneway": "no",
+    "ref": "SH1",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "1013708804": {
+    "alt_name": "Main - Central Road",
+    "comment": "Primary:State Highway:Motor Vehicle Speed as per Kerala Govt restriction G.O. (P) No. 20/2014/Tran src: http://www.keralamvd.gov.in/images/mvd/notifications/2014/20-14.pdf",
+    "highway": "primary",
+    "lanes": "2",
+    "maxspeed": "80",
+    "maxspeed:bus": "60",
+    "maxspeed:goods": "65",
+    "maxspeed:hgv": "60",
+    "maxspeed:motorcar": "80",
+    "maxspeed:motorcycle": "50",
+    "maxspeed:taxi": "65",
+    "name": "MC Road",
+    "oneway": "no",
+    "ref": "SH1",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "1013708806": {
+    "alt_name": "Main - Central Road",
+    "comment": "Primary:State Highway:Motor Vehicle Speed as per Kerala Govt restriction G.O. (P) No. 20/2014/Tran src: http://www.keralamvd.gov.in/images/mvd/notifications/2014/20-14.pdf",
+    "highway": "primary",
+    "lanes": "2",
+    "maxspeed": "80",
+    "maxspeed:bus": "60",
+    "maxspeed:goods": "65",
+    "maxspeed:hgv": "60",
+    "maxspeed:motorcar": "80",
+    "maxspeed:motorcycle": "50",
+    "maxspeed:taxi": "65",
+    "name": "MC Road",
+    "oneway": "no",
+    "ref": "SH1",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "1034263953": {
+    "comment": "4way trunk:National Highway:Motor Vehicle Speed as per Kerala Govt restriction src:http://www.thehindu.com/news/national/kerala/now-cars-can-run-at-90-kmph/article5801789.ece and http://www.deepika.com/archives/News_view.aspx",
+    "dual_carriageway": "yes",
+    "expressway": "yes",
+    "highway": "trunk",
+    "lanes": "2",
+    "maxspeed": "90",
+    "maxspeed:bus": "65",
+    "maxspeed:goods": "65",
+    "maxspeed:hgv": "65",
+    "maxspeed:motorcar": "90",
+    "maxspeed:motorcycle": "70",
+    "maxspeed:taxi": "70",
+    "name": "Salem - Kochi - Kanyakumari Highway",
+    "name:ur": "سیلم - کوچی - کنیاکماری شاہراہ",
+    "oneway": "yes",
+    "ref": "NH544",
+    "ref:old": "NH47",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "1163613346": {
+    "comment": "Most part it is single line with vehicles need to wait for road to clear, and nowhere you could take more than 50 km",
+    "highway": "trunk",
+    "lanes": "2",
+    "maxspeed": "50",
+    "name": "Kochi - Dhanushkodi Road",
+    "oneway": "no",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "1163613347": {
+    "bridge": "yes",
+    "comment": "Most part it is single line with vehicles need to wait for road to clear, and nowhere you could take more than 50 km",
+    "highway": "trunk",
+    "lanes": "2",
+    "layer": "1",
+    "maxspeed": "50",
+    "name": "Kochi - Dhanushkodi Road",
+    "oneway": "no",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "1184182933": {
+    "highway": "secondary",
+    "name": "Malayattoor Road"
+   },
+   "1184182934": {
+    "bridge": "yes",
+    "highway": "secondary",
+    "layer": "1",
+    "name": "Malayattoor Road"
+   },
+   "1224761847": {
+    "highway": "secondary"
+   },
+   "1227918025": {
+    "alt_name": "Main - Central Road",
+    "comment": "Primary:State Highway:Motor Vehicle Speed as per Kerala Govt restriction G.O. (P) No. 20/2014/Tran src: http://www.keralamvd.gov.in/images/mvd/notifications/2014/20-14.pdf",
+    "highway": "primary",
+    "lanes": "2",
+    "maxspeed": "80",
+    "maxspeed:bus": "60",
+    "maxspeed:goods": "65",
+    "maxspeed:hgv": "60",
+    "maxspeed:motorcar": "80",
+    "maxspeed:motorcycle": "50",
+    "maxspeed:taxi": "65",
+    "name": "MC Road",
+    "oneway": "no",
+    "ref": "SH1",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "1227918026": {
+    "alt_name": "Main - Central Road",
+    "comment": "Primary:State Highway:Motor Vehicle Speed as per Kerala Govt restriction G.O. (P) No. 20/2014/Tran src: http://www.keralamvd.gov.in/images/mvd/notifications/2014/20-14.pdf",
+    "highway": "primary",
+    "lanes": "2",
+    "maxspeed": "80",
+    "maxspeed:bus": "60",
+    "maxspeed:goods": "65",
+    "maxspeed:hgv": "60",
+    "maxspeed:motorcar": "80",
+    "maxspeed:motorcycle": "50",
+    "maxspeed:taxi": "65",
+    "name": "MC Road",
+    "oneway": "no",
+    "ref": "SH1",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "1243972922": {
+    "access": "permissive",
+    "bicycle": "yes",
+    "comment": "Canal Road",
+    "foot": "yes",
+    "highway": "secondary",
+    "horse": "no",
+    "lanes": "2",
+    "name": "Kuruppampadi Road (Canal Road)",
+    "oneway": "no",
+    "ref": "MDR",
+    "surface": "asphalt"
+   },
+   "1287046997": {
+    "highway": "trunk",
+    "lanes": "2",
+    "maxspeed": "50",
+    "name": "Kochi - Dhanushkodi Road",
+    "oneway": "no",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "1287046998": {
+    "bridge": "yes",
+    "highway": "trunk",
+    "lanes": "2",
+    "layer": "1",
+    "maxspeed": "50",
+    "name": "Kochi - Dhanushkodi Road",
+    "oneway": "no",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "1287052668": {
+    "highway": "trunk",
+    "lanes": "2",
+    "maxspeed": "50",
+    "name": "Kochi - Dhanushkodi Road",
+    "oneway": "no",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "1287052669": {
+    "bridge": "yes",
+    "highway": "trunk",
+    "lanes": "2",
+    "layer": "1",
+    "maxspeed": "50",
+    "name": "Kochi - Dhanushkodi Road",
+    "oneway": "no",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "1429955052": {
+    "comment": "Primary:State Highway:Motor Vehicle Speed as per Kerala Govt restriction G.O. (P) No. 20/2014/Tran src: http://www.keralamvd.gov.in/images/mvd/notifications/2014/20-14.pdf",
+    "highway": "primary",
+    "maxspeed": "50",
+    "maxspeed:bus": "40",
+    "maxspeed:hgv": "40",
+    "maxspeed:motorcycle": "50",
+    "name": "Aluva - Munnar Road",
+    "oneway": "no",
+    "sidewalk": "both",
+    "source": "GPS",
+    "surface": "asphalt"
+   },
+   "1429955053": {
+    "comment": "trunk:National%20Highway:Motor%20Vehicle%20Speed%20as%20per%20Kerala%20Govt%20restriction%20G.O.%20(P)%20No.%2020/2014/Tran%20src:%20http://www.keralamvd.gov.in/images/mvd/notifications/2014/20-14.pdf",
+    "highway": "trunk",
+    "is_in": "kerala;india",
+    "lanes": "2",
+    "maxspeed": "85",
+    "maxspeed:bus": "65",
+    "maxspeed:goods": "65",
+    "maxspeed:hgv": "60",
+    "maxspeed:motorcar": "85",
+    "maxspeed:motorcycle": "60",
+    "maxspeed:taxi": "65",
+    "name": "Kochi - Dhanushkodi Road",
+    "oneway": "no",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "1429955058": {
+    "comment": "Primary:State Highway:Motor Vehicle Speed as per Kerala Govt restriction G.O. (P) No. 20/2014/Tran src: http://www.keralamvd.gov.in/images/mvd/notifications/2014/20-14.pdf",
+    "highway": "primary",
+    "maxspeed": "50",
+    "maxspeed:bus": "40",
+    "maxspeed:hgv": "40",
+    "maxspeed:motorcycle": "50",
+    "name": "Aluva - Munnar Road",
+    "oneway": "no",
+    "source": "GPS",
+    "surface": "asphalt"
+   },
+   "1429959870": {
+    "comment": "trunk:National%20Highway:Motor%20Vehicle%20Speed%20as%20per%20Kerala%20Govt%20restriction%20G.O.%20(P)%20No.%2020/2014/Tran%20src:%20http://www.keralamvd.gov.in/images/mvd/notifications/2014/20-14.pdf",
+    "highway": "trunk",
+    "lanes": "2",
+    "maxspeed": "85",
+    "maxspeed:bus": "65",
+    "maxspeed:goods": "65",
+    "maxspeed:hgv": "60",
+    "maxspeed:motorcar": "85",
+    "maxspeed:motorcycle": "60",
+    "maxspeed:taxi": "65",
+    "name": "Kochi - Dhanushkodi Road",
+    "oneway": "no",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "1430097338": {
+    "comment": "Primary:State Highway:Motor Vehicle Speed as per Kerala Govt restriction G.O. (P) No. 20/2014/Tran src: http://www.keralamvd.gov.in/images/mvd/notifications/2014/20-14.pdf",
+    "highway": "primary",
+    "maxspeed": "80",
+    "maxspeed:bus": "60",
+    "maxspeed:goods": "65",
+    "maxspeed:hgv": "60",
+    "maxspeed:motorcar": "80",
+    "maxspeed:motorcycle": "50",
+    "maxspeed:taxi": "65",
+    "name": "Aluva - Munnar Road",
+    "ref": "SH16"
+   },
+   "1459907178": {
+    "comment": "trunk:National%20Highway:Motor%20Vehicle%20Speed%20as%20per%20Kerala%20Govt%20restriction%20G.O.%20(P)%20No.%2020/2014/Tran%20src:%20http://www.keralamvd.gov.in/images/mvd/notifications/2014/20-14.pdf",
+    "highway": "trunk",
+    "lanes": "2",
+    "maxspeed": "85",
+    "maxspeed:bus": "65",
+    "maxspeed:goods": "65",
+    "maxspeed:hgv": "60",
+    "maxspeed:motorcar": "85",
+    "maxspeed:motorcycle": "60",
+    "maxspeed:taxi": "65",
+    "name": "Kochi - Dhanushkodi Road",
+    "oneway": "no",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "1459907179": {
+    "comment": "trunk:National%20Highway:Motor%20Vehicle%20Speed%20as%20per%20Kerala%20Govt%20restriction%20G.O.%20(P)%20No.%2020/2014/Tran%20src:%20http://www.keralamvd.gov.in/images/mvd/notifications/2014/20-14.pdf",
+    "highway": "trunk",
+    "is_in": "kerala;india",
+    "lanes": "2",
+    "maxspeed": "85",
+    "maxspeed:bus": "65",
+    "maxspeed:goods": "65",
+    "maxspeed:hgv": "60",
+    "maxspeed:motorcar": "85",
+    "maxspeed:motorcycle": "60",
+    "maxspeed:taxi": "65",
+    "name": "Kochi - Dhanushkodi Road",
+    "oneway": "no",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "1460520807": {
+    "comment": "trunk:National%20Highway:Motor%20Vehicle%20Speed%20as%20per%20Kerala%20Govt%20restriction%20G.O.%20(P)%20No.%2020/2014/Tran%20src:%20http://www.keralamvd.gov.in/images/mvd/notifications/2014/20-14.pdf",
+    "highway": "trunk",
+    "is_in": "kerala;india",
+    "lanes": "2",
+    "maxspeed": "85",
+    "maxspeed:bus": "65",
+    "maxspeed:goods": "65",
+    "maxspeed:hgv": "60",
+    "maxspeed:motorcar": "85",
+    "maxspeed:motorcycle": "60",
+    "maxspeed:taxi": "65",
+    "name": "Kochi - Dhanushkodi Road",
+    "oneway": "no",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   }
+  },
+  "restrictions": [],
+  "orderedWayFromTo": [
+   [
+    265941416,
+    2453277229,
+    2447894433
+   ],
+   [
+    265228304,
+    2447894433,
+    2453232166
+   ],
+   [
+    235994624,
+    2453232166,
+    2440688345
+   ],
+   [
+    265772990,
+    2440688345,
+    2451467158
+   ],
+   [
+    265772992,
+    2451467158,
+    2446978767
+   ],
+   [
+    265226534,
+    2446978767,
+    2440688368
+   ],
+   [
+    240180821,
+    2440688368,
+    2479375093
+   ],
+   [
+    240180827,
+    2479375093,
+    2453209510
+   ],
+   [
+    1034263953,
+    2453209510,
+    4687254343
+   ],
+   [
+    1010545513,
+    4687254343,
+    3683931750
+   ],
+   [
+    473721111,
+    3683931750,
+    2440681233
+   ],
+   [
+    284944302,
+    2440681233,
+    594966431
+   ],
+   [
+    1010545515,
+    594966431,
+    1736645282
+   ],
+   [
+    1013708804,
+    1736645282,
+    7318426694
+   ],
+   [
+    1227918026,
+    7318426694,
+    594966529
+   ],
+   [
+    1227918025,
+    594966529,
+    2306385017
+   ],
+   [
+    284944304,
+    2306385017,
+    594969000
+   ],
+   [
+    1013708806,
+    594969000,
+    2594192602
+   ],
+   [
+    798821138,
+    2594192602,
+    7470869745
+   ],
+   [
+    798821139,
+    7470869745,
+    7470869746
+   ],
+   [
+    854301034,
+    7470869746,
+    7966994786
+   ],
+   [
+    854301033,
+    7966994786,
+    7966994787
+   ],
+   [
+    253495506,
+    7966994787,
+    1736635895
+   ],
+   [
+    797848009,
+    1736635895,
+    7462338950
+   ],
+   [
+    161704516,
+    7462338950,
+    1736635910
+   ],
+   [
+    474852806,
+    1736635910,
+    5971589096
+   ],
+   [
+    474852805,
+    5971589096,
+    1736635903
+   ],
+   [
+    161703721,
+    1736635903,
+    10996989888
+   ],
+   [
+    1184182934,
+    10996989888,
+    10996989889
+   ],
+   [
+    1184182933,
+    10996989889,
+    1736635788
+   ],
+   [
+    1224761847,
+    1736635788,
+    5882985199
+   ],
+   [
+    835275859,
+    5882985199,
+    2101911524
+   ],
+   [
+    549017316,
+    2101911524,
+    5303522554
+   ],
+   [
+    549017315,
+    5303522554,
+    5303522552
+   ],
+   [
+    549017314,
+    5303522552,
+    5303522538
+   ],
+   [
+    222284318,
+    5303522538,
+    2312652195
+   ],
+   [
+    222283481,
+    2312652195,
+    2312667138
+   ],
+   [
+    617958606,
+    2312667138,
+    5841281996
+   ],
+   [
+    617958605,
+    5841281996,
+    5841281995
+   ],
+   [
+    617958604,
+    5841281995,
+    4385168470
+   ],
+   [
+    617958603,
+    4385168470,
+    5841281919
+   ],
+   [
+    617958588,
+    5841281919,
+    5841281918
+   ],
+   [
+    617958587,
+    5841281918,
+    2312680659
+   ],
+   [
+    1243972922,
+    2312680659,
+    2312680666
+   ],
+   [
+    798633922,
+    2312680666,
+    7469487252
+   ],
+   [
+    222285482,
+    7469487252,
+    2403628319
+   ],
+   [
+    383754673,
+    2403628319,
+    7474972965
+   ],
+   [
+    799267747,
+    7474972965,
+    7474972885
+   ],
+   [
+    799267746,
+    7474972885,
+    3870705061
+   ],
+   [
+    383754671,
+    3870705061,
+    3870705060
+   ],
+   [
+    383754672,
+    3870705060,
+    3870705056
+   ],
+   [
+    383754670,
+    3870705056,
+    7728990235
+   ],
+   [
+    827902580,
+    7728990235,
+    3870705055
+   ],
+   [
+    173661083,
+    3870705055,
+    6970709462
+   ],
+   [
+    744809412,
+    6970709462,
+    6970709463
+   ],
+   [
+    744809411,
+    6970709463,
+    6976217258
+   ],
+   [
+    1430097338,
+    6976217258,
+    582451433
+   ],
+   [
+    45726369,
+    582451433,
+    582451443
+   ],
+   [
+    1429955058,
+    582451443,
+    3713178192
+   ],
+   [
+    1429955052,
+    3713178192,
+    334666066
+   ],
+   [
+    768705621,
+    334666066,
+    1668628186
+   ],
+   [
+    768705620,
+    1668628186,
+    1668628184
+   ],
+   [
+    154317411,
+    1668628184,
+    334665799
+   ],
+   [
+    1459907179,
+    334665799,
+    334665646
+   ],
+   [
+    1460520807,
+    334665646,
+    334665558
+   ],
+   [
+    51808239,
+    334665558,
+    334665317
+   ],
+   [
+    1429955053,
+    334665317,
+    7501769194
+   ],
+   [
+    802011880,
+    7501769194,
+    334665247
+   ],
+   [
+    837513232,
+    334665247,
+    3106190440
+   ],
+   [
+    1429959870,
+    3106190440,
+    2002496840
+   ],
+   [
+    1459907178,
+    2002496840,
+    334663907
+   ],
+   [
+    802011879,
+    334663907,
+    334660265
+   ],
+   [
+    895434596,
+    334660265,
+    5881336544
+   ],
+   [
+    895434595,
+    5881336544,
+    334552886
+   ],
+   [
+    276953642,
+    334552886,
+    1854790786
+   ],
+   [
+    174822187,
+    1854790786,
+    1854790887
+   ],
+   [
+    174907932,
+    1854790887,
+    334554983
+   ],
+   [
+    618425508,
+    334554983,
+    334555591
+   ],
+   [
+    383754674,
+    334555591,
+    1668680154
+   ],
+   [
+    618425512,
+    1668680154,
+    334556824
+   ],
+   [
+    383754675,
+    334556824,
+    334556839
+   ],
+   [
+    45732255,
+    334556839,
+    334561489
+   ],
+   [
+    618192407,
+    334561489,
+    2824633720
+   ],
+   [
+    618192406,
+    2824633720,
+    334561834
+   ],
+   [
+    174907943,
+    334561834,
+    334563614
+   ],
+   [
+    1287046998,
+    334563614,
+    11936975478
+   ],
+   [
+    1287046997,
+    11936975478,
+    8170547174
+   ],
+   [
+    878202159,
+    8170547174,
+    334563632
+   ],
+   [
+    878202158,
+    334563632,
+    5884141752
+   ],
+   [
+    1287052669,
+    5884141752,
+    11936985250
+   ],
+   [
+    1287052668,
+    11936985250,
+    334565042
+   ],
+   [
+    45732332,
+    334565042,
+    334566382
+   ],
+   [
+    45732331,
+    334566382,
+    7415188902
+   ],
+   [
+    792983986,
+    7415188902,
+    7415188901
+   ],
+   [
+    792983985,
+    7415188901,
+    334569594
+   ],
+   [
+    30342043,
+    334569594,
+    10821850216
+   ],
+   [
+    1163613347,
+    10821850216,
+    10821850215
+   ],
+   [
+    1163613346,
+    10821850215,
+    334571451
+   ],
+   [
+    175792499,
+    334571451,
+    334571711
+   ],
+   [
+    279036303,
+    334571711,
+    334571720
+   ],
+   [
+    279036302,
+    334571720,
+    334572394
+   ],
+   [
+    622942566,
+    334572394,
+    334573020
+   ],
+   [
+    841475908,
+    334573020,
+    2491417421
+   ],
+   [
+    279036614,
+    2491417421,
+    2491417422
+   ],
+   [
+    30342047,
+    2491417422,
+    4898701222
+   ],
+   [
+    498447422,
+    4898701222,
+    334573761
+   ],
+   [
+    44142209,
+    334573761,
+    334573982
+   ],
+   [
+    288800447,
+    334573982,
+    2923549769
+   ]
+  ]
+ },
+ "back": {
+  "ways": {
+   "30342043": {
+    "comment": "Most part it is single line with vehicles need to wait for road to clear, and nowhere you could take more than 50 km",
+    "highway": "trunk",
+    "lanes": "2",
+    "maxspeed": "50",
+    "name": "Kochi - Dhanushkodi Road",
+    "oneway": "no",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "30342047": {
+    "highway": "trunk",
+    "lanes": "2",
+    "maxspeed": "70",
+    "name": "Kochi - Dhanushkodi Road",
+    "oneway": "no",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "44142209": {
+    "highway": "primary",
+    "lanes": "2",
+    "maxspeed": "70",
+    "oneway": "no",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "45726369": {
+    "comment": "Primary:State Highway:Motor Vehicle Speed as per Kerala Govt restriction G.O. (P) No. 20/2014/Tran src: http://www.keralamvd.gov.in/images/mvd/notifications/2014/20-14.pdf",
+    "highway": "primary",
+    "maxspeed": "50",
+    "maxspeed:bus": "40",
+    "maxspeed:hgv": "40",
+    "maxspeed:motorcycle": "50",
+    "name": "Aluva - Munnar Road",
+    "oneway": "no",
+    "source": "GPS",
+    "surface": "asphalt"
+   },
+   "45732255": {
+    "comment": "Most part it is single line with vehicles need to wait for road to clear, and nowhere you could take more than 50 km",
+    "highway": "trunk",
+    "lanes": "2",
+    "maxspeed": "50",
+    "name": "Kochi - Dhanushkodi Road",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt",
+    "width": "5"
+   },
+   "45732331": {
+    "bicycle": "yes",
+    "comment": "Most part it is single line with vehicles need to wait for road to clear, and nowhere you could take more than 50 km",
+    "cycleway": "no",
+    "foot": "yes",
+    "highway": "trunk",
+    "lanes": "2",
+    "maxspeed": "50",
+    "name": "Kochi - Dhanushkodi Road",
+    "oneway": "no",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "45732332": {
+    "highway": "trunk",
+    "lanes": "2",
+    "maxspeed": "50",
+    "name": "Kochi - Dhanushkodi Road",
+    "oneway": "no",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "46512983": {
+    "comment": "4way trunk:National Highway:Motor Vehicle Speed as per Kerala Govt restriction src:http://www.thehindu.com/news/national/kerala/now-cars-can-run-at-90-kmph/article5801789.ece and http://www.deepika.com/archives/News_view.aspx",
+    "dual_carriageway": "yes",
+    "expressway": "yes",
+    "foot": "no",
+    "highway": "trunk",
+    "lanes": "2",
+    "maxspeed": "90",
+    "maxspeed:bus": "65",
+    "maxspeed:goods": "65",
+    "maxspeed:hgv": "65",
+    "maxspeed:motorcar": "90",
+    "maxspeed:motorcycle": "70",
+    "maxspeed:taxi": "70",
+    "motorroad": "no",
+    "name": "Salem - Kochi - Kanyakumari Highway",
+    "name:ur": "سیلم - کوچی - کنیاکماری شاہراہ",
+    "oneway": "yes",
+    "ref": "NH544",
+    "ref:old": "NH47",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "51808239": {
+    "comment": "trunk:National%20Highway:Motor%20Vehicle%20Speed%20as%20per%20Kerala%20Govt%20restriction%20G.O.%20(P)%20No.%2020/2014/Tran%20src:%20http://www.keralamvd.gov.in/images/mvd/notifications/2014/20-14.pdf",
+    "highway": "trunk",
+    "is_in": "kerala;india",
+    "lanes": "2",
+    "maxspeed": "85",
+    "maxspeed:bus": "65",
+    "maxspeed:goods": "65",
+    "maxspeed:hgv": "60",
+    "maxspeed:motorcar": "85",
+    "maxspeed:motorcycle": "60",
+    "maxspeed:taxi": "65",
+    "name": "Kochi - Dhanushkodi Road",
+    "oneway": "no",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "154317411": {
+    "comment": "trunk:National%20Highway:Motor%20Vehicle%20Speed%20as%20per%20Kerala%20Govt%20restriction%20G.O.%20(P)%20No.%2020/2014/Tran%20src:%20http://www.keralamvd.gov.in/images/mvd/notifications/2014/20-14.pdf",
+    "highway": "trunk",
+    "is_in": "kerala;india",
+    "lanes": "2",
+    "maxspeed": "85",
+    "maxspeed:bus": "65",
+    "maxspeed:goods": "65",
+    "maxspeed:hgv": "60",
+    "maxspeed:motorcar": "85",
+    "maxspeed:motorcycle": "60",
+    "maxspeed:taxi": "65",
+    "name": "Kochi - Dhanushkodi Road",
+    "oneway": "no",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "161703721": {
+    "highway": "secondary",
+    "name": "Malayattoor Road"
+   },
+   "161704516": {
+    "highway": "secondary",
+    "name": "Kaippattoor - Mekkalady Road",
+    "oneway": "no",
+    "ref": "MDR",
+    "surface": "asphalt"
+   },
+   "173661083": {
+    "comment": "Primary:State Highway:Motor Vehicle Speed as per Kerala Govt restriction G.O. (P) No. 20/2014/Tran src: http://www.keralamvd.gov.in/images/mvd/notifications/2014/20-14.pdf",
+    "highway": "primary",
+    "maxspeed": "80",
+    "maxspeed:bus": "60",
+    "maxspeed:goods": "65",
+    "maxspeed:hgv": "60",
+    "maxspeed:motorcar": "80",
+    "maxspeed:motorcycle": "50",
+    "maxspeed:taxi": "65",
+    "name": "Aluva - Munnar Road",
+    "ref": "SH16"
+   },
+   "174822187": {
+    "highway": "trunk",
+    "lanes": "2",
+    "maxspeed": "50",
+    "name": "Kochi - Dhanushkodi Road",
+    "oneway": "no",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "174907932": {
+    "comment": "Most part it is single line with vehicles need to wait for road to clear, and nowhere you could take more than 50 km",
+    "highway": "trunk",
+    "lanes": "2",
+    "maxspeed": "50",
+    "name": "Kochi - Dhanushkodi Road",
+    "oneway": "no",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt",
+    "width": "5"
+   },
+   "174907943": {
+    "highway": "trunk",
+    "lanes": "2",
+    "maxspeed": "50",
+    "name": "Kochi - Dhanushkodi Road",
+    "oneway": "no",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "175792499": {
+    "comment": "Most part it is single line with vehicles need to wait for road to clear, and nowhere you could take more than 50 km",
+    "highway": "trunk",
+    "lanes": "2",
+    "maxspeed": "50",
+    "name": "Kochi - Dhanushkodi Road",
+    "oneway": "no",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "222283481": {
+    "bicycle": "yes",
+    "foot": "yes",
+    "highway": "secondary",
+    "horse": "no",
+    "lanes": "2",
+    "maxspeed": "50",
+    "name": "Kodanad Akanad Road",
+    "oneway": "no",
+    "ref": "MDR",
+    "surface": "asphalt"
+   },
+   "222284318": {
+    "bicycle": "yes",
+    "foot": "yes",
+    "highway": "secondary",
+    "horse": "no",
+    "lanes": "1",
+    "maxspeed": "50",
+    "oneway": "no",
+    "ref": "MDR",
+    "surface": "asphalt"
+   },
+   "222285482": {
+    "highway": "secondary",
+    "ref": "MDR"
+   },
+   "240180798": {
+    "bridge": "yes",
+    "comment": "4way trunk:National Highway:Motor Vehicle Speed as per Kerala Govt restriction src:http://www.thehindu.com/news/national/kerala/now-cars-can-run-at-90-kmph/article5801789.ece and http://www.deepika.com/archives/News_view.aspx",
+    "dual_carriageway": "yes",
+    "expressway": "yes",
+    "highway": "trunk",
+    "lanes": "2",
+    "layer": "1",
+    "maxspeed": "90",
+    "maxspeed:bus": "65",
+    "maxspeed:goods": "65",
+    "maxspeed:hgv": "65",
+    "maxspeed:motorcar": "90",
+    "maxspeed:motorcycle": "70",
+    "maxspeed:taxi": "70",
+    "motorroad": "no",
+    "oneway": "yes",
+    "ref": "NH544",
+    "ref:old": "NH47",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "240180806": {
+    "comment": "4way trunk:National Highway:Motor Vehicle Speed as per Kerala Govt restriction src:http://www.thehindu.com/news/national/kerala/now-cars-can-run-at-90-kmph/article5801789.ece and http://www.deepika.com/archives/News_view.aspx",
+    "dual_carriageway": "yes",
+    "expressway": "yes",
+    "highway": "trunk",
+    "lanes": "2",
+    "lit": "yes",
+    "maxspeed": "90",
+    "maxspeed:bus": "65",
+    "maxspeed:goods": "65",
+    "maxspeed:hgv": "65",
+    "maxspeed:motorcar": "90",
+    "maxspeed:motorcycle": "70",
+    "maxspeed:taxi": "70",
+    "motorroad": "no",
+    "name": "Salem - Kochi - Kanyakumari Highway",
+    "name:ur": "سیلم - کوچی - کنیاکماری شاہراہ",
+    "oneway": "yes",
+    "ref": "NH544",
+    "ref:old": "NH47",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "253495506": {
+    "highway": "secondary",
+    "name": "Kaippatoor - Mattoor Road",
+    "ref": "MDR",
+    "surface": "asphalt"
+   },
+   "259236611": {
+    "comment": "4way trunk:National Highway:Motor Vehicle Speed as per Kerala Govt restriction src:http://www.thehindu.com/news/national/kerala/now-cars-can-run-at-90-kmph/article5801789.ece and http://www.deepika.com/archives/News_view.aspx",
+    "dual_carriageway": "yes",
+    "expressway": "yes",
+    "highway": "trunk",
+    "lanes": "2",
+    "maxspeed": "90",
+    "maxspeed:bus": "65",
+    "maxspeed:goods": "65",
+    "maxspeed:hgv": "65",
+    "maxspeed:motorcar": "90",
+    "maxspeed:motorcycle": "70",
+    "maxspeed:taxi": "70",
+    "motorroad": "no",
+    "name": "Salem - Kochi - Kanyakumari Highway",
+    "name:ur": "سیلم - کوچی - کنیاکماری شاہراہ",
+    "oneway": "yes",
+    "ref": "NH544",
+    "ref:old": "NH47",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "265226535": {
+    "comment": "4way trunk:National Highway:Motor Vehicle Speed as per Kerala Govt restriction src:http://www.thehindu.com/news/national/kerala/now-cars-can-run-at-90-kmph/article5801789.ece and http://www.deepika.com/archives/News_view.aspx",
+    "dual_carriageway": "yes",
+    "expressway": "yes",
+    "foot": "yes",
+    "highway": "trunk",
+    "lanes": "2",
+    "maxspeed": "90",
+    "maxspeed:bus": "65",
+    "maxspeed:goods": "65",
+    "maxspeed:hgv": "65",
+    "maxspeed:motorcar": "90",
+    "maxspeed:motorcycle": "70",
+    "maxspeed:taxi": "70",
+    "motorroad": "no",
+    "name": "Salem - Kochi - Kanyakumari Highway",
+    "name:ur": "سیلم - کوچی - کنیاکماری شاہراہ",
+    "oneway": "yes",
+    "ref": "NH544",
+    "ref:old": "NH47",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "265228306": {
+    "comment": "4way trunk:National Highway:Motor Vehicle Speed as per Kerala Govt restriction src:http://www.thehindu.com/news/national/kerala/now-cars-can-run-at-90-kmph/article5801789.ece and http://www.deepika.com/archives/News_view.aspx",
+    "dual_carriageway": "yes",
+    "expressway": "yes",
+    "highway": "trunk",
+    "lanes": "2",
+    "maxspeed": "90",
+    "maxspeed:bus": "65",
+    "maxspeed:goods": "65",
+    "maxspeed:hgv": "65",
+    "maxspeed:motorcar": "90",
+    "maxspeed:motorcycle": "70",
+    "maxspeed:taxi": "70",
+    "motorroad": "no",
+    "name": "Salem - Kochi - Kanyakumari Highway",
+    "name:ur": "سیلم - کوچی - کنیاکماری شاہراہ",
+    "oneway": "yes",
+    "ref": "NH544",
+    "ref:old": "NH47",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "265772989": {
+    "comment": "4way trunk:National Highway:Motor Vehicle Speed as per Kerala Govt restriction src:http://www.thehindu.com/news/national/kerala/now-cars-can-run-at-90-kmph/article5801789.ece and http://www.deepika.com/archives/News_view.aspx",
+    "dual_carriageway": "yes",
+    "expressway": "yes",
+    "highway": "trunk",
+    "lanes": "2",
+    "maxspeed": "90",
+    "maxspeed:bus": "65",
+    "maxspeed:goods": "65",
+    "maxspeed:hgv": "65",
+    "maxspeed:motorcar": "90",
+    "maxspeed:motorcycle": "70",
+    "maxspeed:taxi": "70",
+    "motorroad": "no",
+    "name": "Salem - Kochi - Kanyakumari Highway",
+    "name:ur": "سیلم - کوچی - کنیاکماری شاہراہ",
+    "oneway": "yes",
+    "ref": "NH544",
+    "ref:old": "NH47",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "265772991": {
+    "comment": "4way trunk:National Highway:Motor Vehicle Speed as per Kerala Govt restriction src:http://www.thehindu.com/news/national/kerala/now-cars-can-run-at-90-kmph/article5801789.ece and http://www.deepika.com/archives/News_view.aspx",
+    "dual_carriageway": "yes",
+    "expressway": "yes",
+    "highway": "trunk",
+    "lanes": "2",
+    "maxspeed": "90",
+    "maxspeed:bus": "65",
+    "maxspeed:goods": "65",
+    "maxspeed:hgv": "65",
+    "maxspeed:motorcar": "90",
+    "maxspeed:motorcycle": "70",
+    "maxspeed:taxi": "70",
+    "motorroad": "no",
+    "name": "Salem - Kochi - Kanyakumari Highway",
+    "name:ur": "سیلم - کوچی - کنیاکماری شاہراہ",
+    "oneway": "yes",
+    "ref": "NH544",
+    "ref:old": "NH47",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "265941411": {
+    "comment": "4way trunk:National Highway:Motor Vehicle Speed as per Kerala Govt restriction src:http://www.thehindu.com/news/national/kerala/now-cars-can-run-at-90-kmph/article5801789.ece and http://www.deepika.com/archives/News_view.aspx",
+    "dual_carriageway": "yes",
+    "expressway": "yes",
+    "highway": "trunk",
+    "lanes": "2",
+    "maxspeed": "90",
+    "maxspeed:bus": "65",
+    "maxspeed:goods": "65",
+    "maxspeed:hgv": "65",
+    "maxspeed:motorcar": "90",
+    "maxspeed:motorcycle": "70",
+    "maxspeed:taxi": "70",
+    "motorroad": "no",
+    "name": "Salem - Kochi - Kanyakumari Highway",
+    "name:ur": "سیلم - کوچی - کنیاکماری شاہراہ",
+    "oneway": "yes",
+    "ref": "NH544",
+    "ref:old": "NH47",
+    "sidewalk": "no"
+   },
+   "276953642": {
+    "bridge": "yes",
+    "highway": "trunk",
+    "lanes": "2",
+    "layer": "1",
+    "maxspeed": "70",
+    "name": "Kochi - Dhanushkodi Road",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt",
+    "wikimedia_commons": "File:Neriamangalam_Bridge.JPG"
+   },
+   "279036302": {
+    "comment": "Most part it is single line with vehicles need to wait for road to clear, and nowhere you could take more than 50 km",
+    "highway": "trunk",
+    "lanes": "2",
+    "maxspeed": "50",
+    "name": "Kochi - Dhanushkodi Road",
+    "oneway": "no",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "279036303": {
+    "bridge": "yes",
+    "comment": "Most part it is single line with vehicles need to wait for road to clear, and nowhere you could take more than 50 km",
+    "highway": "trunk",
+    "lanes": "2",
+    "layer": "1",
+    "maxspeed": "50",
+    "name": "Kochi - Dhanushkodi Road",
+    "oneway": "no",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "279036614": {
+    "bridge": "yes",
+    "comment": "Most part it is single line with vehicles need to wait for road to clear, and nowhere you could take more than 50 km",
+    "highway": "trunk",
+    "lanes": "2",
+    "layer": "1",
+    "maxspeed": "50",
+    "name": "Kochi - Dhanushkodi Road",
+    "oneway": "no",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "284944299": {
+    "alt_name": "Main - Central Road",
+    "highway": "primary",
+    "lanes": "2",
+    "maxspeed": "30",
+    "name": "MC Road",
+    "oneway": "yes",
+    "ref": "SH1",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "284944304": {
+    "alt_name": "Main - Central Road",
+    "comment": "Primary:State Highway:Motor Vehicle Speed as per Kerala Govt restriction G.O. (P) No. 20/2014/Tran src: http://www.keralamvd.gov.in/images/mvd/notifications/2014/20-14.pdf",
+    "highway": "primary",
+    "lanes": "2",
+    "maxspeed": "80",
+    "maxspeed:bus": "60",
+    "maxspeed:goods": "65",
+    "maxspeed:hgv": "60",
+    "maxspeed:motorcar": "80",
+    "maxspeed:motorcycle": "50",
+    "maxspeed:taxi": "65",
+    "name": "MC Road",
+    "oneway": "no",
+    "ref": "SH1",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "288800447": {
+    "alt_name": "Munnar - Udumalpet Road",
+    "highway": "primary",
+    "lanes": "2",
+    "maxspeed": "50",
+    "maxspeed:bus": "40",
+    "maxspeed:hgv": "40",
+    "maxspeed:motorcycle": "50",
+    "name": "Northern Outlet Road",
+    "oneway": "no",
+    "ref": "SH17",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "383754670": {
+    "comment": "Primary:State Highway:Motor Vehicle Speed as per Kerala Govt restriction G.O. (P) No. 20/2014/Tran src: http://www.keralamvd.gov.in/images/mvd/notifications/2014/20-14.pdf",
+    "highway": "primary",
+    "maxspeed": "80",
+    "maxspeed:bus": "60",
+    "maxspeed:goods": "65",
+    "maxspeed:hgv": "60",
+    "maxspeed:motorcar": "80",
+    "maxspeed:motorcycle": "50",
+    "maxspeed:taxi": "65",
+    "name": "Aluva - Munnar Road",
+    "ref": "SH16"
+   },
+   "383754671": {
+    "bridge": "yes",
+    "comment": "Primary:State Highway:Motor Vehicle Speed as per Kerala Govt restriction G.O. (P) No. 20/2014/Tran src: http://www.keralamvd.gov.in/images/mvd/notifications/2014/20-14.pdf",
+    "highway": "primary",
+    "layer": "1",
+    "maxspeed": "80",
+    "maxspeed:bus": "60",
+    "maxspeed:goods": "65",
+    "maxspeed:hgv": "60",
+    "maxspeed:motorcar": "80",
+    "maxspeed:motorcycle": "50",
+    "maxspeed:taxi": "65",
+    "name": "Aluva - Munnar Road",
+    "ref": "SH16"
+   },
+   "383754672": {
+    "comment": "Primary:State Highway:Motor Vehicle Speed as per Kerala Govt restriction G.O. (P) No. 20/2014/Tran src: http://www.keralamvd.gov.in/images/mvd/notifications/2014/20-14.pdf",
+    "highway": "primary",
+    "maxspeed": "80",
+    "maxspeed:bus": "60",
+    "maxspeed:goods": "65",
+    "maxspeed:hgv": "60",
+    "maxspeed:motorcar": "80",
+    "maxspeed:motorcycle": "50",
+    "maxspeed:taxi": "65",
+    "name": "Aluva - Munnar Road",
+    "ref": "SH16"
+   },
+   "383754673": {
+    "comment": "Primary:State Highway:Motor Vehicle Speed as per Kerala Govt restriction G.O. (P) No. 20/2014/Tran src: http://www.keralamvd.gov.in/images/mvd/notifications/2014/20-14.pdf",
+    "highway": "primary",
+    "maxspeed": "80",
+    "maxspeed:bus": "60",
+    "maxspeed:goods": "65",
+    "maxspeed:hgv": "60",
+    "maxspeed:motorcar": "80",
+    "maxspeed:motorcycle": "50",
+    "maxspeed:taxi": "65",
+    "name": "Aluva - Munnar Road",
+    "ref": "SH16"
+   },
+   "383754674": {
+    "comment": "Most part it is single line with vehicles need to wait for road to clear, and nowhere you could take more than 50 km",
+    "highway": "trunk",
+    "lanes": "2",
+    "maxspeed": "50",
+    "name": "Kochi - Dhanushkodi Road",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt",
+    "width": "5"
+   },
+   "383754675": {
+    "bridge": "yes",
+    "comment": "Most part it is single line with vehicles need to wait for road to clear, and nowhere you could take more than 50 km",
+    "highway": "trunk",
+    "lanes": "2",
+    "layer": "1",
+    "maxspeed": "50",
+    "name": "Kochi - Dhanushkodi Road",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt",
+    "width": "5"
+   },
+   "473721111": {
+    "comment": "4way trunk:National Highway:Motor Vehicle Speed as per Kerala Govt restriction src:http://www.thehindu.com/news/national/kerala/now-cars-can-run-at-90-kmph/article5801789.ece and http://www.deepika.com/archives/News_view.aspx",
+    "dual_carriageway": "yes",
+    "expressway": "yes",
+    "highway": "trunk",
+    "lanes": "2",
+    "maxspeed": "90",
+    "maxspeed:bus": "65",
+    "maxspeed:goods": "65",
+    "maxspeed:hgv": "65",
+    "maxspeed:motorcar": "90",
+    "maxspeed:motorcycle": "70",
+    "maxspeed:taxi": "70",
+    "name": "Salem - Kochi - Kanyakumari Highway",
+    "name:ur": "سیلم - کوچی - کنیاکماری شاہراہ",
+    "oneway": "yes",
+    "ref": "NH544",
+    "ref:old": "NH47",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "474852805": {
+    "bridge": "yes",
+    "highway": "secondary",
+    "layer": "1",
+    "name": "Kottamam Bridge"
+   },
+   "474852806": {
+    "highway": "secondary",
+    "name": "Kalady-Malayattoor Road"
+   },
+   "498447422": {
+    "highway": "primary",
+    "lanes": "2",
+    "maxspeed": "70",
+    "oneway": "no",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "549017314": {
+    "highway": "secondary",
+    "maxspeed": "40",
+    "name": "Kodanad Malayattoor Road",
+    "surface": "asphalt"
+   },
+   "549017315": {
+    "bridge": "yes",
+    "highway": "secondary",
+    "lanes": "2",
+    "layer": "1",
+    "maxspeed": "40",
+    "name": "Malayatoor-Kodanad Bridge",
+    "oneway": "no",
+    "surface": "asphalt"
+   },
+   "549017316": {
+    "highway": "secondary",
+    "maxspeed": "40",
+    "name": "Kodanad Malayattoor road",
+    "surface": "asphalt"
+   },
+   "617958587": {
+    "bicycle": "yes",
+    "foot": "yes",
+    "highway": "secondary",
+    "horse": "no",
+    "lanes": "2",
+    "name": "Kodanad Akanad Road",
+    "oneway": "no",
+    "surface": "asphalt"
+   },
+   "617958588": {
+    "bicycle": "yes",
+    "bridge": "yes",
+    "foot": "yes",
+    "highway": "secondary",
+    "horse": "no",
+    "lanes": "2",
+    "layer": "1",
+    "name": "Kodanad Akanad Road",
+    "oneway": "no",
+    "ref": "MDR",
+    "surface": "asphalt"
+   },
+   "617958603": {
+    "bicycle": "yes",
+    "foot": "yes",
+    "highway": "secondary",
+    "horse": "no",
+    "lanes": "2",
+    "maxspeed": "50",
+    "name": "Kodanad Akanad Road",
+    "oneway": "no",
+    "ref": "MDR",
+    "surface": "asphalt"
+   },
+   "617958604": {
+    "bicycle": "yes",
+    "foot": "yes",
+    "highway": "secondary",
+    "horse": "no",
+    "lanes": "2",
+    "maxspeed": "50",
+    "name": "Kodanad Akanad Road",
+    "oneway": "no",
+    "ref": "MDR",
+    "surface": "asphalt"
+   },
+   "617958605": {
+    "bicycle": "yes",
+    "bridge": "aqueduct",
+    "foot": "yes",
+    "highway": "secondary",
+    "horse": "no",
+    "lanes": "2",
+    "layer": "1",
+    "maxspeed": "50",
+    "name": "Akanad Bridge",
+    "oneway": "no",
+    "ref": "MDR",
+    "surface": "asphalt"
+   },
+   "617958606": {
+    "bicycle": "yes",
+    "foot": "yes",
+    "highway": "secondary",
+    "horse": "no",
+    "lanes": "2",
+    "maxspeed": "50",
+    "name": "Kodanad Akanad Road",
+    "oneway": "no",
+    "ref": "MDR",
+    "surface": "asphalt"
+   },
+   "618192406": {
+    "comment": "Most part it is single line with vehicles need to wait for road to clear, and nowhere you could take more than 50 km",
+    "highway": "trunk",
+    "lanes": "2",
+    "maxspeed": "50",
+    "name": "Kochi - Dhanushkodi Road",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt",
+    "width": "5"
+   },
+   "618192407": {
+    "bridge": "yes",
+    "comment": "Most part it is single line with vehicles need to wait for road to clear, and nowhere you could take more than 50 km",
+    "highway": "trunk",
+    "lanes": "2",
+    "layer": "1",
+    "maxspeed": "50",
+    "name": "Kochi - Dhanushkodi Road",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt",
+    "width": "5"
+   },
+   "618425508": {
+    "comment": "Most part it is single line with vehicles need to wait for road to clear, and nowhere you could take more than 50 km",
+    "highway": "trunk",
+    "lanes": "2",
+    "maxspeed": "50",
+    "name": "Kochi - Dhanushkodi Road",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt",
+    "width": "5"
+   },
+   "618425512": {
+    "comment": "Most part it is single line with vehicles need to wait for road to clear, and nowhere you could take more than 50 km",
+    "highway": "trunk",
+    "lanes": "2",
+    "maxspeed": "50",
+    "name": "Kochi - Dhanushkodi Road",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt",
+    "width": "5"
+   },
+   "622942566": {
+    "comment": "Most part it is single line with vehicles need to wait for road to clear, and nowhere you could take more than 50 km",
+    "highway": "trunk",
+    "lanes": "2",
+    "maxspeed": "50",
+    "name": "Kochi - Dhanushkodi Road",
+    "oneway": "no",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "744809411": {
+    "comment": "Primary:State Highway:Motor Vehicle Speed as per Kerala Govt restriction G.O. (P) No. 20/2014/Tran src: http://www.keralamvd.gov.in/images/mvd/notifications/2014/20-14.pdf",
+    "highway": "primary",
+    "maxspeed": "80",
+    "maxspeed:bus": "60",
+    "maxspeed:goods": "65",
+    "maxspeed:hgv": "60",
+    "maxspeed:motorcar": "80",
+    "maxspeed:motorcycle": "50",
+    "maxspeed:taxi": "65",
+    "name": "Aluva - Munnar Road",
+    "ref": "SH16"
+   },
+   "744809412": {
+    "bridge": "yes",
+    "comment": "Primary:State Highway:Motor Vehicle Speed as per Kerala Govt restriction G.O. (P) No. 20/2014/Tran src: http://www.keralamvd.gov.in/images/mvd/notifications/2014/20-14.pdf",
+    "highway": "primary",
+    "layer": "1",
+    "maxspeed": "80",
+    "maxspeed:bus": "60",
+    "maxspeed:goods": "65",
+    "maxspeed:hgv": "60",
+    "maxspeed:motorcar": "80",
+    "maxspeed:motorcycle": "50",
+    "maxspeed:taxi": "65",
+    "name": "Aluva - Munnar Road",
+    "ref": "SH16"
+   },
+   "768705620": {
+    "bridge": "yes",
+    "comment": "trunk:National%20Highway:Motor%20Vehicle%20Speed%20as%20per%20Kerala%20Govt%20restriction%20G.O.%20(P)%20No.%2020/2014/Tran%20src:%20http://www.keralamvd.gov.in/images/mvd/notifications/2014/20-14.pdf",
+    "highway": "trunk",
+    "is_in": "kerala;india",
+    "lanes": "2",
+    "maxspeed": "85",
+    "maxspeed:bus": "65",
+    "maxspeed:goods": "65",
+    "maxspeed:hgv": "60",
+    "maxspeed:motorcar": "85",
+    "maxspeed:motorcycle": "60",
+    "maxspeed:taxi": "65",
+    "oneway": "no",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "768705621": {
+    "comment": "trunk:National%20Highway:Motor%20Vehicle%20Speed%20as%20per%20Kerala%20Govt%20restriction%20G.O.%20(P)%20No.%2020/2014/Tran%20src:%20http://www.keralamvd.gov.in/images/mvd/notifications/2014/20-14.pdf",
+    "highway": "trunk",
+    "is_in": "kerala;india",
+    "lanes": "2",
+    "maxspeed": "85",
+    "maxspeed:bus": "65",
+    "maxspeed:goods": "65",
+    "maxspeed:hgv": "60",
+    "maxspeed:motorcar": "85",
+    "maxspeed:motorcycle": "60",
+    "maxspeed:taxi": "65",
+    "name": "Kochi - Dhanushkodi Road",
+    "oneway": "no",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "792983985": {
+    "bicycle": "yes",
+    "comment": "Most part it is single line with vehicles need to wait for road to clear, and nowhere you could take more than 50 km",
+    "cycleway": "no",
+    "foot": "yes",
+    "highway": "trunk",
+    "lanes": "2",
+    "maxspeed": "50",
+    "name": "Kochi - Dhanushkodi Road",
+    "oneway": "no",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "792983986": {
+    "bicycle": "yes",
+    "bridge": "yes",
+    "comment": "Most part it is single line with vehicles need to wait for road to clear, and nowhere you could take more than 50 km",
+    "cycleway": "no",
+    "foot": "yes",
+    "highway": "trunk",
+    "lanes": "2",
+    "layer": "1",
+    "maxspeed": "50",
+    "oneway": "no",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "797848009": {
+    "highway": "secondary",
+    "name": "Kaippattoor - Mekkalady Road",
+    "oneway": "no",
+    "ref": "MDR",
+    "surface": "asphalt"
+   },
+   "798633922": {
+    "highway": "secondary",
+    "lanes": "2",
+    "ref": "MDR",
+    "surface": "asphalt"
+   },
+   "798821138": {
+    "highway": "secondary",
+    "lanes": "2",
+    "name": "Mattoor - Kaippattoor - Mekkalady Road",
+    "ref": "MDR",
+    "surface": "asphalt"
+   },
+   "798821139": {
+    "bridge": "yes",
+    "highway": "secondary",
+    "layer": "1",
+    "ref": "MDR",
+    "surface": "asphalt"
+   },
+   "799267746": {
+    "comment": "Primary:State Highway:Motor Vehicle Speed as per Kerala Govt restriction G.O. (P) No. 20/2014/Tran src: http://www.keralamvd.gov.in/images/mvd/notifications/2014/20-14.pdf",
+    "highway": "primary",
+    "maxspeed": "80",
+    "maxspeed:bus": "60",
+    "maxspeed:goods": "65",
+    "maxspeed:hgv": "60",
+    "maxspeed:motorcar": "80",
+    "maxspeed:motorcycle": "50",
+    "maxspeed:taxi": "65",
+    "name": "Aluva - Munnar Road",
+    "ref": "SH16",
+    "surface": "asphalt"
+   },
+   "799267747": {
+    "bridge": "yes",
+    "comment": "Primary:State Highway:Motor Vehicle Speed as per Kerala Govt restriction G.O. (P) No. 20/2014/Tran src: http://www.keralamvd.gov.in/images/mvd/notifications/2014/20-14.pdf",
+    "highway": "primary",
+    "layer": "1",
+    "maxspeed": "80",
+    "maxspeed:bus": "60",
+    "maxspeed:goods": "65",
+    "maxspeed:hgv": "60",
+    "maxspeed:motorcar": "80",
+    "maxspeed:motorcycle": "50",
+    "maxspeed:taxi": "65",
+    "name": "Aluva - Munnar Road",
+    "ref": "SH16",
+    "surface": "asphalt"
+   },
+   "802011879": {
+    "comment": "trunk:National%20Highway:Motor%20Vehicle%20Speed%20as%20per%20Kerala%20Govt%20restriction%20G.O.%20(P)%20No.%2020/2014/Tran%20src:%20http://www.keralamvd.gov.in/images/mvd/notifications/2014/20-14.pdf",
+    "highway": "trunk",
+    "lanes": "2",
+    "maxspeed": "85",
+    "maxspeed:bus": "65",
+    "maxspeed:goods": "65",
+    "maxspeed:hgv": "60",
+    "maxspeed:motorcar": "85",
+    "maxspeed:motorcycle": "60",
+    "maxspeed:taxi": "65",
+    "name": "Kochi - Dhanushkodi Road",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "802011880": {
+    "bridge": "yes",
+    "comment": "trunk:National%20Highway:Motor%20Vehicle%20Speed%20as%20per%20Kerala%20Govt%20restriction%20G.O.%20(P)%20No.%2020/2014/Tran%20src:%20http://www.keralamvd.gov.in/images/mvd/notifications/2014/20-14.pdf",
+    "highway": "trunk",
+    "is_in": "kerala;india",
+    "lanes": "2",
+    "layer": "1",
+    "maxspeed": "85",
+    "maxspeed:bus": "65",
+    "maxspeed:goods": "65",
+    "maxspeed:hgv": "60",
+    "maxspeed:motorcar": "85",
+    "maxspeed:motorcycle": "60",
+    "maxspeed:taxi": "65",
+    "name": "Kochi - Dhanushkodi Road",
+    "oneway": "no",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "827902580": {
+    "bridge": "yes",
+    "comment": "Primary:State Highway:Motor Vehicle Speed as per Kerala Govt restriction G.O. (P) No. 20/2014/Tran src: http://www.keralamvd.gov.in/images/mvd/notifications/2014/20-14.pdf",
+    "highway": "primary",
+    "layer": "1",
+    "maxspeed": "80",
+    "maxspeed:bus": "60",
+    "maxspeed:goods": "65",
+    "maxspeed:hgv": "60",
+    "maxspeed:motorcar": "80",
+    "maxspeed:motorcycle": "50",
+    "maxspeed:taxi": "65",
+    "name": "Aluva - Munnar Road",
+    "ref": "SH16"
+   },
+   "835275859": {
+    "highway": "secondary"
+   },
+   "837513232": {
+    "comment": "trunk:National%20Highway:Motor%20Vehicle%20Speed%20as%20per%20Kerala%20Govt%20restriction%20G.O.%20(P)%20No.%2020/2014/Tran%20src:%20http://www.keralamvd.gov.in/images/mvd/notifications/2014/20-14.pdf",
+    "highway": "trunk",
+    "is_in": "kerala;india",
+    "lanes": "2",
+    "maxspeed": "85",
+    "maxspeed:bus": "65",
+    "maxspeed:goods": "65",
+    "maxspeed:hgv": "60",
+    "maxspeed:motorcar": "85",
+    "maxspeed:motorcycle": "60",
+    "maxspeed:taxi": "65",
+    "name": "Kochi - Dhanushkodi Road",
+    "oneway": "no",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "841475908": {
+    "comment": "Most part it is single line with vehicles need to wait for road to clear, and nowhere you could take more than 50 km",
+    "highway": "trunk",
+    "lanes": "2",
+    "maxspeed": "50",
+    "name": "Kochi - Dhanushkodi Road",
+    "oneway": "no",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "854301033": {
+    "bridge": "yes",
+    "highway": "secondary",
+    "name": "4th Mile AA Road",
+    "ref": "MDR",
+    "surface": "asphalt"
+   },
+   "854301034": {
+    "highway": "secondary",
+    "name": "Kaippatoor - Mattoor Road",
+    "ref": "MDR",
+    "surface": "asphalt"
+   },
+   "878202158": {
+    "highway": "trunk",
+    "lanes": "2",
+    "maxspeed": "50",
+    "name": "Kochi - Dhanushkodi Road",
+    "oneway": "no",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "878202159": {
+    "bridge": "yes",
+    "highway": "trunk",
+    "lanes": "2",
+    "layer": "1",
+    "maxspeed": "50",
+    "oneway": "no",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "895434595": {
+    "comment": "trunk:National%20Highway:Motor%20Vehicle%20Speed%20as%20per%20Kerala%20Govt%20restriction%20G.O.%20(P)%20No.%2020/2014/Tran%20src:%20http://www.keralamvd.gov.in/images/mvd/notifications/2014/20-14.pdf",
+    "highway": "trunk",
+    "lanes": "2",
+    "maxspeed": "85",
+    "maxspeed:bus": "65",
+    "maxspeed:goods": "65",
+    "maxspeed:hgv": "60",
+    "maxspeed:motorcar": "85",
+    "maxspeed:motorcycle": "60",
+    "maxspeed:taxi": "65",
+    "name": "Kochi - Dhanushkodi Road",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "895434596": {
+    "bridge": "yes",
+    "comment": "trunk:National%20Highway:Motor%20Vehicle%20Speed%20as%20per%20Kerala%20Govt%20restriction%20G.O.%20(P)%20No.%2020/2014/Tran%20src:%20http://www.keralamvd.gov.in/images/mvd/notifications/2014/20-14.pdf",
+    "highway": "trunk",
+    "lanes": "2",
+    "layer": "1",
+    "maxspeed": "85",
+    "maxspeed:bus": "65",
+    "maxspeed:goods": "65",
+    "maxspeed:hgv": "60",
+    "maxspeed:motorcar": "85",
+    "maxspeed:motorcycle": "60",
+    "maxspeed:taxi": "65",
+    "name": "Kochi - Dhanushkodi Road",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "1010545513": {
+    "comment": "4way trunk:National Highway:Motor Vehicle Speed as per Kerala Govt restriction src:http://www.thehindu.com/news/national/kerala/now-cars-can-run-at-90-kmph/article5801789.ece and http://www.deepika.com/archives/News_view.aspx",
+    "dual_carriageway": "yes",
+    "expressway": "yes",
+    "highway": "trunk",
+    "lanes": "2",
+    "maxspeed": "90",
+    "maxspeed:bus": "65",
+    "maxspeed:goods": "65",
+    "maxspeed:hgv": "65",
+    "maxspeed:motorcar": "90",
+    "maxspeed:motorcycle": "70",
+    "maxspeed:taxi": "70",
+    "name": "Salem - Kochi - Kanyakumari Highway",
+    "name:ur": "سیلم - کوچی - کنیاکماری شاہراہ",
+    "oneway": "yes",
+    "ref": "NH544",
+    "ref:old": "NH47",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "1010545515": {
+    "alt_name": "Main - Central Road",
+    "comment": "Primary:State Highway:Motor Vehicle Speed as per Kerala Govt restriction G.O. (P) No. 20/2014/Tran src: http://www.keralamvd.gov.in/images/mvd/notifications/2014/20-14.pdf",
+    "highway": "primary",
+    "lanes": "2",
+    "maxspeed": "80",
+    "maxspeed:bus": "60",
+    "maxspeed:goods": "65",
+    "maxspeed:hgv": "60",
+    "maxspeed:motorcar": "80",
+    "maxspeed:motorcycle": "50",
+    "maxspeed:taxi": "65",
+    "name": "MC Road",
+    "oneway": "no",
+    "ref": "SH1",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "1012202818": {
+    "comment": "4way trunk:National Highway:Motor Vehicle Speed as per Kerala Govt restriction src:http://www.thehindu.com/news/national/kerala/now-cars-can-run-at-90-kmph/article5801789.ece and http://www.deepika.com/archives/News_view.aspx",
+    "dual_carriageway": "yes",
+    "expressway": "yes",
+    "highway": "trunk",
+    "lanes": "2",
+    "maxspeed": "90",
+    "maxspeed:bus": "65",
+    "maxspeed:goods": "65",
+    "maxspeed:hgv": "65",
+    "maxspeed:motorcar": "90",
+    "maxspeed:motorcycle": "70",
+    "maxspeed:taxi": "70",
+    "motorroad": "no",
+    "name": "Salem - Kochi - Kanyakumari Highway",
+    "name:ur": "سیلم - کوچی - کنیاکماری شاہراہ",
+    "oneway": "yes",
+    "ref": "NH544",
+    "ref:old": "NH47",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "1013708803": {
+    "comment": "4way trunk:National Highway:Motor Vehicle Speed as per Kerala Govt restriction src:http://www.thehindu.com/news/national/kerala/now-cars-can-run-at-90-kmph/article5801789.ece and http://www.deepika.com/archives/News_view.aspx",
+    "highway": "trunk",
+    "lanes": "2",
+    "maxspeed": "90",
+    "maxspeed:bus": "65",
+    "maxspeed:goods": "65",
+    "maxspeed:hgv": "65",
+    "maxspeed:motorcar": "90",
+    "maxspeed:motorcycle": "70",
+    "maxspeed:taxi": "70",
+    "name": "Salem - Kochi - Kanyakumari Highway",
+    "name:ur": "سیلم - کوچی - کنیاکماری شاہراہ",
+    "oneway": "yes",
+    "ref": "NH544",
+    "ref:old": "NH47",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "1013708804": {
+    "alt_name": "Main - Central Road",
+    "comment": "Primary:State Highway:Motor Vehicle Speed as per Kerala Govt restriction G.O. (P) No. 20/2014/Tran src: http://www.keralamvd.gov.in/images/mvd/notifications/2014/20-14.pdf",
+    "highway": "primary",
+    "lanes": "2",
+    "maxspeed": "80",
+    "maxspeed:bus": "60",
+    "maxspeed:goods": "65",
+    "maxspeed:hgv": "60",
+    "maxspeed:motorcar": "80",
+    "maxspeed:motorcycle": "50",
+    "maxspeed:taxi": "65",
+    "name": "MC Road",
+    "oneway": "no",
+    "ref": "SH1",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "1013708806": {
+    "alt_name": "Main - Central Road",
+    "comment": "Primary:State Highway:Motor Vehicle Speed as per Kerala Govt restriction G.O. (P) No. 20/2014/Tran src: http://www.keralamvd.gov.in/images/mvd/notifications/2014/20-14.pdf",
+    "highway": "primary",
+    "lanes": "2",
+    "maxspeed": "80",
+    "maxspeed:bus": "60",
+    "maxspeed:goods": "65",
+    "maxspeed:hgv": "60",
+    "maxspeed:motorcar": "80",
+    "maxspeed:motorcycle": "50",
+    "maxspeed:taxi": "65",
+    "name": "MC Road",
+    "oneway": "no",
+    "ref": "SH1",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "1020481143": {
+    "highway": "secondary"
+   },
+   "1034263953": {
+    "comment": "4way trunk:National Highway:Motor Vehicle Speed as per Kerala Govt restriction src:http://www.thehindu.com/news/national/kerala/now-cars-can-run-at-90-kmph/article5801789.ece and http://www.deepika.com/archives/News_view.aspx",
+    "dual_carriageway": "yes",
+    "expressway": "yes",
+    "highway": "trunk",
+    "lanes": "2",
+    "maxspeed": "90",
+    "maxspeed:bus": "65",
+    "maxspeed:goods": "65",
+    "maxspeed:hgv": "65",
+    "maxspeed:motorcar": "90",
+    "maxspeed:motorcycle": "70",
+    "maxspeed:taxi": "70",
+    "name": "Salem - Kochi - Kanyakumari Highway",
+    "name:ur": "سیلم - کوچی - کنیاکماری شاہراہ",
+    "oneway": "yes",
+    "ref": "NH544",
+    "ref:old": "NH47",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "1163613346": {
+    "comment": "Most part it is single line with vehicles need to wait for road to clear, and nowhere you could take more than 50 km",
+    "highway": "trunk",
+    "lanes": "2",
+    "maxspeed": "50",
+    "name": "Kochi - Dhanushkodi Road",
+    "oneway": "no",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "1163613347": {
+    "bridge": "yes",
+    "comment": "Most part it is single line with vehicles need to wait for road to clear, and nowhere you could take more than 50 km",
+    "highway": "trunk",
+    "lanes": "2",
+    "layer": "1",
+    "maxspeed": "50",
+    "name": "Kochi - Dhanushkodi Road",
+    "oneway": "no",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "1184182933": {
+    "highway": "secondary",
+    "name": "Malayattoor Road"
+   },
+   "1184182934": {
+    "bridge": "yes",
+    "highway": "secondary",
+    "layer": "1",
+    "name": "Malayattoor Road"
+   },
+   "1224761847": {
+    "highway": "secondary"
+   },
+   "1227918025": {
+    "alt_name": "Main - Central Road",
+    "comment": "Primary:State Highway:Motor Vehicle Speed as per Kerala Govt restriction G.O. (P) No. 20/2014/Tran src: http://www.keralamvd.gov.in/images/mvd/notifications/2014/20-14.pdf",
+    "highway": "primary",
+    "lanes": "2",
+    "maxspeed": "80",
+    "maxspeed:bus": "60",
+    "maxspeed:goods": "65",
+    "maxspeed:hgv": "60",
+    "maxspeed:motorcar": "80",
+    "maxspeed:motorcycle": "50",
+    "maxspeed:taxi": "65",
+    "name": "MC Road",
+    "oneway": "no",
+    "ref": "SH1",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "1227918026": {
+    "alt_name": "Main - Central Road",
+    "comment": "Primary:State Highway:Motor Vehicle Speed as per Kerala Govt restriction G.O. (P) No. 20/2014/Tran src: http://www.keralamvd.gov.in/images/mvd/notifications/2014/20-14.pdf",
+    "highway": "primary",
+    "lanes": "2",
+    "maxspeed": "80",
+    "maxspeed:bus": "60",
+    "maxspeed:goods": "65",
+    "maxspeed:hgv": "60",
+    "maxspeed:motorcar": "80",
+    "maxspeed:motorcycle": "50",
+    "maxspeed:taxi": "65",
+    "name": "MC Road",
+    "oneway": "no",
+    "ref": "SH1",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "1243972922": {
+    "access": "permissive",
+    "bicycle": "yes",
+    "comment": "Canal Road",
+    "foot": "yes",
+    "highway": "secondary",
+    "horse": "no",
+    "lanes": "2",
+    "name": "Kuruppampadi Road (Canal Road)",
+    "oneway": "no",
+    "ref": "MDR",
+    "surface": "asphalt"
+   },
+   "1287046997": {
+    "highway": "trunk",
+    "lanes": "2",
+    "maxspeed": "50",
+    "name": "Kochi - Dhanushkodi Road",
+    "oneway": "no",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "1287046998": {
+    "bridge": "yes",
+    "highway": "trunk",
+    "lanes": "2",
+    "layer": "1",
+    "maxspeed": "50",
+    "name": "Kochi - Dhanushkodi Road",
+    "oneway": "no",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "1287052668": {
+    "highway": "trunk",
+    "lanes": "2",
+    "maxspeed": "50",
+    "name": "Kochi - Dhanushkodi Road",
+    "oneway": "no",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "1287052669": {
+    "bridge": "yes",
+    "highway": "trunk",
+    "lanes": "2",
+    "layer": "1",
+    "maxspeed": "50",
+    "name": "Kochi - Dhanushkodi Road",
+    "oneway": "no",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "1290178520": {
+    "alt_name": "Main - Central Road",
+    "highway": "primary",
+    "lanes": "2",
+    "maxspeed": "30",
+    "name": "MC Road",
+    "oneway": "yes",
+    "ref": "SH1",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "1290178521": {
+    "highway": "primary",
+    "oneway": "yes"
+   },
+   "1429955052": {
+    "comment": "Primary:State Highway:Motor Vehicle Speed as per Kerala Govt restriction G.O. (P) No. 20/2014/Tran src: http://www.keralamvd.gov.in/images/mvd/notifications/2014/20-14.pdf",
+    "highway": "primary",
+    "maxspeed": "50",
+    "maxspeed:bus": "40",
+    "maxspeed:hgv": "40",
+    "maxspeed:motorcycle": "50",
+    "name": "Aluva - Munnar Road",
+    "oneway": "no",
+    "sidewalk": "both",
+    "source": "GPS",
+    "surface": "asphalt"
+   },
+   "1429955053": {
+    "comment": "trunk:National%20Highway:Motor%20Vehicle%20Speed%20as%20per%20Kerala%20Govt%20restriction%20G.O.%20(P)%20No.%2020/2014/Tran%20src:%20http://www.keralamvd.gov.in/images/mvd/notifications/2014/20-14.pdf",
+    "highway": "trunk",
+    "is_in": "kerala;india",
+    "lanes": "2",
+    "maxspeed": "85",
+    "maxspeed:bus": "65",
+    "maxspeed:goods": "65",
+    "maxspeed:hgv": "60",
+    "maxspeed:motorcar": "85",
+    "maxspeed:motorcycle": "60",
+    "maxspeed:taxi": "65",
+    "name": "Kochi - Dhanushkodi Road",
+    "oneway": "no",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "1429955058": {
+    "comment": "Primary:State Highway:Motor Vehicle Speed as per Kerala Govt restriction G.O. (P) No. 20/2014/Tran src: http://www.keralamvd.gov.in/images/mvd/notifications/2014/20-14.pdf",
+    "highway": "primary",
+    "maxspeed": "50",
+    "maxspeed:bus": "40",
+    "maxspeed:hgv": "40",
+    "maxspeed:motorcycle": "50",
+    "name": "Aluva - Munnar Road",
+    "oneway": "no",
+    "source": "GPS",
+    "surface": "asphalt"
+   },
+   "1429959870": {
+    "comment": "trunk:National%20Highway:Motor%20Vehicle%20Speed%20as%20per%20Kerala%20Govt%20restriction%20G.O.%20(P)%20No.%2020/2014/Tran%20src:%20http://www.keralamvd.gov.in/images/mvd/notifications/2014/20-14.pdf",
+    "highway": "trunk",
+    "lanes": "2",
+    "maxspeed": "85",
+    "maxspeed:bus": "65",
+    "maxspeed:goods": "65",
+    "maxspeed:hgv": "60",
+    "maxspeed:motorcar": "85",
+    "maxspeed:motorcycle": "60",
+    "maxspeed:taxi": "65",
+    "name": "Kochi - Dhanushkodi Road",
+    "oneway": "no",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "1430097338": {
+    "comment": "Primary:State Highway:Motor Vehicle Speed as per Kerala Govt restriction G.O. (P) No. 20/2014/Tran src: http://www.keralamvd.gov.in/images/mvd/notifications/2014/20-14.pdf",
+    "highway": "primary",
+    "maxspeed": "80",
+    "maxspeed:bus": "60",
+    "maxspeed:goods": "65",
+    "maxspeed:hgv": "60",
+    "maxspeed:motorcar": "80",
+    "maxspeed:motorcycle": "50",
+    "maxspeed:taxi": "65",
+    "name": "Aluva - Munnar Road",
+    "ref": "SH16"
+   },
+   "1459907178": {
+    "comment": "trunk:National%20Highway:Motor%20Vehicle%20Speed%20as%20per%20Kerala%20Govt%20restriction%20G.O.%20(P)%20No.%2020/2014/Tran%20src:%20http://www.keralamvd.gov.in/images/mvd/notifications/2014/20-14.pdf",
+    "highway": "trunk",
+    "lanes": "2",
+    "maxspeed": "85",
+    "maxspeed:bus": "65",
+    "maxspeed:goods": "65",
+    "maxspeed:hgv": "60",
+    "maxspeed:motorcar": "85",
+    "maxspeed:motorcycle": "60",
+    "maxspeed:taxi": "65",
+    "name": "Kochi - Dhanushkodi Road",
+    "oneway": "no",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "1459907179": {
+    "comment": "trunk:National%20Highway:Motor%20Vehicle%20Speed%20as%20per%20Kerala%20Govt%20restriction%20G.O.%20(P)%20No.%2020/2014/Tran%20src:%20http://www.keralamvd.gov.in/images/mvd/notifications/2014/20-14.pdf",
+    "highway": "trunk",
+    "is_in": "kerala;india",
+    "lanes": "2",
+    "maxspeed": "85",
+    "maxspeed:bus": "65",
+    "maxspeed:goods": "65",
+    "maxspeed:hgv": "60",
+    "maxspeed:motorcar": "85",
+    "maxspeed:motorcycle": "60",
+    "maxspeed:taxi": "65",
+    "name": "Kochi - Dhanushkodi Road",
+    "oneway": "no",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   },
+   "1460520807": {
+    "comment": "trunk:National%20Highway:Motor%20Vehicle%20Speed%20as%20per%20Kerala%20Govt%20restriction%20G.O.%20(P)%20No.%2020/2014/Tran%20src:%20http://www.keralamvd.gov.in/images/mvd/notifications/2014/20-14.pdf",
+    "highway": "trunk",
+    "is_in": "kerala;india",
+    "lanes": "2",
+    "maxspeed": "85",
+    "maxspeed:bus": "65",
+    "maxspeed:goods": "65",
+    "maxspeed:hgv": "60",
+    "maxspeed:motorcar": "85",
+    "maxspeed:motorcycle": "60",
+    "maxspeed:taxi": "65",
+    "name": "Kochi - Dhanushkodi Road",
+    "oneway": "no",
+    "ref": "NH85",
+    "ref:old": "NH49",
+    "sidewalk": "no",
+    "surface": "asphalt"
+   }
+  },
+  "restrictions": [],
+  "orderedWayFromTo": [
+   [
+    288800447,
+    2923549769,
+    334573982
+   ],
+   [
+    44142209,
+    334573982,
+    334573761
+   ],
+   [
+    498447422,
+    334573761,
+    4898701222
+   ],
+   [
+    30342047,
+    4898701222,
+    2491417422
+   ],
+   [
+    279036614,
+    2491417422,
+    2491417421
+   ],
+   [
+    841475908,
+    2491417421,
+    334573020
+   ],
+   [
+    622942566,
+    334573020,
+    334572394
+   ],
+   [
+    279036302,
+    334572394,
+    334571720
+   ],
+   [
+    279036303,
+    334571720,
+    334571711
+   ],
+   [
+    175792499,
+    334571711,
+    334571451
+   ],
+   [
+    1163613346,
+    334571451,
+    10821850215
+   ],
+   [
+    1163613347,
+    10821850215,
+    10821850216
+   ],
+   [
+    30342043,
+    10821850216,
+    334569594
+   ],
+   [
+    792983985,
+    334569594,
+    7415188901
+   ],
+   [
+    792983986,
+    7415188901,
+    7415188902
+   ],
+   [
+    45732331,
+    7415188902,
+    334566382
+   ],
+   [
+    45732332,
+    334566382,
+    334565042
+   ],
+   [
+    1287052668,
+    334565042,
+    11936985250
+   ],
+   [
+    1287052669,
+    11936985250,
+    5884141752
+   ],
+   [
+    878202158,
+    5884141752,
+    334563632
+   ],
+   [
+    878202159,
+    334563632,
+    8170547174
+   ],
+   [
+    1287046997,
+    8170547174,
+    11936975478
+   ],
+   [
+    1287046998,
+    11936975478,
+    334563614
+   ],
+   [
+    174907943,
+    334563614,
+    334561834
+   ],
+   [
+    618192406,
+    334561834,
+    2824633720
+   ],
+   [
+    618192407,
+    2824633720,
+    334561489
+   ],
+   [
+    45732255,
+    334561489,
+    334556839
+   ],
+   [
+    383754675,
+    334556839,
+    334556824
+   ],
+   [
+    618425512,
+    334556824,
+    1668680154
+   ],
+   [
+    383754674,
+    1668680154,
+    334555591
+   ],
+   [
+    618425508,
+    334555591,
+    334554983
+   ],
+   [
+    174907932,
+    334554983,
+    1854790887
+   ],
+   [
+    174822187,
+    1854790887,
+    1854790786
+   ],
+   [
+    276953642,
+    1854790786,
+    334552886
+   ],
+   [
+    895434595,
+    334552886,
+    5881336544
+   ],
+   [
+    895434596,
+    5881336544,
+    334660265
+   ],
+   [
+    802011879,
+    334660265,
+    334663907
+   ],
+   [
+    1459907178,
+    334663907,
+    2002496840
+   ],
+   [
+    1429959870,
+    2002496840,
+    3106190440
+   ],
+   [
+    837513232,
+    3106190440,
+    334665247
+   ],
+   [
+    802011880,
+    334665247,
+    7501769194
+   ],
+   [
+    1429955053,
+    7501769194,
+    334665317
+   ],
+   [
+    51808239,
+    334665317,
+    334665558
+   ],
+   [
+    1460520807,
+    334665558,
+    334665646
+   ],
+   [
+    1459907179,
+    334665646,
+    334665799
+   ],
+   [
+    154317411,
+    334665799,
+    1668628184
+   ],
+   [
+    768705620,
+    1668628184,
+    1668628186
+   ],
+   [
+    768705621,
+    1668628186,
+    334666066
+   ],
+   [
+    1429955052,
+    334666066,
+    3713178192
+   ],
+   [
+    1429955058,
+    3713178192,
+    582451443
+   ],
+   [
+    45726369,
+    582451443,
+    582451433
+   ],
+   [
+    1430097338,
+    582451433,
+    6976217258
+   ],
+   [
+    744809411,
+    6976217258,
+    6970709463
+   ],
+   [
+    744809412,
+    6970709463,
+    6970709462
+   ],
+   [
+    173661083,
+    6970709462,
+    3870705055
+   ],
+   [
+    827902580,
+    3870705055,
+    7728990235
+   ],
+   [
+    383754670,
+    7728990235,
+    3870705056
+   ],
+   [
+    383754672,
+    3870705056,
+    3870705060
+   ],
+   [
+    383754671,
+    3870705060,
+    3870705061
+   ],
+   [
+    799267746,
+    3870705061,
+    7474972885
+   ],
+   [
+    799267747,
+    7474972885,
+    7474972965
+   ],
+   [
+    383754673,
+    7474972965,
+    2403628319
+   ],
+   [
+    222285482,
+    2403628319,
+    7469487252
+   ],
+   [
+    798633922,
+    7469487252,
+    2312680666
+   ],
+   [
+    1243972922,
+    2312680666,
+    2312680659
+   ],
+   [
+    617958587,
+    2312680659,
+    5841281918
+   ],
+   [
+    617958588,
+    5841281918,
+    5841281919
+   ],
+   [
+    617958603,
+    5841281919,
+    4385168470
+   ],
+   [
+    617958604,
+    4385168470,
+    5841281995
+   ],
+   [
+    617958605,
+    5841281995,
+    5841281996
+   ],
+   [
+    617958606,
+    5841281996,
+    2312667138
+   ],
+   [
+    222283481,
+    2312667138,
+    2312652195
+   ],
+   [
+    222284318,
+    2312652195,
+    5303522538
+   ],
+   [
+    549017314,
+    5303522538,
+    5303522552
+   ],
+   [
+    549017315,
+    5303522552,
+    5303522554
+   ],
+   [
+    549017316,
+    5303522554,
+    2101911524
+   ],
+   [
+    835275859,
+    2101911524,
+    5882985199
+   ],
+   [
+    1224761847,
+    5882985199,
+    1736635788
+   ],
+   [
+    1184182933,
+    1736635788,
+    10996989889
+   ],
+   [
+    1184182934,
+    10996989889,
+    10996989888
+   ],
+   [
+    161703721,
+    10996989888,
+    1736635903
+   ],
+   [
+    474852805,
+    1736635903,
+    5971589096
+   ],
+   [
+    474852806,
+    5971589096,
+    1736635910
+   ],
+   [
+    161704516,
+    1736635910,
+    7462338950
+   ],
+   [
+    797848009,
+    7462338950,
+    1736635895
+   ],
+   [
+    253495506,
+    1736635895,
+    7966994787
+   ],
+   [
+    854301033,
+    7966994787,
+    7966994786
+   ],
+   [
+    854301034,
+    7966994786,
+    7470869746
+   ],
+   [
+    798821139,
+    7470869746,
+    7470869745
+   ],
+   [
+    798821138,
+    7470869745,
+    2594192602
+   ],
+   [
+    1013708806,
+    2594192602,
+    594969000
+   ],
+   [
+    284944304,
+    594969000,
+    2306385017
+   ],
+   [
+    1227918025,
+    2306385017,
+    594966529
+   ],
+   [
+    1227918026,
+    594966529,
+    7318426694
+   ],
+   [
+    1013708804,
+    7318426694,
+    1736645282
+   ],
+   [
+    1010545515,
+    1736645282,
+    594966431
+   ],
+   [
+    284944299,
+    594966431,
+    2886547090
+   ],
+   [
+    1290178520,
+    2886547090,
+    7513961314
+   ],
+   [
+    1290178521,
+    7513961314,
+    11962254431
+   ],
+   [
+    259236611,
+    11962254431,
+    18306111
+   ],
+   [
+    1012202818,
+    18306111,
+    1736645274
+   ],
+   [
+    1020481143,
+    1736645274,
+    2453209510
+   ],
+   [
+    1034263953,
+    2453209510,
+    4687254343
+   ],
+   [
+    1010545513,
+    4687254343,
+    3683931750
+   ],
+   [
+    473721111,
+    3683931750,
+    1976383121
+   ],
+   [
+    1013708803,
+    1976383121,
+    7513961314
+   ],
+   [
+    1290178521,
+    7513961314,
+    11962254431
+   ],
+   [
+    259236611,
+    11962254431,
+    18306111
+   ],
+   [
+    1012202818,
+    18306111,
+    1736645274
+   ],
+   [
+    46512983,
+    1736645274,
+    2479375095
+   ],
+   [
+    240180798,
+    2479375095,
+    594979684
+   ],
+   [
+    240180806,
+    594979684,
+    2446978768
+   ],
+   [
+    265226535,
+    2446978768,
+    2451467156
+   ],
+   [
+    265772989,
+    2451467156,
+    594978791
+   ],
+   [
+    265772991,
+    594978791,
+    2708917714
+   ],
+   [
+    265228306,
+    2708917714,
+    343703619
+   ],
+   [
+    265941411,
+    343703619,
+    2453277234
+   ]
+  ]
+ }
+}

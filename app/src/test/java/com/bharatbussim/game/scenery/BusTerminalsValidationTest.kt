@@ -111,7 +111,7 @@ class BusTerminalsValidationTest {
 
     @Test
     fun validate_allSevenTerminalsMetadataBilingualNamesAndPlots() {
-        assertEquals("Expected exactly 9 bus terminals", 9, terminals.size)
+        assertEquals("Expected exactly 12 bus terminals", 12, terminals.size)
         val expectedIds = setOf(
             BusTerminalRegistry.ID_TRIPRAYAR,
             BusTerminalRegistry.ID_CHAVAKKAD,
@@ -121,7 +121,10 @@ class BusTerminalsValidationTest {
             BusTerminalRegistry.ID_VADAKKE,
             BusTerminalRegistry.ID_SHORANUR,
             BusTerminalRegistry.ID_ANGAMALY,
-            BusTerminalRegistry.ID_MUNNAR
+            BusTerminalRegistry.ID_MUNNAR,
+            BusTerminalRegistry.ID_OTTAPALAM,
+            BusTerminalRegistry.ID_THIRUVILWAMALA,
+            BusTerminalRegistry.ID_PALAKKAD
         )
         assertEquals(expectedIds, terminals.map { it.id }.toSet())
 
@@ -153,12 +156,12 @@ class BusTerminalsValidationTest {
     @Test
     fun validate_pairwiseVisualDistinctnessAcrossAllSevenTerminals() {
         val sigs = BusTerminalsWorldProvider.getVisualSignatures()
-        assertEquals("Expected visual signatures for all 9 terminals", 9, sigs.size)
+        assertEquals("Expected visual signatures for all 12 terminals", 12, sigs.size)
         val list = sigs.values.toList()
 
         // All 7 roof types and palettes must be unique
-        assertEquals("All 9 terminals must have distinct roof types", 9, list.map { it.roofType }.toSet().size)
-        assertEquals("All 9 terminals must have distinct palettes", 9, list.map { it.paletteId }.toSet().size)
+        assertEquals("All 12 terminals must have distinct roof types", 12, list.map { it.roofType }.toSet().size)
+        assertEquals("All 12 terminals must have distinct palettes", 12, list.map { it.paletteId }.toSet().size)
 
         // All 21 pairs must share zero unique architecture models and zero unique sign layers
         for (i in list.indices) {
@@ -253,6 +256,26 @@ class BusTerminalsValidationTest {
 
         if (defects.isNotEmpty()) {
             fail("Terminal collision defects (${defects.size}):\n" + defects.joinToString("\n"))
+        }
+    }
+
+    @Test
+    fun palakkadGateAndBayClearanceInBothDirections() {
+        for (stand in terminals.filter { it.entryRoadId.startsWith("ROAD_PALAKKAD_") }) {
+            fun checkPose(p: Vec3, heading: Float) {
+                for (angle in listOf(heading, heading + kotlin.math.PI.toFloat())) {
+                    val hit = ThrissurCollisionSystem.resolveBusCollision(p, angle, sin(angle)*3f, cos(angle)*3f)
+                    assertFalse("${stand.id} at $p hit ${hit.obstacleLabel}", hit.hit)
+                }
+            }
+            for (gate in listOf(stand.entryRoadId, stand.exitRoadId)) {
+                for (f in roadById.getValue(gate).frames)
+                    checkPose(f.pos, atan2(f.tangent.x, f.tangent.z))
+            }
+            for (bay in stand.bays) {
+                val point = Vec3(bay.cx, stand.entryPoint.y, bay.cz)
+                checkPose(point, bay.headingRad)
+            }
         }
     }
 
@@ -423,7 +446,7 @@ class BusTerminalsValidationTest {
                 val mat = kotlin.math.floor((vertices[i + 11] + 0.5f) / 16f).toInt()
                 // The ghat terrain shares the road VBO. Check the substrate in 3D
                 // while retaining the exclusion for pavement and every other surface.
-                if (mat == GhatRelief.MAT_GROUND && terminal.entryRoadId.startsWith("ROAD_GHAT_")) {
+                if ((mat == GhatRelief.MAT_GROUND || mat == 14) && (terminal.entryRoadId.startsWith("ROAD_GHAT_") || terminal.entryRoadId.startsWith("ROAD_PALAKKAD_"))) {
                     val clearance = minOf(terminal.entryPoint.y, terminal.exitPoint.y) - vertices[i + 1]
                     assertTrue("${terminal.id}: terrain must stay below the entire apron", clearance >= .1f)
                     continue

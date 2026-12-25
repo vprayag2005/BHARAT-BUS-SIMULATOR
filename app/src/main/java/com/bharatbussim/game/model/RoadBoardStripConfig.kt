@@ -81,12 +81,15 @@ internal object RoadBoardStripConfig {
     fun islandFadeFactor(road: ThrissurOsmRoad, frame: RoadFrame): Float {
         if (road.id.endsWith("_TUBE")) return 0f
         if (GhatSurface.regional(road.id)) return 1f
-        if (frame.pos.y >= 0.68f) return 0f
+        // The DEM gives ordinary Palakkad streets positive heights. Preserve the
+        // raised strip there, but still apply the common gate taper below.
+        val graded = GhatSurface.palakkad(road.id)
+        if (!graded && frame.pos.y >= 0.68f) return 0f
         if (isInsideTollPlazaFlare(road.id, frame.pos.z)) return 0f
 
         var fade = 1f
         // Smooth taper on bridge approach ramps (gradual over 0.60m vertical climb ~10-15m along road)
-        if (frame.pos.y > 0.08f) {
+        if (!graded && frame.pos.y > 0.08f) {
             fade *= ((0.68f - frame.pos.y) / 0.60f).coerceIn(0f, 1f)
         }
         // Smooth taper into Kuthiran tunnel portal join

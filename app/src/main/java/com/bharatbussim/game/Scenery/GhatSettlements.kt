@@ -10,10 +10,11 @@ import kotlin.math.sin
 /** Feed the graded plots through the standard building masks and placement audit. */
 internal object GhatSettlements {
     const val FILE = "ghat_sites.csv"
+    const val PALAKKAD_FILE = "palakkad_sites.csv"
 
     fun populate(assets: Map<String,SceneryModelAsset>, instances: MutableList<SceneryInstance>,
-                 obbs: MutableList<ObbObstacleInput>) {
-        val bytes = requireNotNull(FastAssetReader.readAssetBytes(BusTerminalRegistry.getAppContext(), FILE))
+                 obbs: MutableList<ObbObstacleInput>, file: String = FILE) {
+        val bytes = requireNotNull(FastAssetReader.readAssetBytes(BusTerminalRegistry.getAppContext(), file))
         val shops = KeralaBuildingMeshGenerator.allCommercialArchetypes.associateBy { it.id }
         val rng = DeterministicRng(27193L)
         for (line in bytes.toString(Charsets.UTF_8).lineSequence()) {

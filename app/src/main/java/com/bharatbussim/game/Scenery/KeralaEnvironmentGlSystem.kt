@@ -262,7 +262,10 @@ float minDistToRoadCorridorSpine(vec2 wp) {
 // Deterministic world-space Kerala elevation matching KeralaGroundHeightSampler.sampleTerrainY identically
 float computeKeralaTerrainY(vec2 wp) {
     // Match KeralaGroundHeightSampler. Fade before the weld, including coarse grid cells.
-    float legacy = 1.0 - smoothstep(1750.0, 2250.0, wp.x) * (1.0 - smoothstep(-5100.0, -4650.0, wp.y));
+    float south = smoothstep(1750.0, 2250.0, wp.x) * (1.0 - smoothstep(-5100.0, -4650.0, wp.y));
+    float nh544East = smoothstep(3580.0, 3760.0, wp.x) * smoothstep(320.0, 520.0, wp.y);
+    float palakkad = max(smoothstep(100.0, 205.0, wp.x) * smoothstep(1260.0, 1450.0, wp.y), nh544East);
+    float legacy = 1.0 - max(south, palakkad);
     if (legacy == 0.0) return -0.12;
     float distFromCenter = length(wp);
     float eastHillMask = smoothstep(1850.0, 3100.0, wp.x) * smoothstep(150.0, 1250.0, wp.y);
@@ -278,7 +281,14 @@ float computeKeralaTerrainY(vec2 wp) {
     float mound = (sin(wp.x * 0.0040 + 0.4) * cos(wp.y * 0.0036 - 0.2) * 0.5 + 0.5) * 20.0
                 + (sin(wp.x * 0.0115 + wp.y * 0.0088) * 0.5 + 0.5) * 7.5
                 + (cos(wp.x * 0.023 - wp.y * 0.019) * 0.5 + 0.5) * 2.4;
-    return -0.12 + legacy * mound * safeMask * corridorClear * smoothstep(220.0, 480.0, distFromCenter);
+    float baseY = -0.12 + legacy * mound * safeMask * corridorClear * smoothstep(220.0, 480.0, distFromCenter);
+    // Gently submerge procedural terrain beneath Arabian Sea (Chavakkad & Triprayar coasts) so horizon stays pure ocean!
+    float chavSea = (1.0 - smoothstep(-4578.0, -4548.0, wp.x))
+                  * smoothstep(-240.0, -140.0, wp.y) * (1.0 - smoothstep(2340.0, 2440.0, wp.y));
+    float tripSea = (1.0 - smoothstep(-2302.0, -2272.0, wp.x))
+                  * smoothstep(-3640.0, -3540.0, wp.y) * (1.0 - smoothstep(-2315.0, -2285.0, wp.y));
+    float seaDrop = clamp(max(chavSea, tripSea), 0.0, 1.0);
+    return mix(baseY, -1.5, seaDrop);
 }
 
 void main() {

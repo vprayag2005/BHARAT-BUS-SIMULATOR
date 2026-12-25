@@ -206,7 +206,29 @@ internal object DirectionBoardSystem {
         "ROAD_GHAT_NH85" to Corridor(kothamangalam, munnar,
             .140f to neriamangalam, .321f to BilingualPlace("ചീയപ്പാറ", "Cheeyappara"),
             .345f to BilingualPlace("വാളറ", "Valara"), .583f to adimali,
-            .912f to BilingualPlace("പള്ളിവാസൽ", "Pallivasal"))
+            .912f to BilingualPlace("പള്ളിവാസൽ", "Pallivasal")),
+        "ROAD_PALAKKAD_SHORANUR_OTTAPALAM" to Corridor(PLACE_SHORANUR, BilingualPlace("ഒറ്റപ്പാലം", "Ottapalam"),
+            .17f to BilingualPlace("കുളപ്പുള്ളി", "Kulappully"),
+            .94f to BilingualPlace("ഒറ്റപ്പാലം", "Ottapalam")),
+        "ROAD_PALAKKAD_OTTAPALAM_PIRAYIRI" to Corridor(BilingualPlace("ഒറ്റപ്പാലം", "Ottapalam"), PLACE_PALAKKAD,
+            .18f to BilingualPlace("ലക്കിടി", "Lakkidi"),
+            .36f to BilingualPlace("പത്തിരിപ്പാല", "Pathirippala"),
+            .45f to BilingualPlace("മങ്കര", "Mankara"),
+            .87f to BilingualPlace("പിരായിരി", "Pirayiri")),
+        "ROAD_PALAKKAD_PALAKKAD_TOWN" to Corridor(BilingualPlace("പിരായിരി", "Pirayiri"), PLACE_PALAKKAD,
+            .55f to PLACE_PALAKKAD),
+        "ROAD_PALAKKAD_WADAKKANCHERY_THIRUVILWAMALA" to Corridor(PLACE_WADAKKANCHERY, BilingualPlace("തിരുവില്വാമല", "Thiruvilwamala"),
+            .36f to BilingualPlace("ചേലക്കര", "Chelakkara"),
+            .77f to BilingualPlace("പഴയന്നൂർ", "Pazhayannur"),
+            .92f to BilingualPlace("തിരുവില്വാമല", "Thiruvilwamala")),
+        "ROAD_PALAKKAD_THIRUVILWAMALA_OTTAPALAM" to Corridor(BilingualPlace("തിരുവില്വാമല", "Thiruvilwamala"), BilingualPlace("ഒറ്റപ്പാലം", "Ottapalam"),
+            .28f to BilingualPlace("കൊണ്ടാഴി", "Kondazhy"),
+            .79f to BilingualPlace("മായന്നൂർ", "Mayannur")),
+        "ROAD_PALAKKAD_KUTHIRAN_PALAKKAD" to Corridor(PLACE_KUTHIRAN, PLACE_PALAKKAD,
+            .26f to BilingualPlace("വടക്കഞ്ചേരി", "Vadakkenchery"),
+            .40f to BilingualPlace("ആലത്തൂർ", "Alathur"),
+            .72f to BilingualPlace("കുഴൽമന്ദം", "Kuzhalmannam"),
+            .86f to BilingualPlace("കണ്ണാടി", "Kannadi"))
     )
 
     // The downstream town belongs on a through route even when it is beyond
@@ -221,6 +243,13 @@ internal object DirectionBoardSystem {
             "ROAD_GHAT_NH544" -> if (dir < 0) PLACE_PALIYEKKARA else null
             "ROAD_NH66_CHAVAKKAD_TO_TRIPRAYAR" -> if (dir > 0) PLACE_KODUNGALLUR else null
             "ROAD_NH66_TRIPRAYAR_TO_KOTTAPURAM" -> if (dir < 0) PLACE_CHAVAKKAD else null
+            "ROAD_THRISSUR_TO_SHORANUR" -> if (dir > 0) BilingualPlace("ഒറ്റപ്പാലം", "Ottapalam") else null
+            "ROAD_PALAKKAD_SHORANUR_OTTAPALAM" -> if (dir > 0) PLACE_PALAKKAD else PLACE_SHORANUR
+            "ROAD_PALAKKAD_OTTAPALAM_PIRAYIRI" -> if (dir > 0) PLACE_PALAKKAD else PLACE_SHORANUR
+            "ROAD_PALAKKAD_PALAKKAD_TOWN" -> if (dir < 0) BilingualPlace("ഒറ്റപ്പാലം", "Ottapalam") else null
+            "ROAD_PALAKKAD_WADAKKANCHERY_THIRUVILWAMALA" -> if (dir > 0) PLACE_PALAKKAD else PLACE_WADAKKANCHERY
+            "ROAD_PALAKKAD_THIRUVILWAMALA_OTTAPALAM" -> if (dir > 0) PLACE_PALAKKAD else BilingualPlace("ചേലക്കര", "Chelakkara")
+            "ROAD_PALAKKAD_KUTHIRAN_PALAKKAD" -> if (dir > 0) PLACE_PALAKKAD else PLACE_MANNUTHY
             else -> null
         }
         val rows = road.ahead(fraction, dir)
@@ -228,7 +257,7 @@ internal object DirectionBoardSystem {
     }
 
     private fun highway(id: String) = when {
-        id.startsWith("ROAD_NH544_") || id == "ROAD_GHAT_NH544" -> "NH 544"
+        id.startsWith("ROAD_NH544_") || id == "ROAD_GHAT_NH544" || id == "ROAD_PALAKKAD_KUTHIRAN_PALAKKAD" -> "NH 544"
         id.startsWith("ROAD_NH66_") -> "NH 66"
         id == "ROAD_GHAT_NH85" -> "NH 85"
         else -> null
@@ -807,8 +836,11 @@ internal object DirectionBoardSystem {
 
                 // Reverse approach (-tangent) for two-way roads
                 if (!trunkRoad.oneWayClockwise) {
-                    val revDist = bm.tCenter.cumulativeDist + JUNCTION_ADVANCE_M
-                    if (revDist > 12f && revDist < trunkLen - 12f) {
+                    val reverseRoad = if (GhatSurface.palakkad(bm.branchRoadId))
+                        roadsById[bm.trunkRoadIdAfter] ?: trunkRoad else trunkRoad
+                    val reverseLen = reverseRoad.frames.last().cumulativeDist
+                    val revDist = (if (reverseRoad === trunkRoad) bm.tCenter.cumulativeDist else 0f) + JUNCTION_ADVANCE_M
+                    if (revDist > 12f && revDist < reverseLen - 12f) {
                         val revRightX = -bm.tCenter.right.x
                         val revRightZ = -bm.tCenter.right.z
                         val branchDotRevRight = branchOutX * revRightX + branchOutZ * revRightZ
@@ -821,9 +853,9 @@ internal object DirectionBoardSystem {
                         )
                         for (slideM in floatArrayOf(0f, 10f, 20f, -8f, 30f)) {
                             val candidateDist = revDist + slideM
-                            if (candidateDist <= 12f || candidateDist >= trunkLen - 12f) continue
+                            if (candidateDist <= 12f || candidateDist >= reverseLen - 12f) continue
                             if (tryAddRoadsideBoard(
-                                    road = trunkRoad,
+                                    road = reverseRoad,
                                     targetDistM = candidateDist,
                                     travelDir = -1,
                                     type = DirectionBoardType.TYPE_A_ROADSIDE,
@@ -871,7 +903,7 @@ internal object DirectionBoardSystem {
                 while (d <= length - START_END_MARGIN_M) {
                     tryAddRoadsideBoard(road, d, dir, DirectionBoardType.TYPE_A_ROADSIDE,
                         corridor.ahead(d/length, dir), null)
-                    d += if (ghat) 1320f else if (GhatSurface.regional(road.id)) 640f else INTERVAL_TYPE_A_M
+                    d += if (ghat) 1320f else if (GhatSurface.regionalOrPalakkad(road.id)) 640f else INTERVAL_TYPE_A_M
                 }
                 for ((station, place) in corridor.stops) {
                     tryAddRoadsideBoard(road, station * length, dir, DirectionBoardType.TYPE_C_NAME, emptyList(), place)
@@ -895,7 +927,7 @@ internal object DirectionBoardSystem {
     }
 
     private fun isClearStripAvailable(road: ThrissurOsmRoad, frame: RoadFrame, sideSign: Float): Boolean {
-        if (!GhatSurface.regional(road.id) && frame.pos.y > 0.24f) return false
+        if (!GhatSurface.regionalOrPalakkad(road.id) && frame.pos.y > 0.24f) return false
         val covered = if (sideSign < 0f) frame.leftEdgeCovered else frame.rightEdgeCovered
         if (covered) return false
         if (KeralaRoadMeshBuilder.isInsideTollPlazaFlare(road.id, frame.pos.z)) return false

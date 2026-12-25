@@ -104,6 +104,73 @@ internal object ThrissurPrebuiltWorldCache {
         cachedData = null
     }
 
+    /**
+     * Loads barriers & water metadata from `baked_static_world.bbsk` WITHOUT copying the ~300 MB road
+     * vertex buffer onto the Java heap. Falls back to [buildOrLoadFromCache] if no valid cache exists.
+     */
+    @Synchronized
+    fun loadMetadataFromCacheOrBuild(context: Context?, roads: List<ThrissurOsmRoad>): PrebuiltStaticWorldData {
+        if (StartupBinaryCache.isEnabled && roads.isNotEmpty()) {
+            val inputHash = WorldBakeSerializer.computeStaticWorldInputHash(context)
+            val payload = StartupBinaryCache.loadValidatedPayload(
+                context = context,
+                fileName = WorldBakeSerializer.FILE_STATIC_WORLD,
+                expectedVersion = WorldBakeSerializer.VERSION_STATIC_WORLD,
+                expectedInputHash = inputHash
+            )
+            if (payload != null) {
+                val meta = runCatching { WorldBakeSerializer.deserializeStaticWorldDirect(payload, includeRoadBuffer = false) }.getOrNull()
+                if (meta != null && meta.roadCount == roads.size && meta.roadFloatCount > 0) {
+                    latestCorridorBarriers = meta.corridorBarriers
+                    if (meta.waterSurfaceVertexCount > 0 || meta.waterMistVertexCount > 0) {
+                        ThrissurAnimatedWaterBuilder.installBakedBuffers(
+                            surfaceFloats = meta.waterSurfaceFloats,
+                            surfaceVertexCount = meta.waterSurfaceVertexCount,
+                            mistFloats = meta.waterMistFloats,
+                            mistVertexCount = meta.waterMistVertexCount
+                        )
+                    }
+                    return PrebuiltStaticWorldData(
+                        roadCount = meta.roadCount,
+                        roadFloatChunks = emptyList(),
+                        roadFloatCount = meta.roadFloatCount,
+                        corridorBarriers = meta.corridorBarriers,
+                        landmarkFloats = FloatArray(0),
+                        landmarkFloatCount = 0,
+                        signboardFaces = emptyList()
+                    )
+                }
+            }
+        }
+        return buildOrLoadFromCache(context, roads)
+    }
+
+    /** Zero-heap-copy direct view loader for GPU VBO upload. */
+    @Synchronized
+    fun loadDirectViewFromCache(context: Context?, roads: List<ThrissurOsmRoad>): WorldBakeSerializer.BakedStaticWorldDirectView? {
+        if (!StartupBinaryCache.isEnabled || roads.isEmpty()) return null
+        val inputHash = WorldBakeSerializer.computeStaticWorldInputHash(context)
+        val payload = StartupBinaryCache.loadValidatedPayload(
+            context = context,
+            fileName = WorldBakeSerializer.FILE_STATIC_WORLD,
+            expectedVersion = WorldBakeSerializer.VERSION_STATIC_WORLD,
+            expectedInputHash = inputHash
+        ) ?: return null
+        val view = runCatching { WorldBakeSerializer.deserializeStaticWorldDirect(payload, includeRoadBuffer = true) }.getOrNull()
+            ?: return null
+        if (view.roadCount != roads.size || view.roadFloatCount <= 0 || view.roadFloatBuf == null) return null
+        latestCorridorBarriers = view.corridorBarriers
+        if (view.waterSurfaceVertexCount > 0 || view.waterMistVertexCount > 0) {
+            ThrissurAnimatedWaterBuilder.installBakedBuffers(
+                surfaceFloats = view.waterSurfaceFloats,
+                surfaceVertexCount = view.waterSurfaceVertexCount,
+                mistFloats = view.waterMistFloats,
+                mistVertexCount = view.waterMistVertexCount
+            )
+        }
+        return view
+    }
+
     @Synchronized
     fun buildOrLoadFromCache(context: Context?, roads: List<ThrissurOsmRoad>): PrebuiltStaticWorldData {
         val existing = cachedData
@@ -222,6 +289,9 @@ internal object ThrissurPrebuiltWorldCache {
         cachedData = built
         return built
     }
+
+    internal fun buildLandmarkFloatsAndSignsPublic(roads: List<ThrissurOsmRoad>): Triple<FloatArray, Int, List<QuadFace3D>> =
+        buildLandmarkFloatsAndSigns(roads)
 
     private fun buildLandmarkFloatsAndSigns(roads: List<ThrissurOsmRoad>): Triple<FloatArray, Int, List<QuadFace3D>> {
         val allFaces = ArrayList<QuadFace3D>(12000)
@@ -385,6 +455,7 @@ internal class ThrissurGlWorldRenderer(
     private var uSignTexLoc = -1
     private var uSignBiasLoc = -1
     private var uWaterTimeLoc = -1
+    private var uWaterFogFarLoc = -1
     private var uWorkerTexArrayLoc = -1
     private var uWorkerWorldPosLoc = -1
     private var uWorkerYawCSLoc = -1
@@ -747,6 +818,7 @@ internal class ThrissurGlWorldRenderer(
             uSignTexLoc = GLES30.glGetUniformLocation(signboardProg, "uSignTex")
             uSignBiasLoc = GLES30.glGetUniformLocation(signboardProg, "uBiasOffset")
             uWaterTimeLoc = GLES30.glGetUniformLocation(waterProg, "uTimeSec")
+            uWaterFogFarLoc = GLES30.glGetUniformLocation(waterProg, "uFogFar")
             uWorkerTexArrayLoc = -1
             uWorkerWorldPosLoc = -1
             uWorkerYawCSLoc = -1
@@ -1274,6 +1346,19 @@ internal class ThrissurGlWorldRenderer(
             depthA = depthA,
             depthB = depthB
         )
+        drawDynamicZone4Faces(
+            simTimeSec = state.simTimeSec,
+            lcPhase = state.muthuvaraLcPhase,
+            lcBarrierClosedFrac = state.muthuvaraLcBarrierClosedFrac,
+            camEye = camEye,
+            right = right,
+            up = up,
+            fwd = fwd,
+            projScaleX = projScaleX,
+            projScaleY = projScaleY,
+            depthA = depthA,
+            depthB = depthB
+        )
         drawDynamicZone5Faces(
             simTimeSec = state.simTimeSec,
             activeNattikaLaneIdx = state.nattikaTollActiveLaneIdx,
@@ -1509,7 +1594,8 @@ internal class ThrissurGlWorldRenderer(
                 projScaleX = projScaleX,
                 projScaleY = projScaleY,
                 depthA = depthA,
-                depthB = depthB
+                depthB = depthB,
+                farClipM = farZ
             )
         }
         if (waterProg != 0 && builtPeechiDam && state.peechiGateLiftFrac > 0.05f &&
@@ -2280,7 +2366,7 @@ internal class ThrissurGlWorldRenderer(
     }
 
     private val dynamicBarrierFaces = ArrayList<QuadFace3D>(512)
-    private val dynamicBarrierFloats = FloatArray(512 * 6 * 8)
+    private val dynamicBarrierFloats = FloatArray(2048 * 6 * 8)
     private val dynamicBarrierBuf: FloatBuffer = ByteBuffer
         .allocateDirect(dynamicBarrierFloats.size * 4)
         .order(ByteOrder.nativeOrder())
@@ -5404,8 +5490,200 @@ internal class ThrissurGlWorldRenderer(
         return Pair(uploadedTris * 3, chunks)
     }
 
+    private fun uploadSpatialChunkedVboDirect(
+        vboId: Int,
+        leadingFloats: FloatArray?,
+        nativeBuf: java.nio.FloatBuffer,
+        nativeFloatCount: Int,
+        floatsPerVert: Int,
+        cellSize: Float
+    ): Pair<Int, List<SpatialDrawChunk>> {
+        val triFloats = 3 * floatsPerVert
+        val leadingTris = (leadingFloats?.size ?: 0) / triFloats
+        val nativeTris = nativeFloatCount / triFloats
+        val effectiveTriCount = leadingTris + nativeTris
+        if (effectiveTriCount <= 0) return Pair(0, emptyList())
+
+        val cellToIdx = HashMap<Long, Int>(256)
+        var capCells = 256
+        var numCells = 0
+        var cellHead = IntArray(capCells) { -1 }
+        var cellCounts = IntArray(capCells)
+        var minX = FloatArray(capCells) { Float.POSITIVE_INFINITY }
+        var maxX = FloatArray(capCells) { Float.NEGATIVE_INFINITY }
+        var minZ = FloatArray(capCells) { Float.POSITIVE_INFINITY }
+        var maxZ = FloatArray(capCells) { Float.NEGATIVE_INFINITY }
+        val nextTri = IntArray(effectiveTriCount)
+        val invCell = 1f / cellSize
+
+        for (t in effectiveTriCount - 1 downTo 0) {
+            val x0: Float; val z0: Float; val x1: Float; val z1: Float; val x2: Float; val z2: Float
+            if (t < leadingTris) {
+                val src = leadingFloats!!
+                val base = t * triFloats
+                x0 = src[base]; z0 = src[base + 2]
+                x1 = src[base + floatsPerVert]; z1 = src[base + floatsPerVert + 2]
+                x2 = src[base + 2 * floatsPerVert]; z2 = src[base + 2 * floatsPerVert + 2]
+            } else {
+                val base = (t - leadingTris) * triFloats
+                x0 = nativeBuf.get(base); z0 = nativeBuf.get(base + 2)
+                x1 = nativeBuf.get(base + floatsPerVert); z1 = nativeBuf.get(base + floatsPerVert + 2)
+                x2 = nativeBuf.get(base + 2 * floatsPerVert); z2 = nativeBuf.get(base + 2 * floatsPerVert + 2)
+            }
+            val cx = (x0 + x1 + x2) * (1f / 3f)
+            val cz = (z0 + z1 + z2) * (1f / 3f)
+            val gx = kotlin.math.floor((cx * invCell).toDouble()).toInt()
+            val gz = kotlin.math.floor((cz * invCell).toDouble()).toInt()
+            val key = (gx.toLong() shl 32) or (gz.toLong() and 0xFFFFFFFFL)
+            var cIdx = cellToIdx[key] ?: -1
+            if (cIdx < 0) {
+                cIdx = numCells++
+                if (cIdx >= capCells) {
+                    val newCap = capCells * 2
+                    cellHead = cellHead.copyOf(newCap).also { arr -> for (k in capCells until newCap) arr[k] = -1 }
+                    cellCounts = cellCounts.copyOf(newCap)
+                    minX = minX.copyOf(newCap).also { arr -> for (k in capCells until newCap) arr[k] = Float.POSITIVE_INFINITY }
+                    maxX = maxX.copyOf(newCap).also { arr -> for (k in capCells until newCap) arr[k] = Float.NEGATIVE_INFINITY }
+                    minZ = minZ.copyOf(newCap).also { arr -> for (k in capCells until newCap) arr[k] = Float.POSITIVE_INFINITY }
+                    maxZ = maxZ.copyOf(newCap).also { arr -> for (k in capCells until newCap) arr[k] = Float.NEGATIVE_INFINITY }
+                    capCells = newCap
+                }
+                cellToIdx[key] = cIdx
+            }
+            nextTri[t] = cellHead[cIdx]
+            cellHead[cIdx] = t
+            cellCounts[cIdx]++
+            if (x0 < minX[cIdx]) minX[cIdx] = x0; if (x0 > maxX[cIdx]) maxX[cIdx] = x0
+            if (x1 < minX[cIdx]) minX[cIdx] = x1; if (x1 > maxX[cIdx]) maxX[cIdx] = x1
+            if (x2 < minX[cIdx]) minX[cIdx] = x2; if (x2 > maxX[cIdx]) maxX[cIdx] = x2
+            if (z0 < minZ[cIdx]) minZ[cIdx] = z0; if (z0 > maxZ[cIdx]) maxZ[cIdx] = z0
+            if (z1 < minZ[cIdx]) minZ[cIdx] = z1; if (z1 > maxZ[cIdx]) maxZ[cIdx] = z1
+            if (z2 < minZ[cIdx]) minZ[cIdx] = z2; if (z2 > maxZ[cIdx]) maxZ[cIdx] = z2
+        }
+
+        val totalBytes = effectiveTriCount * triFloats * 4
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, vboId)
+        GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, totalBytes, null, GLES30.GL_STATIC_DRAW)
+
+        val stageMaxTris = 4096
+        val stageFloats = FloatArray(stageMaxTris * triFloats)
+        val stageBuf = ByteBuffer.allocateDirect(stageFloats.size * 4)
+            .order(ByteOrder.nativeOrder())
+            .asFloatBuffer()
+        var stageCursor = 0
+        var uploadedBytes = 0
+
+        fun flushStage() {
+            if (stageCursor <= 0) return
+            stageBuf.clear()
+            stageBuf.put(stageFloats, 0, stageCursor)
+            stageBuf.position(0)
+            GLES30.glBufferSubData(GLES30.GL_ARRAY_BUFFER, uploadedBytes, stageCursor * 4, stageBuf)
+            uploadedBytes += stageCursor * 4
+            stageCursor = 0
+        }
+
+        val chunks = ArrayList<SpatialDrawChunk>(numCells)
+        var uploadedTris = 0
+        for (c in 0 until numCells) {
+            val countTris = cellCounts[c]
+            if (countTris <= 0) continue
+            val firstVertex = uploadedTris * 3
+            var t = cellHead[c]
+            while (t != -1) {
+                if (stageCursor + triFloats > stageFloats.size) flushStage()
+                if (t < leadingTris) {
+                    System.arraycopy(leadingFloats!!, t * triFloats, stageFloats, stageCursor, triFloats)
+                } else {
+                    nativeBuf.position((t - leadingTris) * triFloats)
+                    nativeBuf.get(stageFloats, stageCursor, triFloats)
+                }
+                stageCursor += triFloats
+                t = nextTri[t]
+            }
+            uploadedTris += countTris
+            val centerX = (minX[c] + maxX[c]) * 0.5f
+            val centerZ = (minZ[c] + maxZ[c]) * 0.5f
+            val radius = hypot((maxX[c] - minX[c]) * 0.5f, (maxZ[c] - minZ[c]) * 0.5f)
+            chunks.add(SpatialDrawChunk(firstVertex, countTris * 3, centerX, centerZ, radius))
+        }
+        flushStage()
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
+        return Pair(uploadedTris * 3, chunks)
+    }
+
     private fun ensureRoadAndLandmarkVbos(roads: List<ThrissurOsmRoad>) {
         if (builtRoadCount == roads.size && roadVbo != 0 && builtLandmarksForRoads == roads.size && landmarkVbo != 0) {
+            return
+        }
+        val direct = ThrissurPrebuiltWorldCache.loadDirectViewFromCache(context, roads)
+        if (direct != null && direct.roadFloatBuf != null) {
+            if (builtRoadCount != roads.size || roadVbo == 0) {
+                val legacyPlazas = if (context != null && direct.landmarkFloatCount == 0) {
+                    KeralaRoadMeshBuilder.convertLegacyPlazas(captureLegacyRoadPlazas(roads))
+                        .takeIf { it.isNotEmpty() }
+                } else null
+                if (roadVbo == 0) {
+                    val ids = IntArray(1)
+                    GLES30.glGenBuffers(1, ids, 0)
+                    roadVbo = ids[0]
+                }
+                val (vCount, chunks) = uploadSpatialChunkedVboDirect(
+                    roadVbo, legacyPlazas, direct.roadFloatBuf, direct.roadFloatCount,
+                    KeralaRoadMeshBuilder.FLOATS_PER_VERTEX, 100f
+                )
+                roadVertexCount = vCount
+                roadChunks = chunks
+                builtRoadCount = roads.size
+            }
+            if (builtLandmarksForRoads != roads.size || landmarkVbo == 0) {
+                signboardEntries.clear()
+                val signFaces = ArrayList<QuadFace3D>(128)
+                val (landmarkFloats, cursor) = if (direct.landmarkFloatCount > 0) {
+                    val allFaces = ArrayList<QuadFace3D>(256)
+                    collectAllStaticLandmarkAndSignFaces(roads, allFaces)
+                    for (i in 0 until allFaces.size) {
+                        val f = allFaces[i]
+                        if (f.signboard != null) signFaces.add(f)
+                    }
+                    Pair(direct.landmarkFloats, direct.landmarkFloatCount)
+                } else {
+                    val built = ThrissurPrebuiltWorldCache.buildLandmarkFloatsAndSignsPublic(roads)
+                    signFaces.addAll(built.third)
+                    Pair(built.first, built.second)
+                }
+                for (i in 0 until signFaces.size) {
+                    val f = signFaces[i]
+                    val spec = f.signboard ?: continue
+                    val ux = f.v1.x - f.v0.x; val uy = f.v1.y - f.v0.y; val uz = f.v1.z - f.v0.z
+                    val wx = f.v3.x - f.v0.x; val wy = f.v3.y - f.v0.y; val wz = f.v3.z - f.v0.z
+                    val cxN = uy * wz - uz * wy
+                    val cyN = uz * wx - ux * wz
+                    val czN = ux * wy - uy * wx
+                    val nLen = sqrt(cxN * cxN + cyN * cyN + czN * czN).coerceAtLeast(1e-4f)
+                    signboardEntries.add(
+                        GpuSignboardEntry(
+                            v0 = f.v0, v1 = f.v1, v2 = f.v2, v3 = f.v3,
+                            cx = (f.v0.x + f.v1.x + f.v2.x + f.v3.x) * 0.25f,
+                            cy = (f.v0.y + f.v1.y + f.v2.y + f.v3.y) * 0.25f,
+                            cz = (f.v0.z + f.v1.z + f.v2.z + f.v3.z) * 0.25f,
+                            nx = cxN / nLen, ny = cyN / nLen, nz = czN / nLen,
+                            biasDist = f.biasDist, spec = spec
+                        )
+                    )
+                }
+                if (cursor > 0) {
+                    if (landmarkVbo == 0) {
+                        val ids = IntArray(1)
+                        GLES30.glGenBuffers(1, ids, 0)
+                        landmarkVbo = ids[0]
+                    }
+                    val (vCount, chunks) = uploadSpatialChunkedVbo(landmarkVbo, landmarkFloats, cursor, 8, 160f)
+                    landmarkVertexCount = vCount
+                    landmarkChunks = chunks
+                    builtLandmarksForRoads = roads.size
+                }
+            }
             return
         }
         val prebuilt = ThrissurPrebuiltWorldCache.buildOrLoadFromCache(context, roads)
@@ -5523,15 +5801,16 @@ internal class ThrissurGlWorldRenderer(
         projScaleX: Float,
         projScaleY: Float,
         depthA: Float,
-        depthB: Float
+        depthB: Float,
+        farClipM: Float = 860f
     ) {
         val ex = camEye.x
         val ez = camEye.z
         val fx = fwd.x
         val fz = fwd.z
-        val maxWaterDist = 420f
+        val maxWaterDist = max(420f, farClipM)
 
-        // Fast early-out if no water chunk is within 720m of the camera!
+        // Fast early-out if no water chunk is within draw range of the camera!
         var anyVisible = false
         for (i in 0 until waterSurfaceChunks.size) {
             val c = waterSurfaceChunks[i]
@@ -5547,6 +5826,7 @@ internal class ThrissurGlWorldRenderer(
         GLES30.glUseProgram(waterProg)
         setCameraUniforms(waterCamLocs, camEye, right, up, fwd, projScaleX, projScaleY, depthA, depthB)
         GLES30.glUniform1f(uWaterTimeLoc, simTimeSec % 3600.0f)
+        if (uWaterFogFarLoc >= 0) GLES30.glUniform1f(uWaterFogFarLoc, farClipM)
 
         val stride = ThrissurAnimatedWaterBuilder.FLOATS_PER_VERTEX * 4 // 10 floats = 40 bytes
 
@@ -7691,6 +7971,7 @@ internal class ThrissurGlWorldRenderer(
 
             uniform highp vec3 uCamEye;
             uniform highp float uTimeSec;
+            uniform highp float uFogFar;
 
             out vec4 fragColor;
 
@@ -7728,6 +8009,27 @@ internal class ThrissurGlWorldRenderer(
                 vec3 skyHaze = vec3(0.769, 0.843, 0.910);
                 vec3 viewDir = normalize(uCamEye - vWorldPos);
                 vec3 N = normalize(vNormal);
+
+                // =========================================================================
+                // TYPE 5: KERALA GOLDEN DRY-TO-WET COASTAL BEACH SAND
+                // =========================================================================
+                if (wType > 4.5) {
+                    float coastZ = vFlowUv.x;
+                    float inlandDist = max(0.0, vFlowUv.y); // 0m at water's edge -> increases inland
+                    float grain = vnoise(vec2(coastZ * 2.1, inlandDist * 2.1));
+                    float duneRip = fbm3(vec2(coastZ * 0.14, inlandDist * 0.28));
+                    float wetT = smoothstep(14.5, 1.5, inlandDist + (duneRip - 0.5) * 2.8);
+                    vec3 drySand = vec3(0.84, 0.75, 0.55) * (0.90 + 0.16 * grain + 0.08 * duneRip);
+                    vec3 wetSand = vec3(0.50, 0.43, 0.30) * (0.92 + 0.10 * grain);
+                    vec3 sandCol = mix(drySand, wetSand, wetT);
+                    vec3 halfV = normalize(sunDir + viewDir);
+                    float glint = pow(max(0.0, dot(N, halfV)), 28.0) * (0.04 + 0.16 * wetT);
+                    float fogEnd = max(480.0, uFogFar);
+                    float fogT = smoothstep(fogEnd * 0.35, fogEnd * 0.94, vCamDist);
+                    vec3 finalSand = mix(sandCol + vec3(1.0, 0.96, 0.88) * glint, skyHaze, fogT);
+                    fragColor = vec4(clamp(finalSand, 0.0, 1.0), 1.0);
+                    return;
+                }
 
                 // =========================================================================
                 // TYPE 4: RISING AERATED WATERFALL & SPILLWAY SPRAY MIST CURTAINS
@@ -7904,17 +8206,17 @@ internal class ThrissurGlWorldRenderer(
                 float ndoth = max(0.0, dot(pertN, halfV));
                 float spec = pow(ndoth, 96.0) * 1.10 + pow(ndoth, 20.0) * 0.20;
 
-                // Depth gradient from shallow turquoise surf to deep Arabian Sea cerulean-navy
-                float deepT = smoothstep(8.0, 88.0, seaDist);
-                vec3 seaShallow = vec3(0.05, 0.62, 0.72);
-                vec3 seaMid = vec3(0.02, 0.44, 0.66);
-                vec3 seaDeep = vec3(0.02, 0.26, 0.46);
-                vec3 seaCol = mix(mix(seaShallow, seaMid, smoothstep(4.0, 32.0, seaDist)), seaDeep, deepT);
+                // Depth gradient from shallow turquoise surf to deep indigo-navy Arabian Sea horizon
+                float deepT = smoothstep(10.0, 260.0, seaDist);
+                vec3 seaShallow = vec3(0.06, 0.64, 0.73);
+                vec3 seaMid = vec3(0.02, 0.43, 0.65);
+                vec3 seaDeep = vec3(0.015, 0.21, 0.41);
+                vec3 seaCol = mix(mix(seaShallow, seaMid, smoothstep(5.0, 48.0, seaDist)), seaDeep, deepT);
                 vec3 skyRefl = mix(skyZenith, skyHaze, clamp(0.32 + fresnel * 0.68, 0.0, 1.0));
-                vec3 litSea = mix(seaCol, skyRefl, fresnel * 0.68) + vec3(1.0, 0.96, 0.88) * spec;
+                vec3 litSea = mix(seaCol, skyRefl, clamp(fresnel * 0.74, 0.0, 0.88)) + vec3(1.0, 0.96, 0.88) * spec * (0.55 + 0.45 * distAtten);
 
-                // Breaking white surf rollers near shore (seaDist = 0..38m) + surging beach swash foam!
-                float surfZone = smoothstep(42.0, 4.0, seaDist);
+                // Breaking white surf rollers near shore (seaDist = 0..42m) + surging beach swash foam!
+                float surfZone = smoothstep(46.0, 4.0, seaDist);
                 float foamNoise = fbm3(vec2(coastZ * 0.42, seaDist * 0.35 + t * 1.05));
                 float breakerLines = smoothstep(0.32, 0.86, waveCrest + (foamNoise - 0.45) * 0.65) * surfZone;
                 float swashZone = smoothstep(7.5, 0.4, seaDist + sin(t * 2.25 + coastZ * 0.05) * 2.4) * (0.65 + 0.35 * foamNoise);
@@ -7922,9 +8224,18 @@ internal class ThrissurGlWorldRenderer(
 
                 vec3 foamCol = vec3(0.94, 0.985, 1.0);
                 vec3 finalCol = mix(litSea, foamCol, foamMask);
-                // Soft translucent wet edge right where swash laps onto wet sand (seaDist = 0..2.2m)
+
+                // Seamless infinite-horizon aerial perspective blending distant Arabian Sea into skyHaze!
+                float fogEnd = max(480.0, uFogFar);
+                float distFog = smoothstep(fogEnd * 0.24, fogEnd * 0.88, vCamDist);
+                float seaHorizon = smoothstep(140.0, 920.0, seaDist) * 0.45;
+                float horizonT = clamp(max(distFog, seaHorizon), 0.0, 1.0);
+                finalCol = mix(finalCol, skyHaze, horizonT);
+
+                // Soft translucent wet edge right where swash laps onto wet sand (seaDist = 0..2.2m); solid deep sea!
                 float edgeAlpha = smoothstep(0.0, 1.8, seaDist + foamMask * 1.4);
-                fragColor = vec4(clamp(finalCol, 0.0, 1.0), clamp(0.86 + foamMask * 0.14, 0.0, 0.98) * edgeAlpha);
+                float baseAlpha = mix(clamp(0.88 + foamMask * 0.12, 0.0, 1.0), 1.0, smoothstep(8.0, 32.0, seaDist));
+                fragColor = vec4(clamp(finalCol, 0.0, 1.0), baseAlpha * edgeAlpha);
             }
         """
 

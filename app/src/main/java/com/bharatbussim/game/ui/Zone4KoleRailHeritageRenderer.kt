@@ -793,19 +793,99 @@ internal object Zone4KoleRailHeritageRenderer {
         val hw = MUTHUVARA_ROAD_HALF_W
         val cabinBoard = Zone4ArchitecturalTextures.createMuthuvaraCabinBoardSpec()
 
-        // A. 4 Heavy Cast-Iron Pivot Stanchions with Counterweight Housings (strictly OUTSIDE SH 69 ±5.95m!)
+        // A. 2 Heavy Cast-Iron A-Frame Pivot Stanchions (1 per side, left-hand approach) + Opposite U-Shaped Rest Cradles
+        //    (Single full-width Indian Railways lifting barrier per side, strictly OUTSIDE SH 69 ±5.95m!)
         for (gz in floatArrayOf(cz - MUTHUVARA_GATE_Z_OFFSET, cz + MUTHUVARA_GATE_Z_OFFSET)) {
+            val pivotSide = if (gz < cz) -1f else 1f
+            val restSide = -pivotSide
+
+            // Pivot stanchion side
+            val sx = cx + pivotSide * (hw + 0.65f)
+            // Stepped white-grey concrete foundation plinth
+            addAxisBox(out, sx - 0.56f, 0.05f, gz - 0.56f, sx + 0.56f, 0.38f, gz + 0.56f, MatLcWhite, MatBarrageConcreteLight, MatLcWhite)
+            addAxisBox(out, sx - 0.44f, 0.38f, gz - 0.44f, sx + 0.44f, 0.52f, gz + 0.44f, MatBarrageConcreteLight, MatIndustrialGreyDark, MatBarrageConcreteLight)
+            // Cast-iron A-frame tripod pivot pedestal (Y = 0.52..1.48m)
+            addDiagonalBeam(out, Vec3(sx - 0.32f, 0.52f, gz - 0.28f), Vec3(sx - 0.06f, 1.46f, gz), 0.09f, MatLcCastIron, MatIndustrialGreyDark)
+            addDiagonalBeam(out, Vec3(sx + 0.32f, 0.52f, gz - 0.28f), Vec3(sx + 0.06f, 1.46f, gz), 0.09f, MatLcCastIron, MatIndustrialGreyDark)
+            addDiagonalBeam(out, Vec3(sx - 0.32f, 0.52f, gz + 0.28f), Vec3(sx - 0.06f, 1.46f, gz), 0.09f, MatLcCastIron, MatIndustrialGreyDark)
+            addDiagonalBeam(out, Vec3(sx + 0.32f, 0.52f, gz + 0.28f), Vec3(sx + 0.06f, 1.46f, gz), 0.09f, MatLcCastIron, MatIndustrialGreyDark)
+            // Pivot axle hub + gearbox cap
+            addAxisBox(out, sx - 0.26f, 1.06f, gz - 0.28f, sx + 0.26f, 1.34f, gz + 0.28f, MatLcCastIron, MatIndustrialGreyDark, MatLcCastIron)
+            // Red steel safety guard bollard protecting the pivot (as in reference image 1)
+            val bx = cx + pivotSide * (hw + 0.34f)
+            val bz = gz + (if (gz < cz) -0.68f else 0.68f)
+            addAxisBox(out, bx - 0.07f, 0.05f, bz - 0.07f, bx + 0.07f, 1.18f, bz + 0.07f, MatLcRed, MatLcRed, MatLcWhite)
+            // Electric clanging warning bell dome mounted atop stanchion
+            addAxisBox(out, sx - 0.05f, 1.46f, gz - 0.05f, sx + 0.05f, 2.25f, gz + 0.05f, MatIndustrialSteel, MatIndustrialGreyDark, MatIndustrialSteel)
+            addAxisBox(out, sx - 0.18f, 2.20f, gz - 0.18f, sx + 0.18f, 2.42f, gz + 0.18f, MatTempleGold, MatTempleGoldDeep, MatTempleGold)
+
+            // Opposite side: simple steel rest post + U-shaped cradle for lowered long boom tip
+            val rx = cx + restSide * (hw + 0.65f)
+            addAxisBox(out, rx - 0.34f, 0.05f, gz - 0.34f, rx + 0.34f, 0.28f, gz + 0.34f, MatLcWhite, MatBarrageConcreteLight, MatLcWhite)
+            addAxisBox(out, rx - 0.09f, 0.28f, gz - 0.09f, rx + 0.09f, 1.08f, gz + 0.09f, MatLcCastIron, MatIndustrialGreyDark, MatLcCastIron)
+            // U-shaped catch fork cradling the lowered boom at Y = 1.18m
+            addAxisBox(out, rx - 0.16f, 1.04f, gz - 0.22f, rx + 0.16f, 1.12f, gz + 0.22f, MatLcYellowOchre, MatLcBlack, MatLcYellowOchre)
+            addAxisBox(out, rx - 0.12f, 1.12f, gz - 0.22f, rx + 0.12f, 1.42f, gz - 0.15f, MatLcYellowOchre, MatLcBlack, MatLcYellowOchre)
+            addAxisBox(out, rx - 0.12f, 1.12f, gz + 0.15f, rx + 0.12f, 1.42f, gz + 0.22f, MatLcYellowOchre, MatLcBlack, MatLcYellowOchre)
+            // Black-and-white striped Indian Railways trackside perimeter fencing outside road edge
             for (side in floatArrayOf(-1f, 1f)) {
-                val sx = cx + side * (hw + 0.65f)
-                // Concrete foundation plinth with yellow/black hazard base
-                addAxisBox(out, sx - 0.42f, 0.05f, gz - 0.42f, sx + 0.42f, 0.45f, gz + 0.42f, MatLcYellowOchre, MatLcBlack, MatLcYellowOchre)
-                // Heavy cast-iron A-frame pivot pedestal (Y = 0.45..1.42m)
-                addAxisBox(out, sx - 0.24f, 0.45f, gz - 0.28f, sx + 0.24f, 1.42f, gz + 0.28f, MatLcCastIron, MatIndustrialGreyDark, MatLcCastIron)
-                // Pivot axle hub + red-painted motor/crank gearbox cap
-                addAxisBox(out, sx - 0.28f, 1.05f, gz - 0.32f, sx + 0.28f, 1.32f, gz + 0.32f, MatLcRed, MatLcCastIron, MatLcRed)
-                // Electric clanging warning bell dome mounted atop stanchion!
-                addAxisBox(out, sx - 0.05f, 1.42f, gz - 0.05f, sx + 0.05f, 2.25f, gz + 0.05f, MatIndustrialSteel, MatIndustrialGreyDark, MatIndustrialSteel)
-                addAxisBox(out, sx - 0.18f, 2.20f, gz - 0.18f, sx + 0.18f, 2.42f, gz + 0.18f, MatTempleGold, MatTempleGoldDeep, MatTempleGold)
+                val fxStart = cx + side * (hw + 1.45f)
+                val fLen = 14.0f
+                val step = 1.4f
+                var i = 0
+                while (i * step < fLen) {
+                    val x0 = fxStart + side * i * step
+                    val x1 = fxStart + side * ((i + 1) * step).coerceAtMost(fLen)
+                    val col = if (i % 2 == 0) MatLcWhite else MatLcBlack
+                    addAxisBox(out, minOf(x0, x1), 0.72f, gz - 0.05f, maxOf(x0, x1), 0.86f, gz + 0.05f, col, col, col)
+                    addAxisBox(out, minOf(x0, x1), 0.38f, gz - 0.05f, maxOf(x0, x1), 0.50f, gz + 0.05f, col, col, col)
+                    addAxisBox(out, x0 - 0.06f, 0.05f, gz - 0.06f, x0 + 0.06f, 0.96f, gz + 0.06f, MatIndustrialGreyDark, MatIndustrialGreyDark, MatIndustrialGreyDark)
+                    i++
+                }
+            }
+        }
+
+        // A2. Overhead Black-and-White Striped Height-Gauge Portals (Y = 4.95m — outside the 3.575m grey island!)
+        for (pzOff in floatArrayOf(-11.5f, 11.5f)) {
+            val gz = cz + pzOff
+            val hgx = hw + 3.85f
+            val portalY = 4.95f
+            // Left & right striped vertical portal posts
+            for (side in floatArrayOf(-1f, 1f)) {
+                val px = cx + side * hgx
+                for (seg in 0 until 10) {
+                    val y0 = 0.05f + seg * (portalY / 10f)
+                    val col = if (seg % 2 == 0) MatLcWhite else MatLcBlack
+                    addAxisBox(out, px - 0.09f, y0, gz - 0.09f, px + 0.09f, y0 + (portalY / 10f), gz + 0.09f, col, col, col)
+                }
+            }
+            // Striped horizontal overhead crossbar spanning SH 69 at Y = 4.95m
+            val barSegs = 12
+            val xStart = cx - hgx
+            val xSpan = hgx * 2f
+            for (seg in 0 until barSegs) {
+                val x0 = xStart + (seg.toFloat() / barSegs) * xSpan
+                val x1 = xStart + ((seg + 1).toFloat() / barSegs) * xSpan
+                val col = if (seg % 2 == 0) MatLcWhite else MatLcBlack
+                addAxisBox(out, x0, portalY - 0.11f, gz - 0.09f, x1, portalY + 0.11f, gz + 0.09f, col, col, col)
+            }
+        }
+
+        // A3. Classic White Indian Railways Caution Board beside left approach stanchion (matching reference image 1)
+        for ((bx, bz, flipZ) in arrayOf(
+            Triple(cx - hw - 1.55f, cz - MUTHUVARA_GATE_Z_OFFSET - 1.35f, false),
+            Triple(cx + hw + 1.55f, cz + MUTHUVARA_GATE_Z_OFFSET + 1.35f, true)
+        )) {
+            addAxisBox(out, bx - 0.06f, 0.05f, bz - 0.06f, bx + 0.06f, 2.35f, bz + 0.06f, MatLcBlack, MatLcBlack, MatLcBlack)
+            // Outer black frame + crisp white caution board plate + red header bar
+            addAxisBox(out, bx - 0.62f, 1.32f, bz - 0.05f, bx + 0.62f, 2.52f, bz + 0.05f, MatLcBlack, MatLcBlack, MatLcBlack)
+            val zFace = if (flipZ) 0.065f else -0.065f
+            addAxisBox(out, bx - 0.56f, 1.38f, bz + zFace - 0.01f, bx + 0.56f, 2.46f, bz + zFace + 0.01f, MatLcWhite, MatLcWhite, MatLcWhite)
+            addAxisBox(out, bx - 0.48f, 2.24f, bz + zFace - 0.018f, bx + 0.48f, 2.38f, bz + zFace + 0.018f, MatLcRed, MatLcRed, MatLcRed)
+            // Simulated warning text lines
+            for (row in 0 until 4) {
+                val ry = 1.52f + row * 0.16f
+                addAxisBox(out, bx - 0.44f, ry, bz + zFace - 0.016f, bx + 0.44f, ry + 0.05f, bz + zFace + 0.016f, MatLcBlack, MatLcBlack, MatLcBlack)
             }
         }
 
@@ -903,53 +983,98 @@ internal object Zone4KoleRailHeritageRenderer {
         val cz = MUTHUVARA_LC_Z
         val hw = MUTHUVARA_ROAD_HALF_W
 
-        // Smooth boom angle: 85° when fully open (0f) -> 0° horizontal when closed (1f)
+        // Smooth boom angle: classic ~76° raised lifting-barrier angle (open) -> 0° horizontal (closed)
         val clamped = lcBarrierClosedFrac.coerceIn(0f, 1f)
-        val angleRad = ((1f - clamped) * 85.0f) * (PI.toFloat() / 180.0f)
+        val angleRad = ((1f - clamped) * 76.0f) * (PI.toFloat() / 180.0f)
         val cosA = cos(angleRad)
         val sinA = sin(angleRad)
-        val armLen = hw + 0.50f // Meets cleanly at road center X = cx!
-        val segCount = 10       // Bold alternating ~0.58m / 300mm-scale retroreflective red & white bands
+        val armLen = (hw + 0.65f) * 2.0f // Single full-width boom spans entire road into opposite rest cradle!
+        val segCount = 24                  // Crisp alternating ~0.5m yellow & black bands (matching IR reference photos!)
 
         for (gz in floatArrayOf(cz - MUTHUVARA_GATE_Z_OFFSET, cz + MUTHUVARA_GATE_Z_OFFSET)) {
-            for (side in floatArrayOf(-1f, 1f)) {
-                val pivotX = cx + side * (hw + 0.65f)
-                val pivotY = 1.18f
-                val inwardDir = -side // Points toward road center X = cx
+            val side = if (gz < cz) -1f else 1f
+            val pivotX = cx + side * (hw + 0.65f)
+            val pivotY = 1.18f
+            val inwardDir = -side // Points across full road to opposite rest cradle
+            // Normal perpendicular downward from the boom arm (swings WITH the boom!)
+            val perpX = inwardDir * sinA
+            val perpY = -cosA
 
-                // 1. Segmented Red-and-White Retroreflective Steel Boom Arm
-                for (seg in 0 until segCount) {
-                    val d0 = (seg.toFloat() / segCount) * armLen
-                    val d1 = ((seg + 1).toFloat() / segCount) * armLen
-                    val x0 = pivotX + inwardDir * d0 * cosA
-                    val y0 = pivotY + d0 * sinA
-                    val x1 = pivotX + inwardDir * d1 * cosA
-                    val y1 = pivotY + d1 * sinA
-                    val col = if (seg % 2 == 0) MatLcRed else MatLcWhite
-                    addDiagonalBeam(outFaces, Vec3(x0, y0, gz), Vec3(x1, y1, gz), 0.085f, col, col)
+            // 1. Yellow-and-Black Striped Tubular Main Boom Arm
+            for (seg in 0 until segCount) {
+                val d0 = (seg.toFloat() / segCount) * armLen
+                val d1 = ((seg + 1).toFloat() / segCount) * armLen
+                val x0 = pivotX + inwardDir * d0 * cosA
+                val y0 = pivotY + d0 * sinA
+                val x1 = pivotX + inwardDir * d1 * cosA
+                val y1 = pivotY + d1 * sinA
+                val col = if (seg % 2 == 0) MatLcYellowOchre else MatLcBlack
+                addDiagonalBeam(outFaces, Vec3(x0, y0, gz), Vec3(x1, y1, gz), 0.088f, col, col)
+            }
+
+            // 2. Hanging Steel Lattice / Ladder Skirt underneath boom (matches BOTH reference photos!)
+            val skirtStart = 0.55f
+            val skirtEnd = armLen - 0.35f
+            val skirtMid = 0.44f
+            val skirtBot = 0.88f
+            for (drop in floatArrayOf(skirtMid, skirtBot)) {
+                val ax = pivotX + inwardDir * skirtStart * cosA + perpX * drop
+                val ay = pivotY + skirtStart * sinA + perpY * drop
+                val bx = pivotX + inwardDir * skirtEnd * cosA + perpX * drop
+                val by = pivotY + skirtEnd * sinA + perpY * drop
+                addDiagonalBeam(outFaces, Vec3(ax, ay, gz), Vec3(bx, by, gz), 0.028f, MatLcRed, MatLcBrickBase)
+            }
+            val rungStep = 0.55f
+            var rd = skirtStart
+            while (rd <= skirtEnd + 0.02f) {
+                val dClamped = rd.coerceAtMost(skirtEnd)
+                val tx = pivotX + inwardDir * dClamped * cosA
+                val ty = pivotY + dClamped * sinA
+                val bx = tx + perpX * skirtBot
+                val by = ty + perpY * skirtBot
+                addDiagonalBeam(outFaces, Vec3(tx, ty, gz), Vec3(bx, by, gz), 0.022f, MatLcRed, MatLcBrickBase)
+                rd += rungStep
+            }
+
+            // 3. Counterweight block extending outward opposite the full-width boom arm
+            val cwLen = 1.65f
+            val cwX = pivotX - inwardDir * cwLen * cosA
+            val cwY = pivotY - cwLen * sinA
+            addDiagonalBeam(outFaces, Vec3(pivotX, pivotY, gz), Vec3(cwX, cwY, gz), 0.16f, MatLcCastIron, MatLcYellowOchre)
+
+            // 4. Round Red STOP Disc mounted ABOVE center of the road (matching BOTH reference photos!)
+            val discDist = armLen * 0.50f
+            val dx = pivotX + inwardDir * discDist * cosA - perpX * 0.48f
+            val dy = pivotY + discDist * sinA - perpY * 0.48f
+            // Short mounting bracket post connecting disc to main boom
+            addDiagonalBeam(
+                outFaces,
+                Vec3(pivotX + inwardDir * discDist * cosA, pivotY + discDist * sinA, gz),
+                Vec3(dx, dy, gz),
+                0.032f, MatLcCastIron, MatIndustrialGreyDark
+            )
+            // True 16-sided circular white rim + crimson face on both North & South sides
+            val discSides = 16
+            val rOuter = 0.36f
+            val rInner = 0.32f
+            for (zDir in floatArrayOf(-1f, 1f)) {
+                val zRim = gz + zDir * 0.038f
+                val zFace = gz + zDir * 0.048f
+                val centerOuter = Vec3(dx, dy, zRim)
+                val centerInner = Vec3(dx, dy, zFace)
+                for (s in 0 until discSides) {
+                    val a0 = (s.toFloat() / discSides) * (2f * PI.toFloat())
+                    val a1 = ((s + 1).toFloat() / discSides) * (2f * PI.toFloat())
+                    val o0 = Vec3(dx + cos(a0) * rOuter, dy + sin(a0) * rOuter, zRim)
+                    val o1 = Vec3(dx + cos(a1) * rOuter, dy + sin(a1) * rOuter, zRim)
+                    val i0 = Vec3(dx + cos(a0) * rInner, dy + sin(a0) * rInner, zFace)
+                    val i1 = Vec3(dx + cos(a1) * rInner, dy + sin(a1) * rInner, zFace)
+                    outFaces.add(QuadFace3D(centerOuter, o0, o1, centerOuter, MatLcWhite, null, -0.05f))
+                    outFaces.add(QuadFace3D(centerInner, i0, i1, centerInner, MatLcRed, null, -0.06f))
                 }
-
-                // 2. Counterweight block extending outward opposite the boom arm
-                val cwLen = 1.15f
-                val cwX = pivotX - inwardDir * cwLen * cosA
-                val cwY = pivotY - cwLen * sinA
-                addDiagonalBeam(outFaces, Vec3(pivotX, pivotY, gz), Vec3(cwX, cwY, gz), 0.14f, MatLcCastIron, MatLcYellowOchre)
-
-                // 3. Suspended 450mm Red Metal STOP Disc hanging cleanly at center of each driving lane!
-                //    Rendered with layered crisp white outer rim + crimson face + white horizontal STOP bar (visible both sides!)
-                val discDist = armLen * 0.56f
-                val dx = pivotX + inwardDir * discDist * cosA
-                val dy = pivotY + discDist * sinA - 0.34f
-                val rOuter = 0.28f
-                val rInner = 0.23f
-                // Hanging steel link chain from boom arm
-                addAxisBox(outFaces, dx - 0.03f, dy + rOuter - 0.02f, gz - 0.03f, dx + 0.03f, pivotY + discDist * sinA, gz + 0.03f, MatIndustrialSteel, MatIndustrialGreyDark, MatIndustrialSteel)
-                // White retroreflective outer rim plate
-                addAxisBox(outFaces, dx - rOuter, dy - rOuter, gz - 0.035f, dx + rOuter, dy + rOuter, gz + 0.035f, MatLcWhite, MatLcWhite, MatLcWhite)
-                // Bold Indian Railways crimson-red inner face on both North & South sides
-                addAxisBox(outFaces, dx - rInner, dy - rInner, gz - 0.048f, dx + rInner, dy + rInner, gz + 0.048f, MatLcRed, MatLcRed, MatLcRed)
-                // Crisp white horizontal STOP band across center of disc
-                addAxisBox(outFaces, dx - 0.17f, dy - 0.045f, gz - 0.056f, dx + 0.17f, dy + 0.045f, gz + 0.056f, MatLcWhite, MatLcWhite, MatLcWhite)
+                // Bold white STOP horizontal bar on both sides
+                val zTxt = gz + zDir * 0.056f
+                addAxisBox(outFaces, dx - 0.22f, dy - 0.065f, zTxt - 0.008f, dx + 0.22f, dy + 0.065f, zTxt + 0.008f, MatLcWhite, MatLcWhite, MatLcWhite)
             }
         }
 

@@ -1661,8 +1661,8 @@ class ThrissurSimViewModel : ViewModel() {
             .coerceIn(-0.038f, 0.038f)
         val nextBodyRoll = lerp(s.bodyRollRad, targetRoll, (dt * 6.5f).coerceIn(0f, 1f))
         val destination = s.activeNavTerminalId?.let { id -> s.terminals.firstOrNull { it.id == id } }
-        val regionalTrip = destination != null && (destination.entryRoadId.startsWith("ROAD_GHAT_") ||
-            s.activeNavRoutePts.firstOrNull()?.z?.let { it < -5398f } == true)
+        val regionalTrip = destination != null && com.bharatbussim.game.model.GhatSurface.regionalTrip(
+            destination, s.activeNavRoutePts.firstOrNull())
         var remaining = s.activeNavDistanceM
         var arrived = false
         if (regionalTrip) {
@@ -3675,10 +3675,10 @@ class ThrissurSimViewModel : ViewModel() {
         }
     }
 
-    fun navigateToTerminal(terminalId: String) {
+    fun navigateToTerminal(terminalId: String, approach: TerminalRoutePathfinder.Approach? = null) {
         val s = _uiState.value
         val target = s.terminals.firstOrNull { it.id == terminalId } ?: BusTerminalRegistry.findById(terminalId) ?: return
-        val navRoute = TerminalRoutePathfinder.computeRoute(s.roads, s.busPos, target)
+        val navRoute = TerminalRoutePathfinder.computeRoute(s.roads, s.busPos, target, approach)
         if (navRoute.points.isEmpty()) {
             _uiState.update { it.copy(statusBanner = "No connected route to ${target.englishName}") }
             return
@@ -4051,7 +4051,7 @@ class ThrissurSimViewModel : ViewModel() {
             )
             "CHAVAKKAD_BEACH" -> LandmarkSpawn(
                 roadId = "ROAD_KANJANI_TO_GURUVAYUR_CHAVAKKAD",
-                pos = Vec3(-4500.0f, 0.06f, 1132.0f),
+                pos = Vec3(-4500.0f, 0.06f, 1080.0f),
                 headingRad = PI.toFloat(),
                 streetLabel = "Chavakkad Beach, Granite Seawall (Kallidum) & Azhi",
                 banner = "Zone 5 • Chavakkad Beach Coastal Drive, Granite Seawall (Kallidum), Wooden Vallams & Lighthouse"
@@ -4202,7 +4202,50 @@ class ThrissurSimViewModel : ViewModel() {
                 streetLabel = "Peechi Dam Viewpoint & Spillway • Entry Gate",
                 banner = "Peechi Dam • 213.36m × 40.85m Gravity Masonry Dam, 4 × 10.05m Spillway Gates & Reservoir"
             )
-            else -> return
+            else -> {
+                val target = when (landmarkId) {
+                    "PKD_OTTAPALAM_TOWN" -> Triple("ROAD_PALAKKAD_SHORANUR_OTTAPALAM", Vec3(2445f, 0f, 3568f), "Ottapalam Town")
+                    "PKD_THIRUVILWAMALA_TOWN" -> Triple("ROAD_PALAKKAD_WADAKKANCHERY_THIRUVILWAMALA", Vec3(3510f, 0f, 2508f), "Thiruvilwamala Town")
+                    "PKD_CHELAKKARA_TOWN" -> Triple("ROAD_PALAKKAD_WADAKKANCHERY_THIRUVILWAMALA", Vec3(1628f, 0f, 1829f), "Chelakkara Town")
+                    "PKD_PALAKKAD_TOWN" -> Triple("ROAD_PALAKKAD_PALAKKAD_TOWN", Vec3(8390f, 0f, 3482f), "Palakkad Town")
+                    "PKD_MAYANNUR_BRIDGE" -> Triple("ROAD_PALAKKAD_THIRUVILWAMALA_OTTAPALAM", Vec3(2577.5f, 0f, 3482.1f), "Mayannur Bridge • Bharathapuzha")
+                    "PKD_VADAKKENCHERY" -> Triple("ROAD_PALAKKAD_KUTHIRAN_PALAKKAD", Vec3(5243.5f, 0f, 743.4f), "Vadakkenchery • NH 544")
+                    "PKD_ALATHUR" -> Triple("ROAD_PALAKKAD_KUTHIRAN_PALAKKAD", Vec3(6126.7f, 0f, 877.0f), "Alathur • NH 544")
+                    "PKD_KUZHALMANNAM" -> Triple("ROAD_PALAKKAD_KUTHIRAN_PALAKKAD", Vec3(7284.3f, 0f, 2341.0f), "Kuzhalmannam • NH 544")
+                    "PKD_KANNADI" -> Triple("ROAD_PALAKKAD_KUTHIRAN_PALAKKAD", Vec3(8056.0f, 0f, 2820.6f), "Kannadi • NH 544")
+                    "GHAT_ANGAMALY_TOWN" -> Triple("ROAD_GHAT_NH544", Vec3(3551f, 0f, -7412f), "Angamaly Town • NH 544")
+                    "GHAT_MUNNAR_TOWN" -> Triple("ROAD_GHAT_NH85", Vec3(26389f, 0f, -8671f), "Munnar Town • NH 85")
+                    "GHAT_LOWER_VIEW" -> Triple("ROAD_GHAT_NH85", Vec3(22740.1f, 0f, -11555.6f), "Lower Valley Pavilion • NH 85")
+                    "GHAT_TEA_HOUSE" -> Triple("ROAD_GHAT_NH85", Vec3(25941.1f, 0f, -10453.9f), "Hill Tea House • NH 85")
+                    "GHAT_UPPER_VIEW" -> Triple("ROAD_GHAT_NH85", Vec3(26380.4f, 0f, -9306.3f), "Upper Valley Pavilion • NH 85")
+                    "GHAT_PERIYAR" -> Triple("ROAD_GHAT_NH85", Vec3(12344f, 0f, -10314f), "Neriamangalam Bridge • Periyar")
+                    "GHAT_CHEEYAPPARA" -> Triple("ROAD_GHAT_NH85", Vec3(14920.5f, 0f, -10407.2f), "Cheeyappara Waterfalls • NH 85")
+                    "GHAT_VALARA" -> Triple("ROAD_GHAT_NH85", Vec3(15440.1f, 0f, -10775.7f), "Valara Waterfalls • NH 85")
+                    "GHAT_PALLIVASAL" -> Triple("ROAD_GHAT_NH85", Vec3(25922f, 0f, -10384.9f), "Pallivasal Tea Country • NH 85")
+                    else -> return
+                }
+                val road = s.roads.firstOrNull { it.id == target.first } ?: return
+                val frame = road.frames.minByOrNull { f ->
+                    val dx = f.pos.x - target.second.x
+                    val dz = f.pos.z - target.second.z
+                    dx * dx + dz * dz
+                } ?: return
+                val hdg = atan2(frame.tangent.x, frame.tangent.z)
+                // Offset gently into the left-hand driving lane on divided 6-lane NH 544
+                val laneOff = if (road.divided) -5.6f else -2.2f
+                val spawnPos = Vec3(
+                    frame.pos.x + frame.right.x * laneOff,
+                    frame.pos.y,
+                    frame.pos.z + frame.right.z * laneOff
+                )
+                LandmarkSpawn(
+                    roadId = road.id,
+                    pos = spawnPos,
+                    headingRad = hdg,
+                    streetLabel = target.third,
+                    banner = "${target.third} • Palakkad Corridor"
+                )
+            }
         }
 
         val roadIdx = s.roads.indexOfFirst { it.id == spec.roadId }.coerceAtLeast(0)

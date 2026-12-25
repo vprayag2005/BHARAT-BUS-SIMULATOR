@@ -30,7 +30,11 @@ import androidx.compose.material.icons.filled.DirectionsBus
 import androidx.compose.material.icons.filled.LocationCity
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import com.bharatbussim.game.model.BusTerminalRegistry
+import com.bharatbussim.game.model.TerminalRoutePathfinder.Approach
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -84,7 +88,7 @@ private data class MapPlacePin(
     val viewOnly: Boolean = false
 )
 
-private fun buildMapPlacePins(includeGhats: Boolean): List<MapPlacePin> {
+private fun buildMapPlacePins(includeGhats: Boolean, includePalakkad: Boolean = false): List<MapPlacePin> {
     val towns = KeralaTownStreet.entries.map {
         MapPlacePin(
             id = it.mapId,
@@ -120,19 +124,36 @@ private fun buildMapPlacePins(includeGhats: Boolean): List<MapPlacePin> {
         MapPlacePin("CHAVAKKAD_BEACH", "Chavakkad Beach & Seawall", "Place • Coastal Drive & Lighthouse", -4500.0f, 1132.0f, false),
         MapPlacePin("MANIKANDANAL_SIGNAL", "Manikandanal Junction", "Signal • Swaraj Round South", 21.5f, -72.0f, false)
     )
-    if (!includeGhats) return towns + landmarks
-    // Matched to the reviewed centerline, with no implied parking or teleport access.
-    return towns + landmarks + listOf(
-        MapPlacePin("GHAT_ANGAMALY_TOWN", "Angamaly Town", "NH 544 • Cinema and retail street", 3551f, -7412f, true, true),
-        MapPlacePin("GHAT_MUNNAR_TOWN", "Munnar Town", "Town centre • Shops and food court", 26389f, -8671f, true, true),
-        MapPlacePin("GHAT_LOWER_VIEW", "Lower valley pavilion", "Scenic overlook • View only", 22740.1f, -11555.6f, false, true),
-        MapPlacePin("GHAT_TEA_HOUSE", "Hill Tea House", "Tea garden terrace • View only", 25941.1f, -10453.9f, false, true),
-        MapPlacePin("GHAT_UPPER_VIEW", "Upper valley pavilion", "Munnar approach • View only", 26380.4f, -9306.3f, false, true),
-        MapPlacePin("GHAT_PERIYAR", "Neriamangalam Bridge", "Periyar crossing • Drive through", 12344f, -10314f, false, true),
-        MapPlacePin("GHAT_CHEEYAPPARA", "Cheeyappara Waterfalls", "Roadside cascade • View only", 14920.5f, -10407.2f, false, true),
-        MapPlacePin("GHAT_VALARA", "Valara Waterfalls", "Valley cascade • View only", 15440.1f, -10775.7f, false, true),
-        MapPlacePin("GHAT_PALLIVASAL", "Pallivasal tea country", "Estate views • Stay on the public road", 25922f, -10384.9f, false, true)
-    )
+    val result = ArrayList<MapPlacePin>(towns.size + landmarks.size + 20)
+    result.addAll(towns)
+    result.addAll(landmarks)
+    if (includeGhats) {
+        result.addAll(listOf(
+            MapPlacePin("GHAT_ANGAMALY_TOWN", "Angamaly Town", "NH 544 • Cinema and retail street", 3551f, -7412f, true, false),
+            MapPlacePin("GHAT_MUNNAR_TOWN", "Munnar Town", "Town centre • Shops and food court", 26389f, -8671f, true, false),
+            MapPlacePin("GHAT_LOWER_VIEW", "Lower valley pavilion", "Scenic overlook • Public road", 22740.1f, -11555.6f, false, false),
+            MapPlacePin("GHAT_TEA_HOUSE", "Hill Tea House", "Tea garden terrace • Public road", 25941.1f, -10453.9f, false, false),
+            MapPlacePin("GHAT_UPPER_VIEW", "Upper valley pavilion", "Munnar approach • Public road", 26380.4f, -9306.3f, false, false),
+            MapPlacePin("GHAT_PERIYAR", "Neriamangalam Bridge", "Periyar crossing • Drive through", 12344f, -10314f, false, false),
+            MapPlacePin("GHAT_CHEEYAPPARA", "Cheeyappara Waterfalls", "Roadside cascade • Public road", 14920.5f, -10407.2f, false, false),
+            MapPlacePin("GHAT_VALARA", "Valara Waterfalls", "Valley cascade • Public road", 15440.1f, -10775.7f, false, false),
+            MapPlacePin("GHAT_PALLIVASAL", "Pallivasal tea country", "Estate views • Public road", 25922f, -10384.9f, false, false)
+        ))
+    }
+    if (includePalakkad) {
+        result.addAll(listOf(
+            MapPlacePin("PKD_OTTAPALAM_TOWN", "Ottapalam Town", "Bharathapuzha • Municipal stand", 2445f, 3568f, true, false),
+            MapPlacePin("PKD_THIRUVILWAMALA_TOWN", "Thiruvilwamala Town", "SH 77 • Temple town & crossroads", 3510f, 2508f, true, false),
+            MapPlacePin("PKD_CHELAKKARA_TOWN", "Chelakkara Town", "SH 74 • Wadakkanchery – Pazhayannur corridor", 1628f, 1829f, true, false),
+            MapPlacePin("PKD_PALAKKAD_TOWN", "Palakkad Town", "District HQ • Shoranur Rd & TB Rd", 8390f, 3482f, true, false),
+            MapPlacePin("PKD_MAYANNUR_BRIDGE", "Mayannur Bridge", "Bharathapuzha • Mayannur – Ottapalam – Palakkad", 2577.5f, 3482.1f, false, false),
+            MapPlacePin("PKD_VADAKKENCHERY", "Vadakkenchery", "NH 544 • Kuthiran – Palakkad corridor", 5243.5f, 743.4f, true, false),
+            MapPlacePin("PKD_ALATHUR", "Alathur", "NH 544 • Palakkad highway", 6126.7f, 877.0f, true, false),
+            MapPlacePin("PKD_KUZHALMANNAM", "Kuzhalmannam", "NH 544 • Palakkad highway", 7284.3f, 2341.0f, true, false),
+            MapPlacePin("PKD_KANNADI", "Kannadi", "NH 544 • Palakkad approach", 8056.0f, 2820.6f, true, false)
+        ))
+    }
+    return result
 }
 
 /**
@@ -144,7 +165,7 @@ private fun buildMapPlacePins(includeGhats: Boolean): List<MapPlacePin> {
 @Composable
 internal fun BusTerminalsMapModal(
     state: SimUiState,
-    onNavigate: (String) -> Unit,
+    onNavigate: (String, Approach?) -> Unit,
     onGoHere: (String) -> Unit,
     onFreeCamera: (String) -> Unit,
     onClearNavigation: () -> Unit,
@@ -152,7 +173,49 @@ internal fun BusTerminalsMapModal(
     onClose: () -> Unit
 ) {
     val terminals = state.terminals
-    val placePins = remember(state.roads) { buildMapPlacePins(state.roads.any { it.id == "ROAD_GHAT_NH85" }) }
+    val placePins = remember(state.roads) {
+        buildMapPlacePins(
+            state.roads.any { it.id == "ROAD_GHAT_NH85" },
+            state.roads.any { it.id.startsWith("ROAD_PALAKKAD_") }
+        )
+    }
+    val origin = BusTerminalRegistry.findTerminalContainingPlot(state.busPos.x, state.busPos.z)?.id
+    val legacyStart = state.busPos.x < 200f || state.busPos.z < 1450f
+    fun choices(target: BusTerminalSpec): List<Approach> {
+        val other = when {
+            target.id == BusTerminalRegistry.ID_PALAKKAD -> origin
+            origin == BusTerminalRegistry.ID_PALAKKAD -> target.id
+            else -> return emptyList()
+        }
+        return when {
+            other == BusTerminalRegistry.ID_THIRUVILWAMALA || other == BusTerminalRegistry.ID_OTTAPALAM || other == BusTerminalRegistry.ID_PALAKKAD -> emptyList()
+            legacyStart || origin == BusTerminalRegistry.ID_PALAKKAD -> Approach.entries
+            else -> emptyList()
+        }
+    }
+    @Composable
+    fun NavigationAction(target: BusTerminalSpec, mini: Boolean) {
+        var open by remember(target.id) { mutableStateOf(false) }
+        val routes = choices(target)
+        val select = { if (routes.isEmpty()) onNavigate(target.id, null) else open = true }
+        Box {
+            if (mini) MiniActionChip("Navigate", Color(0xFF0E7490), "list_nav_${target.id}", select)
+            else TerminalActionChip("Navigate", Color(0xFF0E7490), "terminal_navigate_button", select)
+            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                DropdownMenuItem(text = { Text("Shortest route") }, onClick = {
+                    open = false
+                    onNavigate(target.id, null)
+                })
+                for (route in routes) {
+                    val label = if (route == Approach.CHELAKKARA && routes.size == 2) "Mayannur Bridge" else route.label
+                    DropdownMenuItem(text = { Text("Via $label") }, onClick = {
+                        open = false
+                        onNavigate(target.id, route)
+                    })
+                }
+            }
+        }
+    }
     val densityScale = LocalDensity.current.density
     var fitScale by remember { mutableFloatStateOf(.01f) }
     val bounds = remember(state.roads) {
@@ -603,9 +666,7 @@ internal fun BusTerminalsMapModal(
                             }
                             Spacer(Modifier.width(8.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                TerminalActionChip("Navigate", Color(0xFF0E7490), "terminal_navigate_button") {
-                                    onNavigate(selectedTerminal.id)
-                                }
+                                NavigationAction(selectedTerminal, false)
                                 TerminalActionChip("Go here", Color(0xFF15803D), "terminal_go_here_button") {
                                     onGoHere(selectedTerminal.id)
                                 }
@@ -744,9 +805,7 @@ internal fun BusTerminalsMapModal(
                                     )
                                     Spacer(Modifier.height(5.dp))
                                     Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                        MiniActionChip("Navigate", Color(0xFF0E7490), "list_nav_${terminal.id}") {
-                                            onNavigate(terminal.id)
-                                        }
+                                        NavigationAction(terminal, true)
                                         MiniActionChip("Go here", Color(0xFF15803D), "list_go_${terminal.id}") {
                                             onGoHere(terminal.id)
                                         }

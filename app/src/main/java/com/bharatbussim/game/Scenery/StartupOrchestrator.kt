@@ -233,39 +233,18 @@ internal object StartupOrchestrator {
         // Lightweight fuel station math (no .bin I/O yet) so road guardrails/scenery stay unobstructed
         ThrissurFuelStationSystem.ensurePlacements(loadedRoads)
 
-        // Load shipped static road VBO alongside scenery
+        // Load static world metadata (barriers + water) WITHOUT allocating ~300 MB of road FloatArray chunks
+        // on the 512 MB Android ART heap; ThrissurGlWorldRenderer uploads roadVbo directly from native ByteBuffer.
         val staticWorldDeferred = async(startupDispatcher) {
             StartupProfiler.measure("orchestrator_static_world", StartupProfiler.Category.IO) {
-                ThrissurPrebuiltWorldCache.buildOrLoadFromCache(appContext, loadedRoads)
+                ThrissurPrebuiltWorldCache.loadMetadataFromCacheOrBuild(appContext, loadedRoads)
             }
         }
 
-        var prebuiltStatic = staticWorldDeferred.await()
+        val prebuiltStatic = staticWorldDeferred.await()
         hinoDeferred.await()
         terminalMeshesDeferred.await()
         terrainSplatDeferred.await()
-
-        // During first-time cache generation, the static road mesh (~120 MB in chunks) has just been
-        // streamed to `baked_static_world.bbsk` on disk. Release its RAM buffers BEFORE building the
-        // 80k+ scenery instances and baking textures so peak mobile ART heap never combines both!
-        // `ThrissurGlWorldRenderer.ensureRoadAndLandmarkVbos` will fast-reload it from disk cache on GPU upload.
-        if (firstTimeCache && StartupBinaryCache.isEnabled) {
-            val cachedStaticFile = StartupBinaryCache.cacheFile(appContext, WorldBakeSerializer.FILE_STATIC_WORLD)
-            if (cachedStaticFile != null && cachedStaticFile.isFile && cachedStaticFile.length() > 48L) {
-                val keptBarriers = prebuiltStatic.corridorBarriers
-                val keptRoadCount = prebuiltStatic.roadCount
-                ThrissurPrebuiltWorldCache.releaseCachedBuffersKeepBarriers()
-                prebuiltStatic = PrebuiltStaticWorldData(
-                    roadCount = keptRoadCount,
-                    roadFloatChunks = emptyList(),
-                    roadFloatCount = 0,
-                    corridorBarriers = keptBarriers,
-                    landmarkFloats = FloatArray(0),
-                    landmarkFloatCount = 0,
-                    signboardFaces = emptyList()
-                )
-            }
-        }
 
         updateProgress(
             0.34f,

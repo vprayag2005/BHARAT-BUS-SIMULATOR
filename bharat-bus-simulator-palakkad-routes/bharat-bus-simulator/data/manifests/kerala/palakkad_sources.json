@@ -1,0 +1,10 @@
+{
+  "south.osm.pbf": {
+    "url": "https://download.geofabrik.de/asia/india/southern-zone-latest.osm.pbf",
+    "sha256": "630ace451a0f05dc15a398b88bc18ab2c46bdaaa58007ed6b23545e3ca85acfd"
+  },
+  "Copernicus_DSM_COG_10_N10_00_E076_00_DEM.tif": {
+    "url": "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N10_00_E076_00_DEM/Copernicus_DSM_COG_10_N10_00_E076_00_DEM.tif",
+    "sha256": "ce4fd32bbc9a7e6be9048ffe45aab042de9a857d4c15fbb2bd2fe3741fc7d683"
+  }
+}

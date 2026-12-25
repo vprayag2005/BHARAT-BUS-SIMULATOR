@@ -148,7 +148,10 @@ internal object KeralaGroundHeightSampler {
      */
     fun sampleTerrainY(x: Float, z: Float): Float {
         // The southern extension supplies its own road-constrained relief.
-        val legacy = 1f - smoothstep(1750f, 2250f, x) * (1f - smoothstep(-5100f, -4650f, z))
+        val south = smoothstep(1750f, 2250f, x) * (1f - smoothstep(-5100f, -4650f, z))
+        val nh544East = smoothstep(3580f, 3760f, x) * smoothstep(320f, 520f, z)
+        val palakkad = max(smoothstep(100f, 205f, x) * smoothstep(1260f, 1450f, z), nh544East)
+        val legacy = 1f - max(south, palakkad)
         if (legacy == 0f) return TERRAIN_BASE_Y
         val distFromCenter = hypot(x, z)
         val eastHillMask = smoothstep(1850f, 3100f, x) * smoothstep(150f, 1250f, z)
@@ -164,7 +167,13 @@ internal object KeralaGroundHeightSampler {
         val mound = (sin(x * 0.0040f + 0.4f) * cos(z * 0.0036f - 0.2f) * 0.5f + 0.5f) * 20.0f +
             (sin(x * 0.0115f + z * 0.0088f) * 0.5f + 0.5f) * 7.5f +
             (cos(x * 0.023f - z * 0.019f) * 0.5f + 0.5f) * 2.4f
-        return TERRAIN_BASE_Y + legacy * mound * safeMask * corridorClear * smoothstep(220f, 480f, distFromCenter)
+        val baseY = TERRAIN_BASE_Y + legacy * mound * safeMask * corridorClear * smoothstep(220f, 480f, distFromCenter)
+        val chavSea = (1f - smoothstep(-4578f, -4548f, x)) *
+            smoothstep(-240f, -140f, z) * (1f - smoothstep(2340f, 2440f, z))
+        val tripSea = (1f - smoothstep(-2302f, -2272f, x)) *
+            smoothstep(-3640f, -3540f, z) * (1f - smoothstep(-2315f, -2285f, z))
+        val seaDrop = max(chavSea, tripSea).coerceIn(0f, 1f)
+        return baseY + (-1.5f - baseY) * seaDrop
     }
 
     /**

@@ -31,7 +31,7 @@ def string(stream):
 
 checked = 0
 with (assets / "baked/baked_road_network.bbsk").open("rb") as stream:
-    assert stream.read(4) == b"BBSK" and read(stream, "<I") == 23
+    assert stream.read(4) == b"BBSK" and read(stream, "<I") == 24
     stream.seek(48)
     for _ in range(read(stream, "<I")):
         name = string(stream)

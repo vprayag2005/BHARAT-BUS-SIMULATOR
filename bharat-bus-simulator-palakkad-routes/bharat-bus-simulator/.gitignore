@@ -1,0 +1,94 @@
+# Built-in Android & Gradle
+.gradle/
+.kotlin/
+build/
+app/build/
+builds/
+artifacts/
+backups/
+*.apk
+*.aab
+*.ap_
+*.dex
+
+# Local Environment & Secrets
+local.properties
+debug.keystore
+.env
+.env.*
+*.secret
+
+# IDE & Editor Settings
+.idea/
+*.iml
+.vscode/
+.vs/
+.vsconfig
+*.suo
+*.user
+
+# Python & Tooling
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+venv/
+env/
+ENV/
+*.egg-info/
+dist/
+.pytest_cache/
+scratch/
+.freebuff/
+
+# Logs & Diagnostics
+*.log
+*.log*
+*.pid
+sysinfo.txt
+crash*
+
+# Temporary Image Captures in Root
+android_view*.png
+live_phone_*.png
+raw_*.png
+view*.png
+
+# AI Studio & Reference Images
+public/
+**/aistudio/**
+data/reference_hud/*.png
+
+# Raw Geographic Datasets & DEMs (Large binary GIS files)
+data/raw/*
+!data/raw/.gitkeep
+*.osm
+*.pbf
+*.tif
+*.tiff
+*.dem
+*.hgt
+*.geotiff
+*.las
+*.laz
+
+# OS Generated
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+.DS_Store
+
+# 3D DCC Backups
+*.blend1
+*.blend2
+*.blend@
+
+# Raw 3D Environment Source Libraries (Local DCC)
+art_src/environment/buildings/
+art_src/environment/trees_and_grass/
+
+
+bus3d/

@@ -34,9 +34,9 @@ internal object WorldBakeSerializer {
     const val FILE_STATIC_WORLD = "baked_static_world.bbsk"
     const val FILE_WORLD_SCENERY = "baked_world_scenery.bbsk"
 
-    const val VERSION_ROAD_NETWORK = 23
-    const val VERSION_STATIC_WORLD = 31
-    const val VERSION_WORLD_SCENERY = 32
+    const val VERSION_ROAD_NETWORK = 24
+    const val VERSION_STATIC_WORLD = 32
+    const val VERSION_WORLD_SCENERY = 33
 
     data class BakedRoadNetworkBundle(
         val roads: List<ThrissurOsmRoad>,
@@ -71,6 +71,20 @@ internal object WorldBakeSerializer {
         val waterMistVertexCount: Int
     )
 
+    /** Zero-heap-copy view into a direct ByteBuffer backing `baked_static_world.bbsk`. */
+    data class BakedStaticWorldDirectView(
+        val roadCount: Int,
+        val roadFloatBuf: java.nio.FloatBuffer?,
+        val roadFloatCount: Int,
+        val corridorBarriers: List<RoadsideBarrierInput>,
+        val landmarkFloats: FloatArray,
+        val landmarkFloatCount: Int,
+        val waterSurfaceFloats: FloatArray,
+        val waterSurfaceVertexCount: Int,
+        val waterMistFloats: FloatArray,
+        val waterMistVertexCount: Int
+    )
+
     data class BakedWorldSceneryBundle(
         val assets: Map<String, SceneryModelAsset>,
         val instances: List<SceneryInstance>,
@@ -89,7 +103,7 @@ internal object WorldBakeSerializer {
     fun computeStaticWorldInputHash(context: Context?): ByteArray =
         FastAssetReader.computeAssetInputsHash(
             context = context,
-            assetPaths = listOf("thrissur_osm_roads.json", "road_types.json", "terminals.json", GhatRelief.FILE),
+            assetPaths = listOf("thrissur_osm_roads.json", "road_types.json", "terminals.json", GhatRelief.FILE, GhatRelief.PALAKKAD_FILE),
             extraSalts = listOf("BBS_STATIC_WORLD_V$VERSION_STATIC_WORLD")
         )
 
@@ -101,7 +115,7 @@ internal object WorldBakeSerializer {
         }
         return FastAssetReader.computeAssetInputsHash(
             context = context,
-            assetPaths = paths + GhatRelief.FILE + GhatSettlements.FILE,
+            assetPaths = paths + GhatRelief.FILE + GhatSettlements.FILE + GhatRelief.PALAKKAD_FILE + GhatSettlements.PALAKKAD_FILE,
             extraSalts = listOf("BBS_WORLD_SCENERY_V$VERSION_WORLD_SCENERY")
         )
     }
@@ -642,6 +656,80 @@ internal object WorldBakeSerializer {
         return BakedStaticWorldChunkedBundle(
             roadCount = roadCount,
             roadChunks = roadChunks,
+            roadFloatCount = roadFloatCount,
+            corridorBarriers = barriers,
+            landmarkFloats = landmarkFloats,
+            landmarkFloatCount = landmarkFloatCount,
+            waterSurfaceFloats = waterSurfFloats,
+            waterSurfaceVertexCount = waterSurfVertCount,
+            waterMistFloats = waterMistFloats,
+            waterMistVertexCount = waterMistVertCount
+        )
+    }
+
+    /**
+     * Parses `baked_static_world.bbsk` WITHOUT copying the ~300 MB road vertex array onto the Java heap.
+     * When [includeRoadBuffer] is true, returns a native `FloatBuffer` slice ready for direct GL VBO upload.
+     */
+    fun deserializeStaticWorldDirect(
+        bb: ByteBuffer,
+        includeRoadBuffer: Boolean
+    ): BakedStaticWorldDirectView {
+        bb.order(ByteOrder.LITTLE_ENDIAN)
+        val roadCount = bb.int
+        val roadFloatCount = bb.int
+        align4(bb)
+        val roadByteCount = roadFloatCount * 4
+        val roadStart = bb.position()
+        val roadFloatBuf = if (includeRoadBuffer && roadFloatCount > 0) {
+            val savedLimit = bb.limit()
+            bb.limit(roadStart + roadByteCount)
+            val slice = bb.slice().order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer()
+            bb.limit(savedLimit)
+            slice
+        } else {
+            null
+        }
+        bb.position(roadStart + roadByteCount)
+
+        val landmarkFloatCount = bb.int
+        align4(bb)
+        val landmarkFloats = FastAssetReader.readFloatArrayBulk(bb, landmarkFloatCount)
+
+        val waterSurfVertCount = bb.int
+        val waterSurfFloatCount = bb.int
+        align4(bb)
+        val waterSurfFloats = FastAssetReader.readFloatArrayBulk(bb, waterSurfFloatCount)
+
+        val waterMistVertCount = bb.int
+        val waterMistFloatCount = bb.int
+        align4(bb)
+        val waterMistFloats = FastAssetReader.readFloatArrayBulk(bb, waterMistFloatCount)
+
+        val labels = readStringTable(bb)
+        val materials = ImpactMaterial.values()
+        val barrierCount = bb.int
+        val barriers = ArrayList<RoadsideBarrierInput>(barrierCount)
+        for (i in 0 until barrierCount) {
+            val x0 = bb.float
+            val z0 = bb.float
+            val x1 = bb.float
+            val z1 = bb.float
+            val ht = bb.float
+            val labelIdx = bb.short.toInt() and 0xFFFF
+            val matOrd = bb.get().toInt() and 0xFF
+            barriers.add(
+                RoadsideBarrierInput(
+                    x0 = x0, z0 = z0, x1 = x1, z1 = z1,
+                    halfThick = ht,
+                    label = labels[labelIdx],
+                    material = materials[matOrd.coerceIn(0, materials.lastIndex)]
+                )
+            )
+        }
+        return BakedStaticWorldDirectView(
+            roadCount = roadCount,
+            roadFloatBuf = roadFloatBuf,
             roadFloatCount = roadFloatCount,
             corridorBarriers = barriers,
             landmarkFloats = landmarkFloats,

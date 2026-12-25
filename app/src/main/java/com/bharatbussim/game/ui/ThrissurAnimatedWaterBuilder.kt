@@ -30,6 +30,7 @@ internal object ThrissurAnimatedWaterBuilder {
     const val TYPE_LAKE_RESERVOIR = 2.0f
     const val TYPE_OCEAN_SURF = 3.0f
     const val TYPE_SPRAY_MIST = 4.0f
+    const val TYPE_BEACH_SAND = 5.0f
 
     data class BuiltWaterBuffers(
         val surfaceFloats: FloatArray,
@@ -609,22 +610,36 @@ internal object ThrissurAnimatedWaterBuilder {
     }
 
     // =========================================================================
-    // 6. ARABIAN SEA COASTAL SWELLS & BREAKING SURF (CHAVAKKAD & TRIPRAYAR)
+    // 6. ARABIAN SEA COASTAL SWELLS, INFINITE HORIZON & BREAKING SURF
     //    `v` = distance seaward from wet shoreline in meters (0 at beach -> increases Westward!)
     // =========================================================================
     private fun buildArabianSeaCoasts(surf: FloatAccumulator) {
         val up = Vec3(0f, 1f, 0f)
 
-        // A. Chavakkad Beach Arabian Sea (Shoreline at X = -4565.5, extending West to X = -4740, Z = 960..1200)
+        // A. Chavakkad Beach golden dry-to-wet sand strip (X = -4517.5 .. -4567.0, Z = 920..1240)
+        addBeachSandPatch(
+            surf = surf,
+            seawallX = -4517.5f,
+            shoreX = -4567.0f,
+            zMin = 920.0f,
+            zMax = 1240.0f,
+            y = 0.068f,
+            nx = 8,
+            nz = 14,
+            normal = up
+        )
+
+        // Chavakkad Beach Arabian Sea — extends ~1.2 km West past max farClipM (1050m) & 2.6 km alongshore
+        // so looking seaward melts smoothly into the horizon haze with zero visible cutoff edge!
         addOceanCoastPatch(
             surf = surf,
             shoreX = -4565.5f,
-            deepSeaX = -4740.0f,
-            zMin = 960.0f,
-            zMax = 1200.0f,
+            deepSeaX = -5760.0f,
+            zMin = -200.0f,
+            zMax = 2400.0f,
             y = 0.092f,
-            nx = 14,
-            nz = 16,
+            nx = 24,
+            nz = 24,
             surfIntensity = 1.0f,
             normal = up
         )
@@ -639,19 +654,66 @@ internal object ThrissurAnimatedWaterBuilder {
             normal = up
         )
 
-        // B. Triprayar-Nattika Beach Arabian Sea (Shoreline at X = -2289.5, extending West to X = -2460, Z = -2515..-2305)
+        // B. Triprayar-Nattika Beach golden dry-to-wet sand strip (X = -2238.0 .. -2291.0, Z = -2540..-2295)
+        addBeachSandPatch(
+            surf = surf,
+            seawallX = -2238.0f,
+            shoreX = -2291.0f,
+            zMin = -2540.0f,
+            zMax = -2295.0f,
+            y = 0.068f,
+            nx = 6,
+            nz = 10,
+            normal = up
+        )
+
+        // Triprayar-Nattika Beach Arabian Sea — strictly South of NH 66 bend (-2354, -2239),
+        // extending ~1.2 km West past max farClipM & 1.3 km South along the coast!
         addOceanCoastPatch(
             surf = surf,
             shoreX = -2289.5f,
-            deepSeaX = -2460.0f,
-            zMin = -2515.0f,
-            zMax = -2305.0f,
+            deepSeaX = -3500.0f,
+            zMin = -3600.0f,
+            zMax = -2295.0f,
             y = 0.092f,
-            nx = 14,
-            nz = 14,
+            nx = 24,
+            nz = 18,
             surfIntensity = 1.0f,
             normal = up
         )
+    }
+
+    private fun addBeachSandPatch(
+        surf: FloatAccumulator,
+        seawallX: Float,
+        shoreX: Float,
+        zMin: Float,
+        zMax: Float,
+        y: Float,
+        nx: Int,
+        nz: Int,
+        normal: Vec3
+    ) {
+        // v = distance from wet shoreline (0 at water's edge, increasing inland toward seawall)
+        for (iz in 0 until nz) {
+            val z0 = zMin + (zMax - zMin) * (iz.toFloat() / nz)
+            val z1 = zMin + (zMax - zMin) * ((iz + 1).toFloat() / nz)
+            for (ix in 0 until nx) {
+                val t0 = ix.toFloat() / nx
+                val t1 = (ix + 1).toFloat() / nx
+                val x0 = shoreX + (seawallX - shoreX) * t0
+                val x1 = shoreX + (seawallX - shoreX) * t1
+                val v0 = x0 - shoreX
+                val v1 = x1 - shoreX
+                surf.addQuad(
+                    Vec3(x0, y, z0), normal, z0, v0, 1.0f,
+                    Vec3(x1, y, z0), normal, z0, v1, 1.0f,
+                    Vec3(x1, y, z1), normal, z1, v1, 1.0f,
+                    Vec3(x0, y, z1), normal, z1, v0, 1.0f,
+                    TYPE_BEACH_SAND
+                )
+            }
+        }
     }
 
     private fun addOceanCoastPatch(
@@ -666,10 +728,10 @@ internal object ThrissurAnimatedWaterBuilder {
         surfIntensity: Float,
         normal: Vec3
     ) {
-        // Non-uniform spacing perpendicular to shore: denser near breaking surf zone (0..40m from shore)!
+        // Non-uniform spacing perpendicular to shore: dense breaking surf zone (0..50m), sparse far horizon!
         val xStops = FloatArray(nx + 1) { i ->
             val t = i.toFloat() / nx
-            val curved = t * t * 0.65f + t * 0.35f
+            val curved = t * t * t * 0.72f + t * 0.28f
             shoreX + (deepSeaX - shoreX) * curved
         }
 

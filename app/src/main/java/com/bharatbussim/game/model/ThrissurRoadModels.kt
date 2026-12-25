@@ -212,7 +212,12 @@ object ThrissurRoadRepository {
         Pair("ROAD_NH544_MANNUTHY_TO_PALIYEKKARA", "ROAD_NH544_PALIYEKKARA_TO_CHALAKUDY"),
         Pair("ROAD_NH544_PALIYEKKARA_TO_CHALAKUDY", "ROAD_GHAT_NH544"),
         Pair("ROAD_GHAT_NH544", "ROAD_GHAT_CONNECTOR"),
-        Pair("ROAD_GHAT_CONNECTOR", "ROAD_GHAT_NH85")
+        Pair("ROAD_GHAT_CONNECTOR", "ROAD_GHAT_NH85"),
+        Pair("ROAD_THRISSUR_TO_SHORANUR", "ROAD_PALAKKAD_SHORANUR_OTTAPALAM"),
+        Pair("ROAD_PALAKKAD_SHORANUR_OTTAPALAM", "ROAD_PALAKKAD_OTTAPALAM_PIRAYIRI"),
+        Pair("ROAD_PALAKKAD_OTTAPALAM_PIRAYIRI", "ROAD_PALAKKAD_PALAKKAD_TOWN"),
+        Pair("ROAD_PALAKKAD_WADAKKANCHERY_THIRUVILWAMALA", "ROAD_PALAKKAD_THIRUVILWAMALA_OTTAPALAM"),
+        Pair("ROAD_NH544_KUTHIRAN_EAST_PALAKKAD", "ROAD_PALAKKAD_KUTHIRAN_PALAKKAD")
     )
 
     internal fun isContinuationPair(idA: String, idB: String): Boolean =
@@ -243,6 +248,9 @@ object ThrissurRoadRepository {
         "ROAD_SH69_THRISSUR_MUTHUVARA_GURUVAYUR" -> 3
         "ROAD_STATION_ROAD" -> 4
         "ROAD_THRISSUR_TO_SHORANUR" -> 3
+        "ROAD_PALAKKAD_SHORANUR_OTTAPALAM", "ROAD_PALAKKAD_OTTAPALAM_PIRAYIRI", "ROAD_PALAKKAD_PALAKKAD_TOWN" -> 3
+        "ROAD_PALAKKAD_WADAKKANCHERY_THIRUVILWAMALA", "ROAD_PALAKKAD_KUTHIRAN_PALAKKAD" -> 4
+        "ROAD_PALAKKAD_THIRUVILWAMALA_OTTAPALAM" -> 5
         "ROAD_SHORANUR_TERMINAL_ENTRY", "ROAD_SHORANUR_TERMINAL_EXIT",
         "ROAD_SHORANUR_STATION_ENTRY", "ROAD_SHORANUR_STATION_EXIT",
         "ROAD_TRIPRAYAR_TERMINAL_ENTRY", "ROAD_TRIPRAYAR_TERMINAL_EXIT",
@@ -1946,6 +1954,34 @@ object ThrissurRoadRepository {
                 points, mutableListOf(), roadPriority(id), if (highway) "A" else if (gate) "D" else "C"
             ))
         }
+        for (obj in (root["palakkadRoads"] as? List<Map<String, Any?>>).orEmpty()) {
+            val id = obj["id"] as String
+            require(GhatSurface.palakkad(id))
+            val gate = id.contains("_TERMINAL_")
+            val points = (obj["xyz"] as List<List<Number>>).mapTo(ArrayList()) {
+                Vec3(it[0].toFloat(), it[1].toFloat(), it[2].toFloat())
+            }
+            require(points.size >= 4)
+            val nh544 = id == "ROAD_PALAKKAD_KUTHIRAN_PALAKKAD"
+            specs.add(MutableRoadSpec(
+                specs.size, id, obj["name"] as String,
+                when {
+                    gate -> "terminal_access"
+                    nh544 -> "national_highway"
+                    id.contains("THIRUVILWAMALA_") -> "district_road"
+                    else -> "state_highway"
+                },
+                when {
+                    gate -> 10.6f
+                    nh544 -> typeA.baseWidthM
+                    id.contains("THIRUVILWAMALA_") -> 9.6f
+                    else -> 11.2f
+                },
+                if (nh544) 6 else 2, nh544, false, false,
+                (obj["distance"] as Number).toFloat(), listOf(obj["name"] as String),
+                points, mutableListOf(), roadPriority(id), if (gate) "D" else if (nh544) "A" else "C"
+            ))
+        }
         val specById = specs.associateBy { it.id }
         val continuationPairs = getContinuationPairs().filter { it.first in specById && it.second in specById }
 
@@ -1958,7 +1994,7 @@ object ThrissurRoadRepository {
             if (ptsA.size >= 4 && ptsB.size >= 4) {
                 val pPrev = ptsA[ptsA.size - 2]
                 val pNext = ptsB[1]
-                val midJoint = if (GhatSurface.regional(idB)) {
+                val midJoint = if (GhatSurface.regionalOrPalakkad(idB)) {
                     ptsA.last()
                 } else if (idA == "ROAD_NH544_MANNUTHY_TO_PALIYEKKARA" && idB == "ROAD_NH544_PALIYEKKARA_TO_CHALAKUDY") {
                     Vec3(999.5f, ptsA.last().y, -1890.0f)
@@ -2179,6 +2215,33 @@ object ThrissurRoadRepository {
                 densified.add(refined.last())
                 refined = densified
             }
+            // Sample both sides of the new turn and gate mouths. A single 39 m
+            // SH 22 segment used to span the entire Wadakkanchery junction.
+            if (!isTerminalAccess && (GhatSurface.palakkad(spec.id) ||
+                    spec.id == "ROAD_THRISSUR_TO_SHORANUR" && specs.any { GhatSurface.palakkad(it.id) })) {
+                val mouths = specs.filter { GhatSurface.palakkad(it.id) }.flatMap {
+                    listOf(it.smoothedPts.first(), it.smoothedPts.last())
+                }
+                val dense = ArrayList<Vec3>()
+                for (k in 0 until refined.lastIndex) {
+                    val a = refined[k]
+                    val b = refined[k+1]
+                    dense.add(a)
+                    if (mouths.none { (it - a).lengthXZ() < 58f || (it - b).lengthXZ() < 58f }) continue
+                    val delta = b - a
+                    val steps = kotlin.math.ceil(delta.lengthXZ() / 4f).toInt()
+                    val cuts = (1 until steps).map { it.toFloat() / steps }.toMutableList()
+                    for (mouth in mouths) {
+                        val u = (mouth - a).dotXZ(delta) / delta.dotXZ(delta).coerceAtLeast(.001f)
+                        if (u !in .01f.. .99f || (mouth - lerp(a, b, u)).lengthXZ() > .35f) continue
+                        cuts.removeAll { abs(it-u)*delta.lengthXZ() < 1.5f }
+                        cuts.add(u)
+                    }
+                    for (u in cuts.sorted()) dense.add(lerp(a, b, u))
+                }
+                dense.add(refined.last())
+                refined = dense
+            }
             spec.smoothedPts.clear()
             spec.smoothedPts.addAll(refined)
         }
@@ -2189,7 +2252,7 @@ object ThrissurRoadRepository {
             val pts = spec.smoothedPts
             for (k in pts.indices) {
                 val p = pts[k]
-                val exactY = if (GhatSurface.regional(spec.id)) p.y else ShoranurRailwaySystem.computeRoadSurfaceY(p.x, p.z)
+                val exactY = if (GhatSurface.regionalOrPalakkad(spec.id)) p.y else ShoranurRailwaySystem.computeRoadSurfaceY(p.x, p.z)
                 pts[k] = Vec3(p.x, exactY, p.z)
             }
         }
@@ -2231,7 +2294,7 @@ object ThrissurRoadRepository {
             val fB = rB.baseFrames
             if (fA.size < 6 || fB.size < 6) continue
 
-            val sharedY = if (GhatSurface.regional(idA)) fA.last().pos.y else ShoranurRailwaySystem.computeRoadSurfaceY(fA.last().pos.x, fA.last().pos.z)
+            val sharedY = if (GhatSurface.regionalOrPalakkad(idA)) fA.last().pos.y else ShoranurRailwaySystem.computeRoadSurfaceY(fA.last().pos.x, fA.last().pos.z)
             val sharedPos = Vec3(fA.last().pos.x, sharedY, fA.last().pos.z)
             val sharedTangent = (fA.last().tangent + fB.first().tangent).normalizedXZ()
             val sharedRight = Vec3(sharedTangent.z, 0f, -sharedTangent.x)
@@ -2611,7 +2674,23 @@ object ThrissurRoadRepository {
                 val bmTBeforeIdx: Int
                 val bmTAfterIdx: Int
 
-                if ((branch.id == "ROAD_NH544_MANNUTHY_TO_PALIYEKKARA" || branch.id == "ROAD_NH544_MANNUTHY_TO_KUTHIRAN") && isStart) {
+                // A side road can join exactly at a continuation weld. Use both halves
+                // for the fillets and mask both platform runs through the opening.
+                val continuation = if (GhatSurface.palakkad(branch.id) && bestTCenterIdx == tFrames.lastIndex)
+                    continuationPairs.firstOrNull { it.first == trunk.id }?.let { specById[it.second] } else null
+                if (continuation != null) {
+                    val next = continuation.baseFrames
+                    bmTrunkRoadId = trunk.id
+                    bmTrunkRoadIdAfter = continuation.id
+                    bmTBeforeIdx = stepAlongFrames(tFrames, bestTCenterIdx, -1, flareDistAlongTrunk, false)
+                    bmTAfterIdx = stepAlongFrames(next, 0, 1, flareDistAlongTrunk, false)
+                    tBeforeFrame = tFrames[bmTBeforeIdx]
+                    tAfterFrame = next[bmTAfterIdx]
+                    beforeSideSign = trunkCenterSideSign
+                    afterSideSign = trunkCenterSideSign
+                    markRoadSideRange(trunk.id, bmTBeforeIdx, bestTCenterIdx, beforeSideSign, false)
+                    markRoadSideRange(continuation.id, 0, bmTAfterIdx, afterSideSign, false)
+                } else if ((branch.id == "ROAD_NH544_MANNUTHY_TO_PALIYEKKARA" || branch.id == "ROAD_NH544_MANNUTHY_TO_KUTHIRAN") && isStart) {
                     val westTrunk = specById["ROAD_SWARAJ_TO_MANNUTHY"]!!
                     val eastTrunk = specById["ROAD_MANNUTHY_TO_PEECHI_DAM"]!!
                     val wFrames = westTrunk.baseFrames
@@ -2789,7 +2868,7 @@ object ThrissurRoadRepository {
                         ((g.leftBranchId == spec.id || g.rightBranchId == spec.id) && g.branchAtStart == isStart)
                 }
                 if (isMergeEnd) continue
-                if (GhatSurface.regional(spec.id) &&
+                if (GhatSurface.regionalOrPalakkad(spec.id) &&
                     (isStart && spec.id in terminalsByExit || !isStart && spec.id in terminalsByEntry)) continue
                 // Preserved Shoranur Junction Railway Station yard portals connect directly into the station forecourt!
                 if ((spec.id == "ROAD_SHORANUR_STATION_ENTRY" && !isStart) ||

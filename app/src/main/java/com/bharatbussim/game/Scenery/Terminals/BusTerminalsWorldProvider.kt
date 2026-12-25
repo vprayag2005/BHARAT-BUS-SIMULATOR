@@ -45,7 +45,8 @@ internal object BusTerminalsWorldProvider {
                     continue
                 }
                 when (spec.id) {
-                    BusTerminalRegistry.ID_ANGAMALY, BusTerminalRegistry.ID_MUNNAR ->
+                    BusTerminalRegistry.ID_ANGAMALY, BusTerminalRegistry.ID_MUNNAR,
+                    BusTerminalRegistry.ID_OTTAPALAM, BusTerminalRegistry.ID_THIRUVILWAMALA, BusTerminalRegistry.ID_PALAKKAD ->
                         TerminalProceduralFallbackBuilder.placeHillRouteStand(spec, ctx)
                     BusTerminalRegistry.ID_TRIPRAYAR -> TerminalBuildersWestCoast.buildTriprayar(spec, ctx)
                     BusTerminalRegistry.ID_CHAVAKKAD -> TerminalBuildersWestCoast.buildChavakkad(spec, ctx)

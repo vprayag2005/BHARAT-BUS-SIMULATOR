@@ -10,11 +10,16 @@ internal object GhatSurface {
     private fun cell(v: Float) = floor(v / 32f).toInt()
     private fun key(x: Int, z: Int) = (x.toLong() shl 32) xor (z.toLong() and 0xffffffffL)
     fun regional(id: String) = id.startsWith("ROAD_GHAT_")
+    fun palakkad(id: String) = id.startsWith("ROAD_PALAKKAD_")
+    fun regionalOrPalakkad(id: String) = regional(id) || palakkad(id)
+
+    fun regionalTrip(target: BusTerminalSpec, start: Vec3?): Boolean =
+        regionalOrPalakkad(target.entryRoadId) || start?.let { height(it.x, it.z) != null } == true
 
     fun install(roads: List<ThrissurOsmRoad>) {
         val index = HashMap<Long, MutableList<Edge>>()
         for (road in roads) {
-            if (!regional(road.id)) continue
+            if (!regionalOrPalakkad(road.id)) continue
             for (i in 1 until road.frames.size) {
                 val a = road.frames[i - 1]
                 val b = road.frames[i]
@@ -56,7 +61,7 @@ internal object GhatSurface {
     }
 
     fun height(x: Float, z: Float, previousY: Float = Float.NaN): Float? {
-        if (z > -5398f) return null
+        if (z > -5398f && (x < 88f || (z < 1450f && (x < 3655f || z < 500f)))) return null
         BusTerminalRegistry.findTerminalContainingPlot(x, z)?.let { return it.entryPoint.y }
         return nearest(x, z, previousY) {}
     }

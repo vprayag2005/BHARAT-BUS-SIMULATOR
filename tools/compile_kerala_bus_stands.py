@@ -110,6 +110,15 @@ DESIGNS = (
     Design("munnar", 0.0, -6.5, 76.0, 49.0, "arc", "estate_gable",
            ("D2DCD6", "2D6A4F", "1E252B", "E8EFEA"),
            ("Ticket", "Enquiry", "Tea", "Snacks", "Bookstall"), "green", shift=1.25),
+    Design("ottapalam", 0.0, -6.5, 76.0, 49.0, "straight", "flat_terracotta",
+           ("E9DFD1", "A84A28", "3B231A", "F4EFE6"),
+           ("Ticket", "Enquiry", "Tea", "Snacks", "Bookstall"), "kerala", shift=1.25),
+    Design("thiruvilwamala", -math.pi / 2, -6.5, 76.0, 49.0, "arc", "temple_gable",
+           ("EFE7D4", "B67A2E", "3C3124", "F6F1E5"),
+           ("Ticket", "Enquiry", "Flowers & Pooja", "Tea", "Snacks"), "carved", shift=1.25),
+    Design("palakkad", 0.0, -6.5, 76.0, 49.0, "straight", "barrel_civic",
+           ("DDE5EA", "1F5E78", "1B2D3E", "EEF3F6"),
+           ("Ticket", "Enquiry", "Tea", "Bookstall", "Pharmacy", "Recharge"), "arch", shift=1.25),
 )
 
 SHOP_TITLES = (
@@ -145,6 +154,9 @@ STAND_TREES = {
     "sakthan": ("gulmohar", "rain tree", "neem", "mango", "jackfruit"),
     "vadakke": ("mango", "neem", "banyan", "gulmohar", "jackfruit"),
     "shoranur": ("rain tree", "jackfruit", "neem", "gulmohar", "banyan"),
+    "ottapalam": ("rain tree", "mango", "coconut", "neem", "jackfruit"),
+    "thiruvilwamala": ("banyan", "mango", "coconut", "neem", "gulmohar"),
+    "palakkad": ("rain tree", "neem", "gulmohar", "jackfruit", "coconut"),
 }
 FOLIAGE_SPECIES = ("rain tree", "mango", "jackfruit", "banyan", "neem", "gulmohar", "coconut")
 
@@ -257,6 +269,9 @@ class PixelAtlas:
 
 
 def title_rect(index):
+    if index >= 9:
+        y = 512 + (index - 9) * 84
+        return 0, y, 448, y + 84
     if index >= 7:
         y = 768 + (index - 7) * 112
         return 0, y, 448, y + 84
@@ -264,6 +279,10 @@ def title_rect(index):
 
 
 def destination_rect(index, number):
+    if index >= 9:
+        x = 448 + ((number - 1) % 5) * 115
+        y = 512 + (index - 9) * 84 + ((number - 1) // 5) * 40
+        return x, y, x + 115, y + 40
     if index >= 7:
         x = 448 + ((number - 1) % 5) * 115
         y = 768 + (index - 7) * 112 + ((number - 1) // 5) * 40
@@ -301,7 +320,7 @@ def material(index, layer=ARCH, flags=0):
 
 
 def board(rect, flags=0):
-    if rect[1] >= 768 and rect[3] - rect[1] in (40, 84):
+    if rect[1] >= 512 and rect[3] - rect[1] in (40, 84):
         return GROUND, flags, uv(rect)
     return ARCH, flags, uv(rect)
 
@@ -718,7 +737,7 @@ class Terminal:
         self.ceilings = []
         self.platform_polygons = []
         self.wings, self.corner = make_wings(design)
-        palette = {7: (12,21,22,23), 8: (8,9,2,11)}.get(index, range(index*4,index*4+4))
+        palette = {7: (12,21,22,23), 8: (8,9,2,11), 9: (20,1,22,23), 10: (12,13,14,15), 11: (4,5,18,7)}.get(index, range(index*4,index*4+4))
         self.wall, self.accent, self.fascia, self.lining = map(material, palette)
         self.steel = pbr_mat(L_STRUCT_STEEL, 0, 0, 1, 1, GLOSS)
         self.white = material(WHITE)
@@ -776,10 +795,15 @@ class Terminal:
                 (12.35, 5.95, roof_mat), (18.2, 6.95, skylight_mat),
                 (18.55, 5.95, roof_mat), (REAR + 0.4, 6.20, roof_mat)
             ]
-        if style == "estate_gable":
+        if style in ("estate_gable", "temple_gable"):
+            peak = 8.45 if style == "temple_gable" else 8.92
             return [(-1.3, 5.92, material(TILE)), (0.4, 6.28, roof_mat),
-                    (11.5, 8.92, roof_mat), (12.5, 8.92, skylight_mat),
+                    (11.5, peak, roof_mat), (12.5, peak, skylight_mat),
                     (REAR+0.6, 6.1, roof_mat)]
+        if style == "flat_terracotta":
+            return [(-1.3, 5.95, material(TILE)), (1.5, 6.55, roof_mat),
+                    (7.0, 6.50, skylight_mat), (9.5, 6.50, roof_mat),
+                    (15.5, 6.45, skylight_mat), (REAR + 0.4, 6.32, material(TILE))]
         if style == "flat_tile_edge":
             return [
                 (-1.3, 5.92, material(TILE)), (1.2, 6.62, roof_mat),
@@ -1702,7 +1726,8 @@ def main():
     assert [s["id"].split("_")[0] for s in specs] == [d.prefix for d in DESIGNS]
     # Retain hand-edited source atlases. Add shaped bilingual boards in unused ground tiles.
     import subprocess
-    subprocess.run(["java", "-Djava.awt.headless=true", str(ROOT / "tools/munnar/StandBoards.java")],
+    subprocess.run(["java", "-Djava.awt.headless=true", str(ROOT / "tools/munnar/StandBoards.java"),
+                    *(bay["destinations"][0].upper() for spec in specs[7:] for bay in spec["bays"])],
                    cwd=ROOT, check=True)
     terminals = [Terminal(i, spec, design) for i, (spec, design) in enumerate(zip(specs, DESIGNS))]
     light = Mesh("term_stand_street_light_v2")

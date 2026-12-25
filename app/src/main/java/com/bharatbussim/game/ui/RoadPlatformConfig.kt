@@ -454,7 +454,7 @@ internal object RoadPlatformConfig {
         // (C) island, (D) drain, (E) footpath, and (F) outer grass border skirt so straight highways
         // use 4x fewer triangles while preserving exact sub-millimeter geometry and linear UVs.
         // The southern corridor has a local cut surface, not the sea-level ground plane.
-        fun skirtY(s: RailSample) = if (s.baseZ <= -5398f && s.baseX > 2500f)
+        fun skirtY(s: RailSample) = if ((s.baseZ <= -5398f && s.baseX > 2500f) || (s.baseZ > 1450f && s.baseX > 120f))
             s.baseY - 0.72f else min(s.baseY - 0.16f, -0.10f)
         fun isLinearStripRun(
             startIdx: Int,

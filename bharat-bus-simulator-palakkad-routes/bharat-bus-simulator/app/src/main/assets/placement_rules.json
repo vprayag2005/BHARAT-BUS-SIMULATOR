@@ -1,0 +1,215 @@
+{
+  "schemaVersion": 1,
+  "description": "Authoritative data-driven placement rules and asset footprints for Bharat Bus Simulator: Thrissur Edition. Derived from Hino RM 2 bus geometry (W_bus=2.480m, L_bus=12.100m, H_bus=3.626m) and IRC:103 / MoRTH urban road standards.",
+  "derivedBusMetrics": {
+    "busWidthM": 2.480,
+    "busLengthM": 12.100,
+    "busHeightM": 3.626,
+    "wheelbaseM": 6.000,
+    "frontOverhangM": 2.450,
+    "rearOverhangM": 3.400,
+    "minLaneWidthFactor": 1.5,
+    "minLaneWidthM": 3.720,
+    "minVerticalClearanceM": 4.500,
+    "lateralClearanceMarginM": 0.500,
+    "sightTriangleArmLengthM": 15.0,
+    "sightTriangleMaxObjectHeightM": 0.90
+  },
+  "reservationZoneGeometry": {
+    "gridAccuracyM": 0.10,
+    "kerbWidthM": 0.24,
+    "kerbHeightM": 0.16,
+    "drainWidthM": 0.62,
+    "platformTileWidthM": 2.05,
+    "totalUrbanPlatformBandM": 2.91,
+    "busStopPlatformTileWidthM": 3.30,
+    "totalBusStopPlatformBandM": 4.16,
+    "minClearWalkwayWidthM": 1.80,
+    "urbanBufferBandWidthM": 0.35,
+    "ruralShoulderWidthM": 1.80,
+    "ruralBufferBandWidthM": 1.50,
+    "furnitureLineUtilityOffsetFromKerbM": 0.35,
+    "furnitureLineBackOfPlatformOffsetM": 3.05
+  },
+  "categoryRules": {
+    "BUILDING_SHOP": {
+      "allowedZone": "OUTSIDE_FRONTAGE_LINE",
+      "minSetbackFromFrontageLineM": 0.30,
+      "minSetbackFromCarriagewayUrbanM": 3.56,
+      "minSetbackFromCarriagewayRuralM": 3.60,
+      "overhangFrontAllowanceM": 0.45,
+      "minOverhangHeightAbovePlatformM": 2.60,
+      "forbidCarriageway": true,
+      "forbidPlatform": true,
+      "forbidJunctionSightTriangle": true,
+      "forbidMedianIsland": true,
+      "forbidRoadEnd": true,
+      "clampPlinthToBackOfPlatform": true
+    },
+    "SMALL_STALL_HUT": {
+      "allowedZone": "OUTSIDE_FRONTAGE_LINE",
+      "minSetbackFromFrontageLineM": 0.45,
+      "minSetbackFromCarriagewayUrbanM": 3.71,
+      "minSetbackFromCarriagewayRuralM": 3.75,
+      "overhangFrontAllowanceM": 0.55,
+      "minOverhangHeightAbovePlatformM": 2.40,
+      "forbidCarriageway": true,
+      "forbidPlatform": true,
+      "forbidJunctionSightTriangle": true,
+      "forbidMedianIsland": true,
+      "forbidRoadEnd": true,
+      "clampPlinthToBackOfPlatform": true
+    },
+    "POLE_LIGHT_SIGN": {
+      "allowedZone": "ALLOWED_FURNITURE_LINE",
+      "minClearanceFromKerbFaceM": 0.45,
+      "minRemainingWalkwayWidthM": 1.80,
+      "minOverhangClearanceAboveCarriagewayM": 4.50,
+      "forbidCarriageway": true,
+      "forbidPlatformWalkwayCore": true,
+      "forbidJunctionMouth": true,
+      "forbidBusStopBoardingEdge": true
+    },
+    "TREE": {
+      "allowedZone": "OUTSIDE_BUFFER_OR_PLANTED_MEDIAN",
+      "minTrunkSetbackFromPlatformEdgeM": 0.80,
+      "minTrunkSetbackFromRuralShoulderM": 1.50,
+      "minCanopyHeightOverCarriagewayM": 4.50,
+      "minCanopyHeightOverPlatformM": 2.60,
+      "forbidCarriageway": true,
+      "forbidPlatform": true,
+      "forbidJunctionSightTriangle": true,
+      "forbidRoadEndCarriageway": true
+    },
+    "WALL_FENCE": {
+      "allowedZone": "ALLOWED_FRONTAGE_LINE",
+      "minSetbackFromFrontageLineM": 0.0,
+      "forbidCarriageway": true,
+      "forbidPlatform": true,
+      "forbidJunctionSightTriangle": true,
+      "breakAtCrossingsAndJunctions": true
+    },
+    "BUS_SHELTER": {
+      "allowedZone": "BUS_STOP_BAY_BACK_EDGE",
+      "minSetbackFromKerbFaceM": 1.85,
+      "minWalkwayInFrontM": 1.80,
+      "faceTowardCarriageway": true,
+      "forbidCarriageway": true,
+      "forbidJunctionSightTriangle": true
+    },
+    "VEHICLE": {
+      "allowedZone": "CARRIAGEWAY_LANE_OR_PARKING_BAY",
+      "minClearanceFromPlatformKerbM": 0.25,
+      "forbidPlatform": true,
+      "forbidMedianIsland": true
+    },
+    "GROUND_CLUTTER_DECAL": {
+      "allowedZone": "OUTSIDE_PLATFORM_AND_CARRIAGEWAY",
+      "minSetbackFromPlatformOuterEdgeM": 0.35,
+      "minSetbackFromRuralShoulderM": 0.45,
+      "forbidCarriageway": true,
+      "forbidPlatform": true,
+      "forbidJunction": true
+    },
+    "LANDMARK": {
+      "allowedZone": "OUTSIDE_FRONTAGE_LINE_OR_WHITELISTED",
+      "minSetbackFromFrontageLineM": 0.30,
+      "forbidCarriagewayUnlessWhitelisted": true,
+      "forbidPlatformUnlessWhitelisted": true
+    }
+  },
+  "assetFootprintEnvelopes": {
+    "bldg_shop_": {"groundPadM": 0.35, "frontOverhangM": 0.45, "sideOverhangM": 0.25, "plinthHeightM": 0.24},
+    "bldg_commercial_": {"groundPadM": 0.40, "frontOverhangM": 0.50, "sideOverhangM": 0.30, "plinthHeightM": 0.26},
+    "bldg_tea_stall": {"groundPadM": 0.45, "frontOverhangM": 0.55, "sideOverhangM": 0.35, "plinthHeightM": 0.18},
+    "bldg_thatched_": {"groundPadM": 0.45, "frontOverhangM": 0.60, "sideOverhangM": 0.40, "plinthHeightM": 0.18},
+    "prop_vendor_umbrella": {"groundPadM": 0.35, "frontOverhangM": 0.50, "sideOverhangM": 0.50, "plinthHeightM": 0.05},
+    "prop_bus_shelter": {"groundPadM": 0.15, "frontOverhangM": 0.25, "sideOverhangM": 0.15, "plinthHeightM": 0.12},
+    "prop_kseb_": {"groundPadM": 0.10, "frontOverhangM": 0.35, "sideOverhangM": 0.20, "plinthHeightM": 0.10},
+    "sign_": {"groundPadM": 0.12, "frontOverhangM": 0.20, "sideOverhangM": 0.15, "plinthHeightM": 0.08},
+    "tree_": {"groundPadM": 0.35, "frontOverhangM": 0.0, "sideOverhangM": 0.0, "plinthHeightM": 0.0}
+  },
+  "whitelistedRoadContacts": [
+    {
+      "id": "WL_KUTHIRAN_TWIN_TUNNELS",
+      "description": "NH 544 Kuthiran Twin Tunnel portals and rock deck spanning over the dual carriageways (clear height >= 6.2m)",
+      "minX": 1940.0,
+      "maxX": 3335.0,
+      "minZ": 1090.0,
+      "maxZ": 1195.0,
+      "minClearanceHeightM": 5.50
+    },
+    {
+      "id": "WL_PALIYEKKARA_TOLL_PLAZA",
+      "description": "NH 544 Paliyekkara 12-Lane FASTag Toll Plaza canopy and booth islands between split toll lanes (clear height >= 5.6m)",
+      "minX": 944.0,
+      "maxX": 1068.0,
+      "minZ": -1872.0,
+      "maxZ": -1744.0,
+      "minClearanceHeightM": 5.20
+    },
+    {
+      "id": "WL_NATTIKA_TOLL_PLAZA",
+      "description": "NH 66 Nattika 10-Lane FASTag Toll Plaza canopy and booth islands between split toll lanes (clear height >= 5.6m)",
+      "minX": -2592.0,
+      "maxX": -2480.0,
+      "minZ": -1912.0,
+      "maxZ": -1788.0,
+      "minClearanceHeightM": 5.20
+    },
+    {
+      "id": "WL_MUTHUVARA_LEVEL_CROSSING_LC14",
+      "description": "SH 69 Muthuvara Railway Level Crossing LC-14 track slab, signal masts, and animated boom gates",
+      "minX": -565.0,
+      "maxX": -515.0,
+      "minZ": 592.0,
+      "maxZ": 628.0,
+      "minClearanceHeightM": 4.80
+    },
+    {
+      "id": "WL_ENAMAVU_BRIDGE_SUPERSTRUCTURE",
+      "description": "Enamavu 18-gate sluice regulator bridge parapets and piers flanking the SH 75 carriageway",
+      "minX": -2240.0,
+      "maxX": -1820.0,
+      "minZ": 380.0,
+      "maxZ": 465.0,
+      "minClearanceHeightM": 5.00
+    },
+    {
+      "id": "WL_KOLE_CAUSEWAY_PARAPETS",
+      "description": "Kole Wetland causeway bridge parapets and culverts along SH 75",
+      "minX": -1620.0,
+      "maxX": -1060.0,
+      "minZ": 70.0,
+      "maxZ": 225.0,
+      "minClearanceHeightM": 5.00
+    },
+    {
+      "id": "WL_MANIKANDANAL_SIGNAL_GANTRY",
+      "description": "Overhead cantilever traffic signal gantry at Manikandanal Junction (clear height >= 5.6m)",
+      "minX": 8.0,
+      "maxX": 35.0,
+      "minZ": -78.0,
+      "maxZ": -48.0,
+      "minClearanceHeightM": 5.20
+    },
+    {
+      "id": "WL_SWARAJ_FOOTPATH_BOLLARDS",
+      "description": "Curated Swaraj Round inner/outer footpath rim stainless-steel bollards leaving >= 1.80m clear tiled walkway",
+      "modelPrefix": "z1_swaraj_bollard",
+      "minClearanceHeightM": 0.0
+    },
+    {
+      "id": "WL_MEDIAN_CENTRELINE_PROPS",
+      "description": "Curated median streetlights, ornamental palms, and crash-barrier reflectors placed exclusively inside divided highway median islands",
+      "modelPrefix": "median_",
+      "minClearanceHeightM": 0.0
+    },
+    {
+      "id": "WL_TERMINAL_COMPOUND_AND_BAYS",
+      "description": "Curated Bus Terminal buildings, bay islands, and high-clearance space-truss canopies inside terminal plots (clear height >= 5.45m)",
+      "modelPrefix": "term_",
+      "minClearanceHeightM": 5.20
+    }
+  ]
+}

@@ -557,6 +557,9 @@ internal object KeralaRoadMeshBuilder {
             }
             val stations = fuelPlacements.filter { it.roadId == road.id }
             for (station in stations) emitFuelStationDriveways(buf, road, plan, station)
+            if (road.id == "ROAD_PALAKKAD_SHORANUR_OTTAPALAM") {
+                com.bharatbussim.game.scenery.GhatRelief.emitPalakkad(buf)
+            }
             if (road.id == "ROAD_GHAT_NH85") {
                 // The last town street uses the same pavement as the terminal gates.
                 val townStart = frames.indexOfFirst { it.cumulativeDist >= frames.last().cumulativeDist - 180f }
@@ -1478,7 +1481,7 @@ internal object KeralaRoadMeshBuilder {
     }
 
     private fun bridgeFadeScale(roadId: String, x: Float, y: Float, z: Float): Float {
-        if (com.bharatbussim.game.model.GhatSurface.regional(roadId)) return 1f
+        if (com.bharatbussim.game.model.GhatSurface.regionalOrPalakkad(roadId)) return 1f
         var s = if (y > 0.14f) ((0.42f - y) / 0.28f).coerceIn(0f, 1f) else 1f
         if (isKuthiranTube(roadId) && x in 2154f..3122f) return 0f
         if (roadId == "ROAD_NH544_MANNUTHY_TO_KUTHIRAN" && x > 2144f) {
@@ -2122,7 +2125,7 @@ internal object KeralaRoadMeshBuilder {
                     isJunctionWeld ||
                     isStationPortal ||
                     kuthiranTube ||
-                    (s0.y > 0.68f && s1.y > 0.68f && !com.bharatbussim.game.model.GhatSurface.regional(road.id))
+                    (s0.y > 0.68f && s1.y > 0.68f && !com.bharatbussim.game.model.GhatSurface.regionalOrPalakkad(road.id))
 
                 if (skipSegment) {
                     isFullContinuous = false
@@ -2425,7 +2428,7 @@ internal object KeralaRoadMeshBuilder {
         }
 
         // 3. Sweep strictly concentric White Edge Lines + 0.15m Yellow/Black Curbs + Welded Grey Signboard Islands + Footpaths
-        val inElevated = bm.centerPos.y > 0.42f && !com.bharatbussim.game.model.GhatSurface.regional(branchRoad.id)
+        val inElevated = bm.centerPos.y > 0.42f && !com.bharatbussim.game.model.GhatSurface.regionalOrPalakkad(branchRoad.id)
         val cxBm = bm.centerPos.x
         val czBm = bm.centerPos.z
         val nearbyOtherRoads = allRoads.filter { other ->

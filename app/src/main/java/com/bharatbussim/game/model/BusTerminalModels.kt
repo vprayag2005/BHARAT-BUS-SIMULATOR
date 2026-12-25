@@ -139,6 +139,9 @@ object BusTerminalRegistry {
     const val ID_SAKTHAN = "sakthan_thampuran_bus_stand"
     const val ID_VADAKKE = "vadakke_bus_stand"
     const val ID_SHORANUR = "shoranur_bus_stand"
+    const val ID_OTTAPALAM = "ottapalam_bus_stand"
+    const val ID_THIRUVILWAMALA = "thiruvilwamala_bus_stand"
+    const val ID_PALAKKAD = "palakkad_bus_stand"
 
     @Volatile
     private var cachedTerminals: List<BusTerminalSpec>? = null

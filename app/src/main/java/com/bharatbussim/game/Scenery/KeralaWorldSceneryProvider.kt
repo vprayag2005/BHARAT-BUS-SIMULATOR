@@ -162,13 +162,16 @@ internal object KeralaWorldSceneryProvider : SceneryContentProvider {
             }
 
             // Keep flat lowland filler out of the cut slopes and across close return legs.
-            val lowland = roads.filterNot { it.id == "ROAD_GHAT_NH85" || it.id.contains("GHAT_MUNNAR") }
+            val lowland = roads.filterNot { it.id == "ROAD_GHAT_NH85" || it.id.contains("GHAT_MUNNAR") || it.id.startsWith("ROAD_PALAKKAD_") }
             val townPlacement = KeralaScenerySeededPlacer.ensureArchitectureAndPropsBuilt(
                 lowland.filterNot { it.id.startsWith("ROAD_GHAT_") })
             val ghatInstances = ArrayList<SceneryInstance>()
             val ghatObbs = ArrayList<ObbObstacleInput>()
             if (roads.any { it.id == "ROAD_GHAT_NH85" }) {
                 GhatSettlements.populate(allAssets, ghatInstances, ghatObbs)
+            }
+            if (roads.any { it.id.startsWith("ROAD_PALAKKAD_") }) {
+                GhatSettlements.populate(allAssets, ghatInstances, ghatObbs, GhatSettlements.PALAKKAD_FILE)
             }
             val treeCorridor = KeralaTreeCorridorProvider.buildContent(lowland)
             val landUse = KeralaRoadLandUseMap.buildOrGet(lowland)
@@ -297,6 +300,9 @@ internal object KeralaWorldSceneryProvider : SceneryContentProvider {
             fillRoadsideGaps(lowland, maskGrid, roadSegGrid, allAssets, combined, colliders)
             if (roads.any { it.id == "ROAD_GHAT_NH85" }) {
                 GhatRelief.plant(combined, allAssets)
+            }
+            if (roads.any { it.id.startsWith("ROAD_PALAKKAD_") }) {
+                GhatRelief.plantPalakkad(combined, allAssets)
             }
 
             val combinedBuildingObbs = ArrayList<ObbObstacleInput>(townPlacement.buildingObbs.size + terminalsWorld.buildingObbs.size + 256)
@@ -460,6 +466,45 @@ internal object KeralaWorldSceneryProvider : SceneryContentProvider {
             )
 
             purgeBuildingOverlappingWalls(filteredCombined, filteredObbs, filteredColliders, allAssets)
+
+            // Guarantee zero legacy Thrissur building OBBs or instances ever block any Palakkad core road
+            // (e.g., legacy Wadakkanchery town shops sitting across the SH 74 Thiruvilwamala turn at Z=2240).
+            val palakkadCoreRoads = roads.filter { it.id.startsWith("ROAD_PALAKKAD_") && !it.id.contains("_TERMINAL_") }
+            if (palakkadCoreRoads.isNotEmpty()) {
+                val blockedObbs = HashSet<Long>()
+                fun overlapsPalakkadCore(cx: Float, cz: Float, halfX: Float, halfZ: Float, cosY: Float, sinY: Float): Boolean {
+                    val margin = maxOf(halfX, halfZ) + 2.5f
+                    for (r in palakkadCoreRoads) {
+                        val hw = r.widthM * 0.5f + margin
+                        val hwSq = hw * hw
+                        val frames = r.frames
+                        for (fi in frames.indices step 2) {
+                            val p = frames[fi].pos
+                            val dx = p.x - cx
+                            val dz = p.z - cz
+                            if (dx * dx + dz * dz > hwSq * 1.4f) continue
+                            val lx = kotlin.math.abs(dx * cosY + dz * sinY)
+                            val lz = kotlin.math.abs(-dx * sinY + dz * cosY)
+                            val pad = r.widthM * 0.5f + 1.5f
+                            if (lx < halfX + pad && lz < halfZ + pad) return true
+                        }
+                    }
+                    return false
+                }
+                filteredObbs.removeAll { o ->
+                    val drop = !o.label.contains("_bus_stand_") &&
+                        overlapsPalakkadCore(o.cx, o.cz, o.halfX, o.halfZ, o.cosYaw, o.sinYaw)
+                    if (drop) blockedObbs.add(posKey(o.cx, o.cz))
+                    drop
+                }
+                filteredCombined.removeAll { inst ->
+                    !inst.modelId.startsWith("term_") &&
+                        !inst.modelId.startsWith("tree_") &&
+                        !inst.modelId.startsWith("flora_") &&
+                        (posKey(inst.cx, inst.cz) in blockedObbs ||
+                            overlapsPalakkadCore(inst.cx, inst.cz, inst.halfX, inst.halfZ, cos(inst.yawRad), sin(inst.yawRad)))
+                }
+            }
 
             // Last pass also catches trees inserted by the gap filler and adjusted placements.
             val frontages = buildBuildingMaskGrid(filteredObbs.map {
